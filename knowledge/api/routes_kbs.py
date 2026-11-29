@@ -9,11 +9,14 @@ from knowledge.core.settings import get_settings
 from knowledge.db.session import get_db
 from knowledge.models import (
     EmbeddingRecord,
+    EvidenceUnit,
     ImportedChunk,
     ImportedDocument,
     ImportTask,
     ImportTaskItem,
     KnowledgeBase,
+    KnowledgeItem,
+    KnowledgeItemCandidate,
     LongTermMemory,
     MemoryIngestionEvent,
     OntologyConflictResolution,
@@ -29,12 +32,14 @@ from knowledge.models import (
     OntologyRelationType,
     OntologyReleaseRecord,
     Source,
+    SourceAsset,
     SourceBinding,
 )
 from knowledge.schemas.kb import KBCreateRequest, KBResponse, KBStatsResponse, KBUpdateRequest, KBWorkbenchResponse
 from knowledge.services.bindings import BindingService
-from knowledge.services.evidence_pipeline import EvidencePipelineService
+from knowledge.services.evidence_pipeline import ELIGIBLE_ASSET_STATUSES, EvidencePipelineService
 from knowledge.services.ingestion import IngestionService
+from knowledge.services.ontology_releases import OntologyReleaseService
 from knowledge.services.source_sync import SourceSyncService
 
 
@@ -269,4 +274,36 @@ def kb_stats(kb_id: int, wallet_address: str = Depends(get_current_wallet), db: 
 @router.get("/{kb_id}/workbench", response_model=KBWorkbenchResponse)
 def kb_workbench(kb_id: int, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> dict:
     kb = _get_kb_or_404(db, wallet_address, kb_id)
-    return binding_service.build_workbench(db, kb)
+    workbench = binding_service.build_workbench(db, kb)
+    enabled_sources = select(Source.id).where(Source.kb_id == kb_id, Source.enabled.is_(True))
+    scanned_assets = select(SourceAsset.id).where(
+        SourceAsset.source_id.in_(enabled_sources),
+        SourceAsset.kb_id == kb_id,
+        SourceAsset.availability_status.in_(ELIGIBLE_ASSET_STATUSES),
+    )
+    evidence = select(EvidenceUnit.id).where(EvidenceUnit.kb_id == kb_id)
+    pending_candidates = select(KnowledgeItemCandidate.id).where(
+        KnowledgeItemCandidate.kb_id == kb_id, KnowledgeItemCandidate.review_status == "pending_review"
+    )
+    confirmed_items = select(KnowledgeItem.id).where(
+        KnowledgeItem.kb_id == kb_id,
+        KnowledgeItem.lifecycle_status == "confirmed",
+        KnowledgeItem.current_revision_id.is_not(None),
+    )
+    has_sources, has_assets, has_evidence, has_candidates, has_items = db.execute(
+        select(
+            enabled_sources.exists(),
+            scanned_assets.exists(),
+            evidence.exists(),
+            pending_candidates.exists(),
+            confirmed_items.exists(),
+        )
+    ).one()
+    workbench["workflow"] = {
+        "has_enabled_sources": has_sources,
+        "has_scanned_assets": has_assets,
+        "has_evidence": has_evidence,
+        "has_pending_candidates": has_candidates,
+        "has_publishable_content": has_items or OntologyReleaseService.has_workspace_content(db, kb_id),
+    }
+    return workbench

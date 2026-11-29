@@ -8,13 +8,14 @@ export function RequireAuth() {
   const location = useLocation();
   const navigate = useNavigate();
   const session = readSession();
+  const from = location.pathname + location.search + location.hash;
 
   useEffect(() => {
-    const onExpired = () => navigate("/login", { replace: true, state: { from: location.pathname } });
+    const onExpired = () => navigate("/login", { replace: true, state: { from } });
     window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
-  }, [navigate, location.pathname]);
+  }, [navigate, from]);
 
-  if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (!session) return <Navigate to="/login" replace state={{ from }} />;
   return <Outlet />;
 }

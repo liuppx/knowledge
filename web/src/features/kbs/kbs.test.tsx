@@ -56,7 +56,7 @@ describe("knowledge base management", () => {
     expect(readLastKbId()).toBeNull();
   });
 
-  it("shows the current release on the overview and guides to publish when none exists", async () => {
+  it("guides a new KB to add a source before publishing", async () => {
     loginAs();
     mockFetch([
       ({ path }) => (path === "/kbs/7" ? KB(7, "Handbook") : undefined),
@@ -66,8 +66,26 @@ describe("knowledge base management", () => {
     renderRoutes(routes, "/kbs/7/overview");
 
     expect(await screen.findByRole("heading", { level: 1, name: "Handbook" })).toBeInTheDocument();
-    expect(await screen.findByText("尚未发布")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "去发布" })).toHaveAttribute("href", "/kbs/7/release");
+    expect(await screen.findByRole("link", { name: "添加资料来源" })).toHaveAttribute("href", "/kbs/7/assets?tab=sources");
+    expect(screen.queryByRole("link", { name: "发布第一个版本" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["has_enabled_sources", "扫描资料来源", "assets?tab=sources"],
+    ["has_scanned_assets", "构建证据", "production?tab=evidence"],
+    ["has_evidence", "生成候选知识", "production?tab=evidence"],
+    ["has_pending_candidates", "审核候选知识", "production?tab=candidates"],
+    ["has_publishable_content", "发布第一个版本", "release"],
+  ])("links to the next action for %s", async (flag, action, path) => {
+    loginAs();
+    const workbench = WORKBENCH(7);
+    mockFetch([
+      ({ path }) => (path === "/kbs/7" ? KB(7) : undefined),
+      ({ path }) => (path === "/kbs/7/workbench" ? { ...workbench, workflow: { ...workbench.workflow, [flag]: true } } : undefined),
+      ({ path }) => (path === "/kbs/7/releases/current" ? json({ detail: "no release" }, 404) : undefined),
+    ]);
+    renderRoutes(routes, "/kbs/7/overview");
+    expect(await screen.findByRole("link", { name: action })).toHaveAttribute("href", `/kbs/7/${path}`);
   });
 
   it("renders release version, bindings and recent tasks on the overview", async () => {
@@ -89,6 +107,7 @@ describe("knowledge base management", () => {
     renderRoutes(routes, "/kbs/7/overview");
 
     expect(await screen.findByText("2026.10.01")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "检索已发布的知识" })).toHaveAttribute("href", "/kbs/7/search");
     expect(screen.getByText("/apps/x/docs", { selector: ".mono" })).toBeInTheDocument();
     expect(screen.getByText("import")).toBeInTheDocument();
     expect(screen.getByText("成功")).toBeInTheDocument();

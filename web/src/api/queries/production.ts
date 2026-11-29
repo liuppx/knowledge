@@ -50,8 +50,12 @@ function useInvalidate(kbId: number) {
     evidence: () => {
       void client.invalidateQueries({ queryKey: ["kbs", kbId, "evidence"] });
       void client.invalidateQueries({ queryKey: sourceKeys.allAssets(kbId) });
+      void client.invalidateQueries({ queryKey: kbKeys.workbench(kbId) });
     },
-    candidates: () => client.invalidateQueries({ queryKey: productionKeys.candidates(kbId) }),
+    candidates: () => {
+      void client.invalidateQueries({ queryKey: kbKeys.workbench(kbId) });
+      return client.invalidateQueries({ queryKey: productionKeys.candidates(kbId) });
+    },
     items: () => {
       void client.invalidateQueries({ queryKey: productionKeys.items(kbId) });
       void client.invalidateQueries({ queryKey: kbKeys.workbench(kbId) });

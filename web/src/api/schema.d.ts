@@ -3020,11 +3020,25 @@ export interface components {
             /** Kb Status */
             kb_status: string;
             stats: components["schemas"]["KBStatsResponse"];
+            workflow: components["schemas"]["KBWorkflowResponse"];
             binding_status_counts: components["schemas"]["KBBindingStatusCountsResponse"];
             /** Bindings */
             bindings: components["schemas"]["SourceBindingResponse"][];
             /** Recent Tasks */
             recent_tasks: components["schemas"]["KBRecentTaskResponse"][];
+        };
+        /** KBWorkflowResponse */
+        KBWorkflowResponse: {
+            /** Has Enabled Sources */
+            has_enabled_sources: boolean;
+            /** Has Scanned Assets */
+            has_scanned_assets: boolean;
+            /** Has Evidence */
+            has_evidence: boolean;
+            /** Has Pending Candidates */
+            has_pending_candidates: boolean;
+            /** Has Publishable Content */
+            has_publishable_content: boolean;
         };
         /** KdgDomain */
         KdgDomain: {

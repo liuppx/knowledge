@@ -11,9 +11,9 @@ export const KB_SECTIONS = [
   { key: "overview", label: "知识库概览", icon: LayoutDashboard },
   { key: "assets", label: "资产与导入", icon: Boxes },
   { key: "production", label: "知识生产", icon: Hammer },
-  { key: "ontology", label: "本体治理", icon: Network },
   { key: "search", label: "检索台", icon: Search },
   { key: "release", label: "发布与授权", icon: Rocket },
+  { key: "ontology", label: "本体治理", icon: Network },
 ] as const;
 
 const GLOBAL_SECTIONS = [
@@ -50,15 +50,11 @@ export function AppShell() {
           <NavLink to="/kbs" end className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}>
             <Database size={16} /> 知识库
           </NavLink>
-          {KB_SECTIONS.map(({ key, label, icon: Icon }) => (
+          {kbId !== null && KB_SECTIONS.map(({ key, label, icon: Icon }) => (
             <NavLink
               key={key}
-              to={kbId ? `/kbs/${kbId}/${key}` : "/kbs"}
-              className={({ isActive }) => `nav-item${isActive && kbId ? " active" : ""}${kbId ? "" : " disabled"}`}
-              aria-disabled={!kbId}
-              onClick={(event) => {
-                if (!kbId) event.preventDefault();
-              }}
+              to={`/kbs/${kbId}/${key}`}
+              className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}
             >
               <Icon size={16} /> {label}
             </NavLink>
@@ -80,7 +76,7 @@ export function AppShell() {
       </aside>
       <div className="content-column">
         <header className="topbar">
-          <KbSwitcher kbId={kbId} section={section} />
+          {location.pathname === "/kbs" ? <span>知识工作台</span> : <KbSwitcher kbId={kbId} section={section} />}
           <a className="text-link" href="/docs" target="_blank" rel="noreferrer">
             API 文档
           </a>

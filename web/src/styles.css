@@ -48,7 +48,6 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); }
 .nav-item { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--sidebar-muted); text-decoration: none; min-height: 0; }
 .nav-item:hover { background: var(--sidebar-active); color: #fff; }
 .nav-item.active { background: var(--sidebar-active); color: #fff; box-shadow: inset 3px 0 var(--highlight); }
-.nav-item.disabled { opacity: 0.45; cursor: not-allowed; }
 .sidebar-footer { margin-top: auto; border-top: 1px solid rgba(255, 255, 255, 0.08); padding: 14px 6px 0; color: var(--sidebar-muted); font-size: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .sidebar-footer .icon-button:hover { background: var(--sidebar-active); }
 .content-column { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -76,6 +75,20 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); }
 .field-group { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin: 0; }
 .field-group legend { padding: 0 6px; }
 .field-group .muted { margin: 10px 0 0; font-size: 12px; }
+
+/* Knowledge base entry and workflow ------------------------------------- */
+.kb-start { background: var(--panel); border-inline-start: 4px solid var(--brand); padding: clamp(18px, 3vw, 28px); }
+.kb-overview-header, .kb-overview-header .actions { flex-wrap: wrap; }
+.kb-start h2 { font-size: 21px; }
+.kb-start p { margin: 6px 0 0; color: var(--muted); max-width: 50ch; }
+.kb-create-form { display: grid; gap: 14px; max-width: 460px; margin-top: 18px; }
+.kb-create-form .field > span { color: var(--text); }
+.kb-next-action { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px 24px; }
+.kb-action-link { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 14px; border-radius: var(--radius-sm); }
+.kb-workflow { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; margin: 18px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line); }
+.kb-workflow li { color: var(--muted); padding: 4px 8px; }
+.kb-workflow [aria-current="step"] { color: var(--brand-strong); background: var(--brand-soft); border-radius: var(--radius-sm); font-weight: 650; }
+.kb-alternatives { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; }
 
 /* Status badge ---------------------------------------------------------- */
 .badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; line-height: 1.6; }
@@ -382,6 +395,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); }
   .nav-secondary { border-top: 0; padding-top: 0; }
   .sidebar-footer { display: none; }
   .topbar, .content { padding-left: 16px; padding-right: 16px; }
+  .kb-switcher select { min-width: 0; width: clamp(112px, 32vw, 220px); }
   .form-row, .warehouse-form, .warehouse-upload, .items-grid, .search-grid, .detail-grid, .two-column, .mode-grid, .browser-toolbar, .search-form { grid-template-columns: 1fr; }
   .entry { grid-template-columns: 18px minmax(0, 1fr); }
   .entry > :nth-child(n + 3) { display: none; }

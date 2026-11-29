@@ -53,6 +53,12 @@ def test_candidate_generation_from_source_and_accept_to_formal_item():
         configure_warehouse_credentials(client, headers)
         kb_id = client.post("/kbs", headers=headers, json={"name": "Candidate KB", "description": "candidate"}).json()["id"]
 
+        def workflow():
+            response = client.get(f"/kbs/{kb_id}/workbench", headers=headers)
+            response.raise_for_status()
+            return response.json()["workflow"]
+
+        assert not any(workflow().values())
         source, evidence = _create_evidence_ready_source(
             client,
             headers,
@@ -62,6 +68,13 @@ def test_candidate_generation_from_source_and_accept_to_formal_item():
             b"Q: What is the release truth?\nA: Published release is the only truth.",
         )
         assert evidence
+        assert workflow() == {
+            "has_enabled_sources": True,
+            "has_scanned_assets": True,
+            "has_evidence": True,
+            "has_pending_candidates": False,
+            "has_publishable_content": False,
+        }
 
         generated = client.post(f"/kbs/{kb_id}/sources/{source['id']}/generate-candidates", headers=headers)
         assert generated.status_code == 200
@@ -71,6 +84,7 @@ def test_candidate_generation_from_source_and_accept_to_formal_item():
         candidate = payload["candidates"][0]
         assert candidate["item_type"] == "faq"
         assert candidate["review_status"] == "pending_review"
+        assert workflow()["has_pending_candidates"]
 
         accepted = client.post(
             f"/kbs/{kb_id}/candidates/{candidate['id']}/accept",
@@ -84,6 +98,7 @@ def test_candidate_generation_from_source_and_accept_to_formal_item():
         assert accepted_payload["current_revision"]["review_status"] == "accepted"
         assert accepted_payload["current_revision"]["visibility_status"] == "active"
         assert len(accepted_payload["current_revision"]["evidence_links"]) == 1
+        assert workflow()["has_publishable_content"]
 
         candidates = client.get(f"/kbs/{kb_id}/candidates", headers=headers)
         assert candidates.status_code == 200

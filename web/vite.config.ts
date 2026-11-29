@@ -20,6 +20,8 @@ const API_PREFIXES = [
   "/openapi.json",
 ];
 const BACKEND = process.env.KNOWLEDGE_API_URL ?? "http://127.0.0.1:8002";
+// These console routes share prefixes with the API. Serve the SPA on document navigation.
+const CONSOLE_PATH = /^\/(?:warehouse|ops|kbs(?:\/\d+(?:\/(?:overview|assets|production|ontology|search|release))?)?)\/?$/;
 
 export default defineConfig({
   plugins: [react()],
@@ -31,7 +33,15 @@ export default defineConfig({
     port: 5183,
     strictPort: true,
     allowedHosts: ["knowledge.tidukongjian.com", "test-knowledge.tidukongjian.com"],
-    proxy: Object.fromEntries(API_PREFIXES.map((prefix) => [prefix, BACKEND])),
+    proxy: Object.fromEntries(API_PREFIXES.map((prefix) => [prefix, {
+      target: BACKEND,
+      bypass(request) {
+        const path = request.url?.split("?", 1)[0] ?? "";
+        if (request.method === "GET" && request.headers.accept?.includes("text/html") && CONSOLE_PATH.test(path)) {
+          return "/index.html";
+        }
+      },
+    } as import("vite").ProxyOptions])),
   },
   test: {
     environment: "jsdom",

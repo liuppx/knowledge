@@ -68,12 +68,21 @@ class KBBindingStatusCountsResponse(BaseModel):
     pending_sync: int
 
 
+class KBWorkflowResponse(BaseModel):
+    has_enabled_sources: bool
+    has_scanned_assets: bool
+    has_evidence: bool
+    has_pending_candidates: bool
+    has_publishable_content: bool
+
+
 class KBWorkbenchResponse(BaseModel):
     kb_id: int
     kb_name: str
     kb_description: str
     kb_status: str
     stats: KBStatsResponse
+    workflow: KBWorkflowResponse
     binding_status_counts: KBBindingStatusCountsResponse
     bindings: list[SourceBindingResponse]
     recent_tasks: list[KBRecentTaskResponse]

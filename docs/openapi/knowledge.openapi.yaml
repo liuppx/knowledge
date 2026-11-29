@@ -6206,6 +6206,8 @@ components:
           title: Kb Status
         stats:
           $ref: '#/components/schemas/KBStatsResponse'
+        workflow:
+          $ref: '#/components/schemas/KBWorkflowResponse'
         binding_status_counts:
           $ref: '#/components/schemas/KBBindingStatusCountsResponse'
         bindings:
@@ -6225,10 +6227,36 @@ components:
       - kb_description
       - kb_status
       - stats
+      - workflow
       - binding_status_counts
       - bindings
       - recent_tasks
       title: KBWorkbenchResponse
+    KBWorkflowResponse:
+      properties:
+        has_enabled_sources:
+          type: boolean
+          title: Has Enabled Sources
+        has_scanned_assets:
+          type: boolean
+          title: Has Scanned Assets
+        has_evidence:
+          type: boolean
+          title: Has Evidence
+        has_pending_candidates:
+          type: boolean
+          title: Has Pending Candidates
+        has_publishable_content:
+          type: boolean
+          title: Has Publishable Content
+      type: object
+      required:
+      - has_enabled_sources
+      - has_scanned_assets
+      - has_evidence
+      - has_pending_candidates
+      - has_publishable_content
+      title: KBWorkflowResponse
     KdgDomain:
       properties:
         id:

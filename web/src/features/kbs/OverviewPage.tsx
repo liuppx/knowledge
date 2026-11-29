@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from "react";
-import { Settings, Trash2 } from "lucide-react";
+import { ArrowRight, Settings, Trash2 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { useKbQuery, useKbWorkbenchQuery } from "../../api/queries/kbs";
 import { useCurrentReleaseQuery } from "../../api/queries/releases";
+import type { Schema } from "../../api/types";
 import { useKbId } from "../../app/kbRoute";
-import { Badge, DataTable, EmptyState, ErrorState, LoadingState, formatDateTime, formatRelative } from "../../ui";
+import { Badge, DataTable, ErrorState, LoadingState, formatDateTime, formatRelative } from "../../ui";
 import { KbManageDialogs } from "./KbManageDialogs";
 
 export function OverviewPage() {
@@ -23,11 +24,10 @@ export function OverviewPage() {
 
   return (
     <>
-      <header className="page-header">
+      <header className="page-header kb-overview-header">
         <div>
-          <p className="eyebrow">Overview</p>
           <h1>{data.kb_name}</h1>
-          <p className="muted">{data.kb_description || "暂无描述"}</p>
+          {data.kb_description ? <p className="muted">{data.kb_description}</p> : null}
         </div>
         <div className="actions">
           <Badge status={data.kb_status} />
@@ -40,6 +40,12 @@ export function OverviewPage() {
         </div>
       </header>
 
+      {release.isPending ? <LoadingState label="正在读取发布状态…" /> : null}
+      {release.isError ? <ErrorState error={release.error} fallback="加载发布信息失败" onRetry={() => void release.refetch()} /> : null}
+      {release.isSuccess ? (
+        <NextStep kbId={kbId} workflow={data.workflow} release={release.data} />
+      ) : null}
+
       <div className="metric-grid">
         <Metric label="绑定目录" value={data.stats.bindings_count} />
         <Metric label="文档" value={data.stats.documents_count} />
@@ -47,17 +53,13 @@ export function OverviewPage() {
         <Metric label="最近任务" value={<Badge status={data.stats.latest_task_status} />} hint={formatRelative(data.stats.latest_task_finished_at)} />
       </div>
 
-      <div className="two-column">
-        <section className="panel">
-          <div className="panel-heading">
-            <h2>当前发布</h2>
-            <Link className="text-link" to={`/kbs/${kbId}/release`}>
-              发布与授权 →
-            </Link>
-          </div>
-          {release.isLoading ? <LoadingState /> : null}
-          {release.isError ? <ErrorState error={release.error} fallback="加载发布信息失败" onRetry={() => void release.refetch()} /> : null}
-          {release.data?.release ? (
+      <div className={release.data ? "two-column" : undefined}>
+        {release.data ? (
+          <section className="panel">
+            <div className="panel-heading">
+              <h2>当前发布</h2>
+              <Link className="text-link" to={`/kbs/${kbId}/release`}>发布与授权</Link>
+            </div>
             <dl className="detail-grid">
               <div>
                 <dt>版本</dt>
@@ -78,15 +80,8 @@ export function OverviewPage() {
                 <dd className="muted">{release.data.release.release_note || "—"}</dd>
               </div>
             </dl>
-          ) : null}
-          {release.data === null ? (
-            <EmptyState
-              title="尚未发布"
-              description="消费方（Chat / Agent / Project）只能检索已发布版本。审核知识项后在「发布与授权」发布第一个版本。"
-              action={<Link className="primary-button" to={`/kbs/${kbId}/release`}>去发布</Link>}
-            />
-          ) : null}
-        </section>
+          </section>
+        ) : null}
 
         <section className="panel">
           <div className="panel-heading">
@@ -123,13 +118,7 @@ export function OverviewPage() {
           rows={data.recent_tasks}
           rowKey={(task) => task.id}
           onRowClick={(task) => navigate(`/kbs/${kbId}/assets?task=${task.id}`)}
-          empty={
-            <EmptyState
-              title="还没有导入任务"
-              description="在「资产与导入」绑定 Warehouse 目录或上传文件后创建导入任务。"
-              action={<Link className="primary-button" to={`/kbs/${kbId}/assets`}>去导入</Link>}
-            />
-          }
+          empty={<p className="muted state-row">还没有导入任务。</p>}
           columns={[
             { key: "id", header: "#", render: (task) => task.id, width: "70px" },
             { key: "type", header: "类型", render: (task) => task.task_type, width: "160px" },
@@ -147,6 +136,73 @@ export function OverviewPage() {
         onDeleted={() => navigate("/kbs", { replace: true })}
       />
     </>
+  );
+}
+
+const STEPS = [
+  { id: "sources", label: "接入资料" },
+  { id: "evidence", label: "构建证据" },
+  { id: "review", label: "整理知识" },
+  { id: "release", label: "发布与授权" },
+] as const;
+
+function nextUnpublishedStep(workflow: Schema<"KBWorkflowResponse">) {
+  if (workflow.has_publishable_content) {
+    return { stage: "release", title: "发布第一个版本", detail: "将已整理的知识固化为版本，再授权团队应用或智能体读取。", path: "release" };
+  }
+  if (workflow.has_pending_candidates) {
+    return { stage: "review", title: "审核候选知识", detail: "核对候选内容和引用证据，确认后形成正式知识项。", path: "production?tab=candidates" };
+  }
+  if (workflow.has_evidence) {
+    return { stage: "review", title: "生成候选知识", detail: "选择已有证据的来源或资产，在证据页点击「生成候选」。", path: "production?tab=evidence" };
+  }
+  if (workflow.has_scanned_assets) {
+    return { stage: "evidence", title: "构建证据", detail: "选择一个来源或文件，从原资料中提取可引用的证据。", path: "production?tab=evidence" };
+  }
+  if (workflow.has_enabled_sources) {
+    return { stage: "sources", title: "扫描资料来源", detail: "打开来源列表并点击「扫描」，将目录或文件登记为可处理的资产。", path: "assets?tab=sources" };
+  }
+  return { stage: "sources", title: "添加资料来源", detail: "可以添加团队的 Warehouse 文件或目录，也可以接入 GitHub 仓库。", path: "assets?tab=sources" };
+}
+
+function NextStep({ kbId, workflow, release }: {
+  kbId: number;
+  workflow: Schema<"KBWorkflowResponse">;
+  release: Schema<"ReleaseDetailResponse"> | null;
+}) {
+  const step = release
+    ? release.items?.length
+      ? { title: "检索已发布的知识", detail: "输入一个真实问题，查看命中的知识和原文引用。", path: "search" }
+      : { title: "查看发布与授权", detail: "查看当前版本的内容，管理可以读取此版本的服务。", path: "release" }
+    : nextUnpublishedStep(workflow);
+  const base = `/kbs/${kbId}`;
+
+  return (
+    <section className="panel kb-start kb-next-step" aria-labelledby="kb-next-heading">
+      <div className="kb-next-action">
+        <div>
+          <h2 id="kb-next-heading">{release ? "继续使用知识库" : "下一步"}</h2>
+          <p>{step.detail}</p>
+        </div>
+        <Link className="primary-button kb-action-link" to={`${base}/${step.path}`}>
+          {step.title} <ArrowRight size={16} aria-hidden="true" />
+        </Link>
+      </div>
+      {"stage" in step ? (
+        <ol className="kb-workflow" aria-label="从资料到发布">
+          {STEPS.map(({ id, label }) => (
+            <li key={id} aria-current={id === step.stage ? "step" : undefined}>{label}</li>
+          ))}
+        </ol>
+      ) : null}
+      {!release ? (
+        <div className="kb-alternatives">
+          <Link className="text-link" to={`${base}/production?tab=items`}>手工录入知识</Link>
+          <Link className="text-link" to={`${base}/ontology`}>维护对象与关系</Link>
+          {workflow.has_evidence ? <Link className="text-link" to={`${base}/search`}>试检索证据</Link> : null}
+        </div>
+      ) : null}
+    </section>
   );
 }
 

@@ -47,6 +47,13 @@ export const WORKBENCH = (kbId: number, overrides: Record<string, unknown> = {})
   kb_description: "",
   kb_status: "active",
   stats: { kb_id: kbId, bindings_count: 0, documents_count: 0, chunks_count: 0, latest_task_status: null, latest_task_finished_at: null },
+  workflow: {
+    has_enabled_sources: false,
+    has_scanned_assets: false,
+    has_evidence: false,
+    has_pending_candidates: false,
+    has_publishable_content: false,
+  },
   binding_status_counts: { total: 0, enabled: 0, disabled: 0, indexed: 0, syncing: 0, failed: 0, pending_sync: 0 },
   bindings: [],
   recent_tasks: [],

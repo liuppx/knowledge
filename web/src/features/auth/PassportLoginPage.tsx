@@ -24,9 +24,9 @@ const MODE_STATUS: Record<LoginMode, string> = {
 };
 
 const KNOWLEDGE_FLOW = [
-  { label: "接入来源", detail: "文档、表格与业务系统", icon: Database },
-  { label: "固化证据", detail: "解析、检索与人工复核", icon: FileCheck2 },
-  { label: "可信发布", detail: "版本、授权与可追溯引用", icon: Network },
+  { label: "接入资料", detail: "添加文件或仓库", icon: Database },
+  { label: "整理知识", detail: "构建证据并审核候选", icon: FileCheck2 },
+  { label: "发布与授权", detail: "发布版本并授予访问权限", icon: Network },
 ] as const;
 
 export function PassportLoginPage({ onAuthenticated }: Props) {
@@ -165,7 +165,7 @@ export function PassportLoginPage({ onAuthenticated }: Props) {
           <header className="auth-heading">
             <p>身份验证</p>
             <h2 id="passport-login-title">进入 Knowledge</h2>
-            <span>选择一种方式确认你的夜莺身份。</span>
+            <span>验证身份后，创建或打开一个知识库。</span>
           </header>
 
           <div className="auth-mode-switch" role="group" aria-label="选择登录方式">

@@ -1,4 +1,5 @@
 import { FormEvent, useState } from "react";
+import { Link } from "react-router-dom";
 
 import { messageFor } from "../../api/client";
 import { SOURCE_TYPES, type Source } from "../../api/endpoints/sources";
@@ -43,7 +44,7 @@ export function SourcesPanel({ kbId }: { kbId: number }) {
   return (
     <section className="panel">
       <h2>来源</h2>
-      <p className="muted">来源是知识生产的输入：扫描后得到资产清单，再在「知识生产」中按来源或资产构建 Evidence。</p>
+      <p className="muted">添加文件或目录后，点击对应行的「扫描」。扫描找到文件后，就可以构建证据。</p>
       <form className="form-row" onSubmit={submit} aria-label="添加来源">
         <select value={type} onChange={(event) => setType(event.target.value)} aria-label="来源类型">
           {SOURCE_TYPES.map((item) => (
@@ -63,6 +64,12 @@ export function SourcesPanel({ kbId }: { kbId: number }) {
           </button>
         </div>
       </form>
+      <div className="kb-alternatives">
+        {type === "warehouse" ? <Link className="text-link" to={`/warehouse?kb=${kbId}`}>在 Warehouse 配置访问或上传文件</Link> : null}
+        {scan.isSuccess && scan.data.stats.discovered_assets + scan.data.stats.available_assets + scan.data.stats.changed_assets > 0 ? (
+          <Link className="text-link" to={`/kbs/${kbId}/production?tab=evidence`}>继续构建证据</Link>
+        ) : null}
+      </div>
       {sources.isLoading ? <LoadingState /> : null}
       {sources.isError ? <ErrorState error={sources.error} fallback="加载来源失败" onRetry={() => void sources.refetch()} /> : null}
       {sources.data ? (

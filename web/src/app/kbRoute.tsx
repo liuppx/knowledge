@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { Navigate, Outlet, useParams } from "react-router-dom";
 
+import { useKbsQuery } from "../api/queries/kbs";
+import { ErrorState, LoadingState } from "../ui";
 import { readLastKbId, rememberKbId } from "./lastKb";
 
 export function parseKbId(raw: string | undefined): number | null {
@@ -25,8 +27,13 @@ export function KbLayout() {
   return <Outlet key={kbId} />;
 }
 
-/** `/` → last used KB overview, else the KB list. */
+/** Resume the last KB only if it belongs to the current wallet's workbench. */
 export function RootRedirect() {
   const lastKbId = readLastKbId();
-  return <Navigate to={lastKbId ? `/kbs/${lastKbId}/overview` : "/kbs"} replace />;
+  const kbs = useKbsQuery();
+  if (lastKbId === null) return <Navigate to="/kbs" replace />;
+  if (kbs.isPending) return <LoadingState label="正在读取知识库…" />;
+  if (kbs.isError) return <ErrorState error={kbs.error} fallback="加载知识库失败" onRetry={() => void kbs.refetch()} />;
+  const canResume = kbs.data.some((kb) => kb.id === lastKbId);
+  return <Navigate to={canResume ? `/kbs/${lastKbId}/overview` : "/kbs"} replace />;
 }

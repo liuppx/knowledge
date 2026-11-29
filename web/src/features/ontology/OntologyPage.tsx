@@ -11,6 +11,7 @@ import {
   type OntologyObject,
   type OntologyRelationType,
 } from "../../api/endpoints/ontology";
+import { kbKeys } from "../../api/queries/kbs";
 import { useKbId } from "../../app/kbRoute";
 import { Badge } from "../../ui/Badge";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states";
@@ -75,6 +76,7 @@ export function OntologyPage() {
     try {
       await action();
       await queryClient.invalidateQueries({ queryKey: data.prefix });
+      void queryClient.invalidateQueries({ queryKey: kbKeys.workbench(kbId) });
       form?.reset();
       toast.success(successMessage);
     } catch (cause) {

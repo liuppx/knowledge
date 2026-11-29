@@ -21,8 +21,9 @@ describe("app routing", () => {
 
   it("redirects anonymous users to /login", async () => {
     mockApi();
-    const { router } = renderRoutes(routes, "/kbs/7/search");
+    const { router } = renderRoutes(routes, "/kbs/7/assets?tab=sources#source-list");
     await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+    expect(router.state.location.state).toEqual({ from: "/kbs/7/assets?tab=sources#source-list" });
   });
 
   it("marks the active workbench section and scopes nav links to the KB in the URL", async () => {
@@ -52,5 +53,16 @@ describe("app routing", () => {
     mockApi();
     const { router } = renderRoutes(routes, "/");
     await waitFor(() => expect(router.state.location.pathname).toBe("/kbs"));
+  });
+
+  it("shows first-time setup when the remembered KB is unavailable to this wallet", async () => {
+    loginAs();
+    rememberKbId(7);
+    mockFetch([({ method, path }) => (method === "GET" && path === "/kbs" ? [] : undefined)]);
+    const { router } = renderRoutes(routes, "/");
+
+    expect(await screen.findByRole("heading", { name: "创建第一个知识库" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/kbs");
+    expect(screen.queryByRole("link", { name: "发布与授权" })).not.toBeInTheDocument();
   });
 });
