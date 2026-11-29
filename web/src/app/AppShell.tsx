@@ -1,4 +1,4 @@
-import { Activity, Boxes, Database, FlaskConical, Hammer, LayoutDashboard, LogOut, Rocket, Search, Warehouse } from "lucide-react";
+import { Activity, Boxes, Database, FlaskConical, Hammer, LayoutDashboard, LogOut, Network, Rocket, Search, Warehouse } from "lucide-react";
 import { NavLink, Outlet, matchPath, useLocation, useNavigate } from "react-router-dom";
 
 import { passportApi } from "../features/auth/api";
@@ -11,6 +11,7 @@ export const KB_SECTIONS = [
   { key: "overview", label: "知识库概览", icon: LayoutDashboard },
   { key: "assets", label: "资产与导入", icon: Boxes },
   { key: "production", label: "知识生产", icon: Hammer },
+  { key: "ontology", label: "本体治理", icon: Network },
   { key: "search", label: "检索台", icon: Search },
   { key: "release", label: "发布与授权", icon: Rocket },
 ] as const;

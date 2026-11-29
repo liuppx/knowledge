@@ -9,6 +9,13 @@ from knowledge.api.deps import get_current_wallet
 from knowledge.core.settings import get_settings
 from knowledge.db.session import get_db
 from knowledge.schemas.ontology import (
+    AssertionStatusValue,
+    OntologyAssertionCreate,
+    OntologyAssertionRead,
+    OntologyAssertionReviewCreate,
+    OntologyRelationTypeCreate,
+    OntologyRelationTypeRead,
+    OntologyReleaseSnapshotRead,
     OntologyConflictAdjudicate,
     OntologyConflictRead,
     OntologyConflictReportCreate,
@@ -24,6 +31,8 @@ from knowledge.schemas.ontology import (
     OntologyReviewRead,
 )
 from knowledge.services.ontology import OntologyError, OntologyService
+from knowledge.services.ontology_assertions import OntologyAssertionService
+from knowledge.services.ontology_releases import OntologyReleaseService
 
 
 settings = get_settings()
@@ -40,6 +49,8 @@ router = APIRouter(
     dependencies=[Depends(require_ontology_enabled)],
 )
 ontology_service = OntologyService()
+ontology_assertion_service = OntologyAssertionService()
+ontology_release_service = OntologyReleaseService()
 
 
 def _raise_http_error(exc: OntologyError) -> None:
@@ -55,6 +66,20 @@ def create_evidence(
 ) -> OntologyEvidenceRead:
     try:
         return ontology_service.create_evidence(db, wallet_address, kb_id, **payload.model_dump())
+    except OntologyError as exc:
+        _raise_http_error(exc)
+
+
+@router.get("/evidence", response_model=list[OntologyEvidenceRead])
+def list_evidence(
+    kb_id: int,
+    limit: int = Query(default=100, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    wallet_address: str = Depends(get_current_wallet),
+    db: Session = Depends(get_db),
+) -> list[OntologyEvidenceRead]:
+    try:
+        return ontology_service.list_evidence(db, wallet_address, kb_id, limit=limit, offset=offset)
     except OntologyError as exc:
         _raise_http_error(exc)
 
@@ -231,3 +256,111 @@ def adjudicate_conflict(
         )
     except OntologyError as exc:
         _raise_http_error(exc)
+
+
+@router.post("/relations", response_model=OntologyRelationTypeRead, status_code=status.HTTP_201_CREATED)
+def create_relation_type(
+    kb_id: int,
+    payload: OntologyRelationTypeCreate,
+    wallet_address: str = Depends(get_current_wallet),
+    db: Session = Depends(get_db),
+) -> OntologyRelationTypeRead:
+    try:
+        return ontology_assertion_service.create_relation_type(
+            db, wallet_address, kb_id, **payload.model_dump()
+        )
+    except OntologyError as exc:
+        _raise_http_error(exc)
+
+
+@router.get("/relations", response_model=list[OntologyRelationTypeRead])
+def list_relation_types(
+    kb_id: int,
+    wallet_address: str = Depends(get_current_wallet),
+    db: Session = Depends(get_db),
+) -> list[OntologyRelationTypeRead]:
+    try:
+        return ontology_assertion_service.list_relation_types(db, wallet_address, kb_id)
+    except OntologyError as exc:
+        _raise_http_error(exc)
+
+
+@router.post(
+    "/relations/{relation_type_id}/assertions",
+    response_model=OntologyAssertionRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_assertion(
+    kb_id: int,
+    relation_type_id: str,
+    payload: OntologyAssertionCreate,
+    wallet_address: str = Depends(get_current_wallet),
+    db: Session = Depends(get_db),
+) -> OntologyAssertionRead:
+    try:
+        return ontology_assertion_service.create_assertion(
+            db, wallet_address, kb_id, relation_type_id, **payload.model_dump()
+        )
+    except OntologyError as exc:
+        _raise_http_error(exc)
+
+
+@router.get("/assertions", response_model=list[OntologyAssertionRead])
+def list_assertions(
+    kb_id: int,
+    assertion_status: AssertionStatusValue | None = Query(default=None, alias="status"),
+    limit: int = Query(default=100, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    wallet_address: str = Depends(get_current_wallet),
+    db: Session = Depends(get_db),
+) -> list[OntologyAssertionRead]:
+    try:
+        return ontology_assertion_service.list_assertions(
+            db, wallet_address, kb_id, status=assertion_status, limit=limit, offset=offset
+        )
+    except OntologyError as exc:
+        _raise_http_error(exc)
+
+
+@router.get("/assertions/{assertion_id}", response_model=OntologyAssertionRead)
+def get_assertion(
+    kb_id: int,
+    assertion_id: str,
+    wallet_address: str = Depends(get_current_wallet),
+    db: Session = Depends(get_db),
+) -> OntologyAssertionRead:
+    try:
+        return ontology_assertion_service.get_assertion(db, wallet_address, kb_id, assertion_id)
+    except OntologyError as exc:
+        _raise_http_error(exc)
+
+
+@router.post("/assertions/{assertion_id}/reviews", response_model=OntologyAssertionRead)
+def review_assertion(
+    kb_id: int,
+    assertion_id: str,
+    payload: OntologyAssertionReviewCreate,
+    wallet_address: str = Depends(get_current_wallet),
+    db: Session = Depends(get_db),
+) -> OntologyAssertionRead:
+    try:
+        return ontology_assertion_service.review_assertion(
+            db, wallet_address, kb_id, assertion_id, **payload.model_dump()
+        )
+    except OntologyError as exc:
+        _raise_http_error(exc)
+
+
+@router.get("/releases/{release_id}", response_model=OntologyReleaseSnapshotRead)
+def get_ontology_release_snapshot(
+    kb_id: int,
+    release_id: int,
+    wallet_address: str = Depends(get_current_wallet),
+    db: Session = Depends(get_db),
+) -> OntologyReleaseSnapshotRead:
+    try:
+        return ontology_release_service.get_snapshot(
+            db, wallet_address=wallet_address, kb_id=kb_id, release_id=release_id
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc

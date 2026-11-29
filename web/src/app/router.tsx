@@ -6,6 +6,7 @@ import { AssetsPage } from "../features/assets/AssetsPage";
 import { KbIndexPage } from "../features/kbs/KbIndexPage";
 import { OverviewPage } from "../features/kbs/OverviewPage";
 import { OpsPage } from "../features/ops/OpsPage";
+import { OntologyPage } from "../features/ontology/OntologyPage";
 import { ProductionPage } from "../features/production/ProductionPage";
 import { ReleasePage } from "../features/release/ReleasePage";
 import { SearchPage } from "../features/search/SearchPage";
@@ -32,6 +33,7 @@ export const routes: RouteObject[] = [
               { path: "overview", element: <OverviewPage /> },
               { path: "assets", element: <AssetsPage /> },
               { path: "production", element: <ProductionPage /> },
+              { path: "ontology", element: <OntologyPage /> },
               { path: "search", element: <SearchPage /> },
               { path: "release", element: <ReleasePage /> },
             ],

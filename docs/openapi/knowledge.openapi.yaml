@@ -3825,6 +3825,38 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /service/ontology/query:
+    post:
+      tags:
+      - service_search
+      summary: Service Ontology Query
+      operationId: service_ontology_query_service_ontology_query_post
+      parameters:
+      - name: X-Service-Api-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Service-Api-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OntologyAssertionQuery'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OntologyQueryResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /kbs/{kb_id}/search-lab/compare:
     post:
       tags:
@@ -4260,6 +4292,53 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OntologyEvidenceRead'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - ontology
+      summary: List Evidence
+      operationId: list_evidence_kbs__kb_id__ontology_evidence_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: kb_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Kb Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 100
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OntologyEvidenceRead'
+                title: Response List Evidence Kbs  Kb Id  Ontology Evidence Get
         '422':
           description: Validation Error
           content:
@@ -4702,6 +4781,280 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OntologyConflictRead'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /kbs/{kb_id}/ontology/relations:
+    post:
+      tags:
+      - ontology
+      summary: Create Relation Type
+      operationId: create_relation_type_kbs__kb_id__ontology_relations_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: kb_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Kb Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OntologyRelationTypeCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OntologyRelationTypeRead'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - ontology
+      summary: List Relation Types
+      operationId: list_relation_types_kbs__kb_id__ontology_relations_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: kb_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Kb Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OntologyRelationTypeRead'
+                title: Response List Relation Types Kbs  Kb Id  Ontology Relations Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /kbs/{kb_id}/ontology/relations/{relation_type_id}/assertions:
+    post:
+      tags:
+      - ontology
+      summary: Create Assertion
+      operationId: create_assertion_kbs__kb_id__ontology_relations__relation_type_id__assertions_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: kb_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Kb Id
+      - name: relation_type_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Relation Type Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OntologyAssertionCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OntologyAssertionRead'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /kbs/{kb_id}/ontology/assertions:
+    get:
+      tags:
+      - ontology
+      summary: List Assertions
+      operationId: list_assertions_kbs__kb_id__ontology_assertions_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: kb_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Kb Id
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - candidate
+            - accepted
+            - rejected
+            - disputed
+            - retracted
+            type: string
+          - type: 'null'
+          title: Status
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 100
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OntologyAssertionRead'
+                title: Response List Assertions Kbs  Kb Id  Ontology Assertions Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /kbs/{kb_id}/ontology/assertions/{assertion_id}:
+    get:
+      tags:
+      - ontology
+      summary: Get Assertion
+      operationId: get_assertion_kbs__kb_id__ontology_assertions__assertion_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: kb_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Kb Id
+      - name: assertion_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Assertion Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OntologyAssertionRead'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /kbs/{kb_id}/ontology/assertions/{assertion_id}/reviews:
+    post:
+      tags:
+      - ontology
+      summary: Review Assertion
+      operationId: review_assertion_kbs__kb_id__ontology_assertions__assertion_id__reviews_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: kb_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Kb Id
+      - name: assertion_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Assertion Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OntologyAssertionReviewCreate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OntologyAssertionRead'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /kbs/{kb_id}/ontology/releases/{release_id}:
+    get:
+      tags:
+      - ontology
+      summary: Get Ontology Release Snapshot
+      operationId: get_ontology_release_snapshot_kbs__kb_id__ontology_releases__release_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: kb_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Kb Id
+      - name: release_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Release Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OntologyReleaseSnapshotRead'
         '422':
           description: Validation Error
           content:
@@ -6859,6 +7212,273 @@ components:
           default: true
       type: object
       title: OkResponse
+    OntologyAssertionCreate:
+      properties:
+        subject_id:
+          type: string
+          maxLength: 36
+          minLength: 1
+          title: Subject Id
+        object_id:
+          type: string
+          maxLength: 36
+          minLength: 1
+          title: Object Id
+        valid_from:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Valid From
+        valid_to:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Valid To
+        observed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Observed At
+        confidence:
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          title: Confidence
+          default: 1.0
+        evidence_id:
+          type: integer
+          exclusiveMinimum: 0.0
+          title: Evidence Id
+      type: object
+      required:
+      - subject_id
+      - object_id
+      - evidence_id
+      title: OntologyAssertionCreate
+    OntologyAssertionQuery:
+      properties:
+        kb_id:
+          type: integer
+          title: Kb Id
+        predicate_key:
+          anyOf:
+          - type: string
+            maxLength: 128
+          - type: 'null'
+          title: Predicate Key
+        subject_id:
+          anyOf:
+          - type: string
+            maxLength: 36
+          - type: 'null'
+          title: Subject Id
+        subject_type:
+          anyOf:
+          - type: string
+            enum:
+            - contract
+            - product
+            - organization
+          - type: 'null'
+          title: Subject Type
+        object_id:
+          anyOf:
+          - type: string
+            maxLength: 36
+          - type: 'null'
+          title: Object Id
+        object_type:
+          anyOf:
+          - type: string
+            enum:
+            - contract
+            - product
+            - organization
+          - type: 'null'
+          title: Object Type
+        valid_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Valid At
+        limit:
+          type: integer
+          maximum: 100.0
+          minimum: 1.0
+          title: Limit
+          default: 50
+      type: object
+      required:
+      - kb_id
+      title: OntologyAssertionQuery
+    OntologyAssertionRead:
+      properties:
+        id:
+          type: string
+          title: Id
+        kb_id:
+          type: integer
+          title: Kb Id
+        relation_type_id:
+          type: string
+          title: Relation Type Id
+        predicate_key:
+          type: string
+          title: Predicate Key
+        predicate_label:
+          type: string
+          title: Predicate Label
+        subject_id:
+          type: string
+          title: Subject Id
+        subject_type:
+          type: string
+          enum:
+          - contract
+          - product
+          - organization
+          title: Subject Type
+        subject_label:
+          type: string
+          title: Subject Label
+        object_id:
+          type: string
+          title: Object Id
+        object_type:
+          type: string
+          enum:
+          - contract
+          - product
+          - organization
+          title: Object Type
+        object_label:
+          type: string
+          title: Object Label
+        valid_from:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Valid From
+        valid_to:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Valid To
+        observed_at:
+          type: string
+          format: date-time
+          title: Observed At
+        status:
+          type: string
+          enum:
+          - candidate
+          - accepted
+          - rejected
+          - disputed
+          - retracted
+          title: Status
+        confidence:
+          type: number
+          title: Confidence
+        evidence:
+          $ref: '#/components/schemas/OntologyEvidenceRead'
+        created_by:
+          type: string
+          title: Created By
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        reviews:
+          items:
+            $ref: '#/components/schemas/OntologyAssertionReviewRead'
+          type: array
+          title: Reviews
+      type: object
+      required:
+      - id
+      - kb_id
+      - relation_type_id
+      - predicate_key
+      - predicate_label
+      - subject_id
+      - subject_type
+      - subject_label
+      - object_id
+      - object_type
+      - object_label
+      - observed_at
+      - status
+      - confidence
+      - evidence
+      - created_by
+      - created_at
+      title: OntologyAssertionRead
+    OntologyAssertionReviewCreate:
+      properties:
+        status:
+          type: string
+          enum:
+          - accepted
+          - rejected
+          - disputed
+          - retracted
+          title: Status
+        rationale:
+          type: string
+          minLength: 1
+          title: Rationale
+        evidence_id:
+          type: integer
+          exclusiveMinimum: 0.0
+          title: Evidence Id
+      type: object
+      required:
+      - status
+      - rationale
+      - evidence_id
+      title: OntologyAssertionReviewCreate
+    OntologyAssertionReviewRead:
+      properties:
+        id:
+          type: integer
+          title: Id
+        status:
+          type: string
+          enum:
+          - accepted
+          - rejected
+          - disputed
+          - retracted
+          title: Status
+        rationale:
+          type: string
+          title: Rationale
+        evidence_id:
+          type: integer
+          title: Evidence Id
+        reviewed_by:
+          type: string
+          title: Reviewed By
+        reviewed_at:
+          type: string
+          format: date-time
+          title: Reviewed At
+      type: object
+      required:
+      - id
+      - status
+      - rationale
+      - evidence_id
+      - reviewed_by
+      - reviewed_at
+      title: OntologyAssertionReviewRead
     OntologyConflictAdjudicate:
       properties:
         decision:
@@ -7294,6 +7914,169 @@ components:
       - created_at
       - updated_at
       title: OntologyObjectRead
+    OntologyQueryResponse:
+      properties:
+        kb_id:
+          type: integer
+          title: Kb Id
+        release_id:
+          type: integer
+          title: Release Id
+        release_version:
+          type: string
+          title: Release Version
+        valid_at:
+          type: string
+          format: date-time
+          title: Valid At
+        grant_id:
+          type: integer
+          title: Grant Id
+        assertions:
+          items:
+            type: object
+          type: array
+          title: Assertions
+      type: object
+      required:
+      - kb_id
+      - release_id
+      - release_version
+      - valid_at
+      - grant_id
+      title: OntologyQueryResponse
+    OntologyRelationTypeCreate:
+      properties:
+        predicate_key:
+          type: string
+          maxLength: 128
+          minLength: 2
+          pattern: ^[a-z][a-z0-9_]*$
+          title: Predicate Key
+        label:
+          type: string
+          maxLength: 255
+          minLength: 1
+          title: Label
+        subject_type:
+          type: string
+          enum:
+          - contract
+          - product
+          - organization
+          title: Subject Type
+        object_type:
+          type: string
+          enum:
+          - contract
+          - product
+          - organization
+          title: Object Type
+      type: object
+      required:
+      - predicate_key
+      - label
+      - subject_type
+      - object_type
+      title: OntologyRelationTypeCreate
+    OntologyRelationTypeRead:
+      properties:
+        id:
+          type: string
+          title: Id
+        kb_id:
+          type: integer
+          title: Kb Id
+        predicate_key:
+          type: string
+          title: Predicate Key
+        label:
+          type: string
+          title: Label
+        subject_type:
+          type: string
+          enum:
+          - contract
+          - product
+          - organization
+          title: Subject Type
+        object_type:
+          type: string
+          enum:
+          - contract
+          - product
+          - organization
+          title: Object Type
+        created_by:
+          type: string
+          title: Created By
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - kb_id
+      - predicate_key
+      - label
+      - subject_type
+      - object_type
+      - created_by
+      - created_at
+      title: OntologyRelationTypeRead
+    OntologyReleaseRecordRead:
+      properties:
+        record_type:
+          type: string
+          enum:
+          - object
+          - relation_type
+          - assertion
+          title: Record Type
+        record_id:
+          type: string
+          title: Record Id
+        relation_key:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Relation Key
+        content_hash:
+          type: string
+          title: Content Hash
+        snapshot:
+          type: object
+          title: Snapshot
+      type: object
+      required:
+      - record_type
+      - record_id
+      - content_hash
+      - snapshot
+      title: OntologyReleaseRecordRead
+    OntologyReleaseSnapshotRead:
+      properties:
+        kb_id:
+          type: integer
+          title: Kb Id
+        release_id:
+          type: integer
+          title: Release Id
+        release_version:
+          type: string
+          title: Release Version
+        records:
+          items:
+            $ref: '#/components/schemas/OntologyReleaseRecordRead'
+          type: array
+          title: Records
+      type: object
+      required:
+      - kb_id
+      - release_id
+      - release_version
+      title: OntologyReleaseSnapshotRead
     OntologyReviewCreate:
       properties:
         status:

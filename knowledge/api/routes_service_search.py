@@ -5,11 +5,14 @@ from sqlalchemy.orm import Session
 
 from knowledge.db.session import get_db
 from knowledge.schemas.service_search import ServiceSearchRequest, ServiceSearchResponse
+from knowledge.schemas.ontology import OntologyAssertionQuery, OntologyQueryResponse
 from knowledge.services.service_search import ServiceSearchService
+from knowledge.services.ontology_query import OntologyQueryService
 
 
 router = APIRouter(tags=["service_search"])
 service_search_service = ServiceSearchService()
+ontology_query_service = OntologyQueryService()
 
 
 def _search(mode: str, payload: ServiceSearchRequest, service_api_key: str, db: Session) -> ServiceSearchResponse:
@@ -55,3 +58,17 @@ def service_search_evidence(
     db: Session = Depends(get_db),
 ):
     return _search("evidence_only", payload, x_service_api_key, db)
+
+
+@router.post("/service/ontology/query", response_model=OntologyQueryResponse)
+def service_ontology_query(
+    payload: OntologyAssertionQuery,
+    x_service_api_key: str = Header(alias="X-Service-Api-Key"),
+    db: Session = Depends(get_db),
+) -> OntologyQueryResponse:
+    try:
+        return ontology_query_service.query(db, service_api_key=x_service_api_key, filters=payload)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc

@@ -39,6 +39,8 @@ from knowledge.models.entities import (
     WorkerStatus,
 )
 from knowledge.models.ontology import (
+    OntologyAssertion,
+    OntologyAssertionReview,
     OntologyConflictResolution,
     OntologyCrosswalk,
     OntologyEvidenceReference,
@@ -47,6 +49,8 @@ from knowledge.models.ontology import (
     OntologyIdentifierConflictReport,
     OntologyIdentityReview,
     OntologyObject,
+    OntologyRelationType,
+    OntologyReleaseRecord,
 )
 
 __all__ = [
@@ -89,6 +93,8 @@ __all__ = [
     "WarehouseToolCredential",
     "WorkerStatus",
     "OntologyConflictResolution",
+    "OntologyAssertion",
+    "OntologyAssertionReview",
     "OntologyCrosswalk",
     "OntologyEvidenceReference",
     "OntologyExternalIdentifier",
@@ -96,4 +102,6 @@ __all__ = [
     "OntologyIdentifierConflictReport",
     "OntologyIdentityReview",
     "OntologyObject",
+    "OntologyRelationType",
+    "OntologyReleaseRecord",
 ]

@@ -1,8 +1,10 @@
 import { FormEvent, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 
 import { messageFor } from "../../api/client";
 import type { Release } from "../../api/endpoints/releases";
+import { ontologyApi, type OntologyReleaseSnapshot } from "../../api/endpoints/ontology";
 import { useItemsQuery } from "../../api/queries/production";
 import { useCurrentReleaseQuery, useHotfixReleaseMutation, usePublishReleaseMutation, useReleaseDiffQuery, useReleaseQuery, useReleasesQuery, useRollbackReleaseMutation } from "../../api/queries/releases";
 import { Badge, DataTable, Drawer, EmptyState, ErrorState, LoadingState, formatDateTime, shortenMiddle, useToast } from "../../ui";
@@ -34,7 +36,7 @@ export function ReleasesPanel({ kbId }: { kbId: number }) {
           发布新版本
         </button>
       </div>
-      <p className="muted">发布把当前已确认的知识项固化为消费方可检索的版本；热修在某版本基础上替换指定知识项；回滚会基于旧版本生成新版本。</p>
+      <p className="muted">发布会固化正式知识与已审核的本体记录；热修替换指定知识项并沿用本体快照；回滚恢复旧版本的两类内容。</p>
       {releases.isLoading ? <LoadingState /> : null}
       {releases.isError ? <ErrorState error={releases.error} fallback="加载发布版本失败" onRetry={() => void releases.refetch()} /> : null}
       {releases.data ? (
@@ -46,7 +48,7 @@ export function ReleasesPanel({ kbId }: { kbId: number }) {
           empty={
             <EmptyState
               title="还没有发布版本"
-              description="消费方只能检索已发布版本。先在「知识生产」确认知识项，再发布第一个版本。"
+              description="消费方只能检索已发布版本。准备正式知识或已确认的本体对象后，可以发布第一个版本。"
               action={
                 <div className="actions">
                   <Link className="outline-button" to={`/kbs/${kbId}/production?tab=items`}>
@@ -119,7 +121,7 @@ export function ReleasesPanel({ kbId }: { kbId: number }) {
           onSubmit={async (values) => {
             try {
               const detail = await publish.mutateAsync(values);
-              toast.success(`已发布 ${detail.release.version}（${detail.items?.length ?? 0} 个知识项）`);
+              toast.success(`已发布版本 ${detail.release.version}`);
               setDialog(null);
             } catch (cause) {
               toast.error(messageFor(cause, "发布失败"));
@@ -265,6 +267,12 @@ function HotfixForm({ kbId, baseVersion, busy, onSubmit, onCancel }: { kbId: num
 
 function ReleaseDetailDrawer({ kbId, release, onClose }: { kbId: number; release: Release | null; onClose: () => void }) {
   const detail = useReleaseQuery(kbId, release?.id ?? null);
+  const ontologySnapshot = useQuery({
+    queryKey: ["kbs", kbId, "ontology", "release", release?.id ?? 0],
+    queryFn: () => ontologyApi.releaseSnapshot(kbId, release?.id as number),
+    enabled: release !== null,
+  });
+  const ontologyRecords = ontologySnapshot.data?.records ?? [];
   return (
     <Drawer open={release !== null} title={release ? `版本 ${release.version}` : ""} onClose={onClose} width={720}>
       {release ? (
@@ -276,6 +284,16 @@ function ReleaseDetailDrawer({ kbId, release, onClose }: { kbId: number; release
             </span>
           </div>
           {release.release_note ? <p>{release.release_note}</p> : null}
+          <section className="ontology-release-snapshot">
+            <div className="panel-heading"><h3>本体快照</h3><span className="muted">{ontologyRecords.length} 条记录</span></div>
+            {ontologySnapshot.isLoading ? <LoadingState label="正在读取本体快照…" /> : null}
+            {ontologySnapshot.isError ? <ErrorState error={ontologySnapshot.error} fallback="读取本体快照失败" onRetry={() => void ontologySnapshot.refetch()} /> : null}
+            {ontologySnapshot.data ? (
+              ontologyRecords.length ? <div className="ontology-release-records" aria-label="本体发布记录">
+                {ontologyRecords.map((record) => <OntologyReleaseRecordRow key={`${record.record_type}-${record.record_id}`} record={record} />)}
+              </div> : <p className="muted">此版本没有已确认的本体记录。</p>
+            ) : null}
+          </section>
           {detail.isLoading ? <LoadingState /> : null}
           {detail.isError ? <ErrorState error={detail.error} fallback="加载版本明细失败" /> : null}
           {detail.data ? (
@@ -283,7 +301,7 @@ function ReleaseDetailDrawer({ kbId, release, onClose }: { kbId: number; release
               dense
               rows={detail.data.items ?? []}
               rowKey={(item) => item.id}
-              empty={<p className="muted state-row">该版本不包含知识项。</p>}
+              empty={<p className="muted state-row">该版本没有正式知识项，本体内容见上方快照。</p>}
               columns={[
                 { key: "item", header: "知识项", render: (item) => <Link to={`/kbs/${kbId}/production?item=${item.knowledge_item_id}`}>#{item.knowledge_item_id}</Link> },
                 { key: "rev", header: "修订", width: "90px", render: (item) => `#${item.knowledge_item_revision_id}` },
@@ -295,6 +313,29 @@ function ReleaseDetailDrawer({ kbId, release, onClose }: { kbId: number; release
         </>
       ) : null}
     </Drawer>
+  );
+}
+
+function OntologyReleaseRecordRow({ record }: { record: NonNullable<OntologyReleaseSnapshot["records"]>[number] }) {
+  const snapshot = record.snapshot as unknown as Record<string, unknown>;
+  const subject = snapshot.subject as Record<string, unknown> | undefined;
+  const object = snapshot.object as Record<string, unknown> | undefined;
+  const predicate = snapshot.predicate as Record<string, unknown> | undefined;
+  const relationName = String(predicate?.label ?? snapshot.label ?? record.relation_key ?? "本体记录");
+  const title = record.record_type === "assertion" && subject && object
+    ? `${String(subject.label)} → ${relationName} → ${String(object.label)}`
+    : relationName;
+  const effective = record.record_type === "assertion"
+    ? `${String(snapshot.valid_from ?? "无开始时间")} 至 ${String(snapshot.valid_to ?? "无结束时间")}`
+    : null;
+  const evidence = snapshot.evidence as Record<string, unknown> | undefined;
+  return (
+    <article className="ontology-release-record">
+      <div className="ontology-release-record-heading"><strong>{title}</strong><Badge status={record.record_type}>{record.record_type === "assertion" ? "断言" : record.record_type === "relation_type" ? "关系类型" : "对象"}</Badge></div>
+      {effective ? <p className="muted">{effective} · 置信度 {String(snapshot.confidence ?? "—")}</p> : null}
+      {evidence?.uri ? <a className="text-link" href={String(evidence.uri)} target="_blank" rel="noreferrer">{String(evidence.uri)}</a> : null}
+      <small className="mono">{record.record_id} · {record.content_hash.slice(0, 12)}</small>
+    </article>
   );
 }
 

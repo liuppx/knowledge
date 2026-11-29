@@ -27,7 +27,7 @@ KB_RELEASE_STATUSES = ("preparing", "published", "superseded", "rolled_back")
 SERVICE_PRINCIPAL_STATUSES = ("active", "disabled", "revoked")
 SERVICE_GRANT_STATUSES = ("active", "expired", "revoked", "suspended")
 SERVICE_GRANT_RELEASE_SELECTION_MODES = ("latest_published", "pinned_release")
-RETRIEVAL_QUERY_MODES = ("formal_first", "formal_only", "evidence_only", "audit", "search_lab_compare")
+RETRIEVAL_QUERY_MODES = ("formal_first", "formal_only", "evidence_only", "audit", "search_lab_compare", "ontology")
 AGENT_RUN_STATUSES = ("queued", "running", "completed", "failed", "cancelled")
 AGENT_RUN_TYPES = ("research", "spreadsheet_analysis")
 AGENT_RUN_MANIFEST_SYNC_STATUSES = ("pending", "synced", "failed")
@@ -604,6 +604,7 @@ class KBRelease(Base):
     __tablename__ = "kb_releases"
     __table_args__ = (
         UniqueConstraint("kb_id", "version", name="uq_kb_releases_kb_version"),
+        UniqueConstraint("id", "kb_id", name="uq_kb_releases_id_kb"),
         Index("ix_kb_releases_kb_status_published_at", "kb_id", "status", "published_at"),
     )
 

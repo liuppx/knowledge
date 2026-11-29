@@ -22,7 +22,10 @@ class ReleaseManagementService:
     ) -> KBRelease:
         kb = self._get_kb_or_404(db, wallet_address, kb_id)
         release_pairs = self._current_workspace_pairs(db, kb.id)
-        if not release_pairs:
+        from knowledge.services.ontology_releases import OntologyReleaseService
+
+        ontology_release_service = OntologyReleaseService()
+        if not release_pairs and not ontology_release_service.has_workspace_content(db, kb.id):
             raise ValueError("no confirmed knowledge items available for release")
         current_release = self._get_current_published_release(db, kb.id)
         next_release = self._create_release(
@@ -35,6 +38,7 @@ class ReleaseManagementService:
         )
         self._replace_current_release_status(current_release, "superseded")
         self._create_release_items(db, next_release, release_pairs)
+        ontology_release_service.capture_workspace(db, kb_id=kb.id, release_id=next_release.id)
         db.commit()
         db.refresh(next_release)
         return next_release
@@ -72,6 +76,11 @@ class ReleaseManagementService:
         )
         self._replace_current_release_status(current_release, "superseded")
         self._create_release_items(db, next_release, list(base_by_item_id.values()))
+        from knowledge.services.ontology_releases import OntologyReleaseService
+
+        OntologyReleaseService().copy_release(
+            db, kb_id=kb.id, source_release_id=base_release.id, target_release_id=next_release.id
+        )
         db.commit()
         db.refresh(next_release)
         return next_release
@@ -89,7 +98,10 @@ class ReleaseManagementService:
         kb = self._get_kb_or_404(db, wallet_address, kb_id)
         target_release = self.get_release_or_404(db, kb.id, target_release_id)
         target_pairs = self._release_pairs(db, target_release.id)
-        if not target_pairs:
+        from knowledge.services.ontology_releases import OntologyReleaseService
+
+        ontology_release_service = OntologyReleaseService()
+        if not target_pairs and not ontology_release_service.release_has_records(db, kb.id, target_release.id):
             raise ValueError("target release has no release items")
         current_release = self._get_current_published_release(db, kb.id)
         next_release = self._create_release(
@@ -102,6 +114,9 @@ class ReleaseManagementService:
         )
         self._replace_current_release_status(current_release, "rolled_back")
         self._create_release_items(db, next_release, target_pairs)
+        ontology_release_service.copy_release(
+            db, kb_id=kb.id, source_release_id=target_release.id, target_release_id=next_release.id
+        )
         db.commit()
         db.refresh(next_release)
         return next_release

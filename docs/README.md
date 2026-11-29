@@ -72,7 +72,7 @@
 
 ### ontology：运营本体
 
-运营本体当前判定为 `Don't build yet`；受控原型和生产身份切片已实现但默认关闭，不代表产品价值已验证。建议按以下顺序阅读：
+运营本体 V1 已批准完整实现，当前建设范围、证据沿革和未完成验证见[建设决策与实现记录](ontology/运营本体V1最终建设决策.md)。建议按以下顺序阅读：
 
 1. [本体论与运营知识平台调研](ontology/本体论与运营知识平台调研.md)：DomainObject、Relation、Assertion 与可借鉴的开源项目。
 2. [运营本体成功产品借鉴分析](ontology/运营本体成功产品借鉴分析.md)：Palantir、Wikibase、Reltio、Stardog、Neo4j 的成功机制与借鉴边界。

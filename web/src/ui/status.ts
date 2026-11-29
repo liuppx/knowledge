@@ -13,8 +13,9 @@ const TONES: Record<Tone, readonly string[]> = {
     "pending", "running", "cancel_requested", "partial_success", "syncing", "pending_sync", "pending_review",
     "changed", "missing_unconfirmed", "draft", "ready_for_review", "preparing", "queued", "expired", "suspended",
     "stale", "mock-or-not-configured", "processing", "uploading",
+    "disputed", "insufficient_evidence",
   ],
-  info: ["canceled", "cancelled", "rolled_back", "skipped", "superseded", "archived", "merged", "discovered", "ignored", "hotfix", "disabled"],
+  info: ["canceled", "cancelled", "rolled_back", "skipped", "superseded", "archived", "merged", "discovered", "ignored", "hotfix", "disabled", "retracted"],
   neutral: [],
 };
 
@@ -46,6 +47,9 @@ const LABELS: Record<string, string> = {
   pending_review: "待审核",
   accepted: "已接受",
   rejected: "已拒绝",
+  disputed: "有争议",
+  retracted: "已撤回",
+  insufficient_evidence: "证据不足",
   merged: "已合并",
   candidate: "候选",
   confirmed: "已确认",

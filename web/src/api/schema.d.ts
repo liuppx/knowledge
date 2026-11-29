@@ -1813,6 +1813,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/service/ontology/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Service Ontology Query */
+        post: operations["service_ontology_query_service_ontology_query_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/kbs/{kb_id}/search-lab/compare": {
         parameters: {
             query?: never;
@@ -1993,7 +2010,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List Evidence */
+        get: operations["list_evidence_kbs__kb_id__ontology_evidence_get"];
         put?: never;
         /** Create Evidence */
         post: operations["create_evidence_kbs__kb_id__ontology_evidence_post"];
@@ -2168,6 +2186,109 @@ export interface paths {
         put?: never;
         /** Adjudicate Conflict */
         post: operations["adjudicate_conflict_kbs__kb_id__ontology_conflicts__conflict_id__adjudications_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kbs/{kb_id}/ontology/relations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Relation Types */
+        get: operations["list_relation_types_kbs__kb_id__ontology_relations_get"];
+        put?: never;
+        /** Create Relation Type */
+        post: operations["create_relation_type_kbs__kb_id__ontology_relations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kbs/{kb_id}/ontology/relations/{relation_type_id}/assertions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Assertion */
+        post: operations["create_assertion_kbs__kb_id__ontology_relations__relation_type_id__assertions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kbs/{kb_id}/ontology/assertions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Assertions */
+        get: operations["list_assertions_kbs__kb_id__ontology_assertions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kbs/{kb_id}/ontology/assertions/{assertion_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Assertion */
+        get: operations["get_assertion_kbs__kb_id__ontology_assertions__assertion_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kbs/{kb_id}/ontology/assertions/{assertion_id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review Assertion */
+        post: operations["review_assertion_kbs__kb_id__ontology_assertions__assertion_id__reviews_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kbs/{kb_id}/ontology/releases/{release_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Ontology Release Snapshot */
+        get: operations["get_ontology_release_snapshot_kbs__kb_id__ontology_releases__release_id__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3462,6 +3583,138 @@ export interface components {
              */
             ok: boolean;
         };
+        /** OntologyAssertionCreate */
+        OntologyAssertionCreate: {
+            /** Subject Id */
+            subject_id: string;
+            /** Object Id */
+            object_id: string;
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid To */
+            valid_to?: string | null;
+            /** Observed At */
+            observed_at?: string | null;
+            /**
+             * Confidence
+             * @default 1
+             */
+            confidence: number;
+            /** Evidence Id */
+            evidence_id: number;
+        };
+        /** OntologyAssertionQuery */
+        OntologyAssertionQuery: {
+            /** Kb Id */
+            kb_id: number;
+            /** Predicate Key */
+            predicate_key?: string | null;
+            /** Subject Id */
+            subject_id?: string | null;
+            /** Subject Type */
+            subject_type?: ("contract" | "product" | "organization") | null;
+            /** Object Id */
+            object_id?: string | null;
+            /** Object Type */
+            object_type?: ("contract" | "product" | "organization") | null;
+            /** Valid At */
+            valid_at?: string | null;
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+        };
+        /** OntologyAssertionRead */
+        OntologyAssertionRead: {
+            /** Id */
+            id: string;
+            /** Kb Id */
+            kb_id: number;
+            /** Relation Type Id */
+            relation_type_id: string;
+            /** Predicate Key */
+            predicate_key: string;
+            /** Predicate Label */
+            predicate_label: string;
+            /** Subject Id */
+            subject_id: string;
+            /**
+             * Subject Type
+             * @enum {string}
+             */
+            subject_type: "contract" | "product" | "organization";
+            /** Subject Label */
+            subject_label: string;
+            /** Object Id */
+            object_id: string;
+            /**
+             * Object Type
+             * @enum {string}
+             */
+            object_type: "contract" | "product" | "organization";
+            /** Object Label */
+            object_label: string;
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid To */
+            valid_to?: string | null;
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "candidate" | "accepted" | "rejected" | "disputed" | "retracted";
+            /** Confidence */
+            confidence: number;
+            evidence: components["schemas"]["OntologyEvidenceRead"];
+            /** Created By */
+            created_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Reviews */
+            reviews?: components["schemas"]["OntologyAssertionReviewRead"][];
+        };
+        /** OntologyAssertionReviewCreate */
+        OntologyAssertionReviewCreate: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "accepted" | "rejected" | "disputed" | "retracted";
+            /** Rationale */
+            rationale: string;
+            /** Evidence Id */
+            evidence_id: number;
+        };
+        /** OntologyAssertionReviewRead */
+        OntologyAssertionReviewRead: {
+            /** Id */
+            id: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "accepted" | "rejected" | "disputed" | "retracted";
+            /** Rationale */
+            rationale: string;
+            /** Evidence Id */
+            evidence_id: number;
+            /** Reviewed By */
+            reviewed_by: string;
+            /**
+             * Reviewed At
+             * Format: date-time
+             */
+            reviewed_at: string;
+        };
         /** OntologyConflictAdjudicate */
         OntologyConflictAdjudicate: {
             /**
@@ -3706,6 +3959,96 @@ export interface components {
             reviews?: components["schemas"]["OntologyReviewRead"][];
             /** Crosswalks */
             crosswalks?: components["schemas"]["OntologyCrosswalkRead"][];
+        };
+        /** OntologyQueryResponse */
+        OntologyQueryResponse: {
+            /** Kb Id */
+            kb_id: number;
+            /** Release Id */
+            release_id: number;
+            /** Release Version */
+            release_version: string;
+            /**
+             * Valid At
+             * Format: date-time
+             */
+            valid_at: string;
+            /** Grant Id */
+            grant_id: number;
+            /** Assertions */
+            assertions?: Record<string, never>[];
+        };
+        /** OntologyRelationTypeCreate */
+        OntologyRelationTypeCreate: {
+            /** Predicate Key */
+            predicate_key: string;
+            /** Label */
+            label: string;
+            /**
+             * Subject Type
+             * @enum {string}
+             */
+            subject_type: "contract" | "product" | "organization";
+            /**
+             * Object Type
+             * @enum {string}
+             */
+            object_type: "contract" | "product" | "organization";
+        };
+        /** OntologyRelationTypeRead */
+        OntologyRelationTypeRead: {
+            /** Id */
+            id: string;
+            /** Kb Id */
+            kb_id: number;
+            /** Predicate Key */
+            predicate_key: string;
+            /** Label */
+            label: string;
+            /**
+             * Subject Type
+             * @enum {string}
+             */
+            subject_type: "contract" | "product" | "organization";
+            /**
+             * Object Type
+             * @enum {string}
+             */
+            object_type: "contract" | "product" | "organization";
+            /** Created By */
+            created_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** OntologyReleaseRecordRead */
+        OntologyReleaseRecordRead: {
+            /**
+             * Record Type
+             * @enum {string}
+             */
+            record_type: "object" | "relation_type" | "assertion";
+            /** Record Id */
+            record_id: string;
+            /** Relation Key */
+            relation_key?: string | null;
+            /** Content Hash */
+            content_hash: string;
+            /** Snapshot */
+            snapshot: Record<string, never>;
+        };
+        /** OntologyReleaseSnapshotRead */
+        OntologyReleaseSnapshotRead: {
+            /** Kb Id */
+            kb_id: number;
+            /** Release Id */
+            release_id: number;
+            /** Release Version */
+            release_version: string;
+            /** Records */
+            records?: components["schemas"]["OntologyReleaseRecordRead"][];
         };
         /** OntologyReviewCreate */
         OntologyReviewCreate: {
@@ -9065,6 +9408,41 @@ export interface operations {
             };
         };
     };
+    service_ontology_query_service_ontology_query_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Service-Api-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OntologyAssertionQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OntologyQueryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     compare_search_modes_kbs__kb_id__search_lab_compare_post: {
         parameters: {
             query?: never;
@@ -9464,6 +9842,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemoryIngestionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_evidence_kbs__kb_id__ontology_evidence_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                kb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OntologyEvidenceRead"][];
                 };
             };
             /** @description Validation Error */
@@ -9879,6 +10291,243 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OntologyConflictRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_relation_types_kbs__kb_id__ontology_relations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OntologyRelationTypeRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_relation_type_kbs__kb_id__ontology_relations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OntologyRelationTypeCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OntologyRelationTypeRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_assertion_kbs__kb_id__ontology_relations__relation_type_id__assertions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: number;
+                relation_type_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OntologyAssertionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OntologyAssertionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_assertions_kbs__kb_id__ontology_assertions_get: {
+        parameters: {
+            query?: {
+                status?: ("candidate" | "accepted" | "rejected" | "disputed" | "retracted") | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                kb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OntologyAssertionRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_assertion_kbs__kb_id__ontology_assertions__assertion_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: number;
+                assertion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OntologyAssertionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_assertion_kbs__kb_id__ontology_assertions__assertion_id__reviews_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: number;
+                assertion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OntologyAssertionReviewCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OntologyAssertionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_ontology_release_snapshot_kbs__kb_id__ontology_releases__release_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: number;
+                release_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OntologyReleaseSnapshotRead"];
                 };
             };
             /** @description Validation Error */

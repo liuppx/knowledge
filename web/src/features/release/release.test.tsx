@@ -42,7 +42,7 @@ describe("release & grants workbench", () => {
     await user.click(within(form).getByRole("button", { name: "发布" }));
 
     await waitFor(() => expect(calls.find((call) => call.method === "POST" && call.url === "/kbs/7/releases")?.body).toEqual({ version: "2026.10.02", release_note: "新增凭证说明" }));
-    expect(await screen.findByText(/已发布 2026.10.02/)).toBeInTheDocument();
+    expect(await screen.findByText(/已发布版本 2026.10.02/)).toBeInTheDocument();
   });
 
   it("diffs two releases through the server-side snapshot comparison", async () => {

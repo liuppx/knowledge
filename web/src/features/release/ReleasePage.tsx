@@ -21,7 +21,7 @@ export function ReleasePage() {
         <div>
           <p className="eyebrow">Release &amp; grants</p>
           <h1>发布与授权</h1>
-          <p className="muted">发布版本固化可检索的知识；授权决定哪个消费方以哪个版本检索。</p>
+          <p className="muted">Release 固化正式知识与已审核的本体快照；授权决定消费方可读取的版本。</p>
         </div>
       </header>
       <nav className="tabs" aria-label="发布与授权">

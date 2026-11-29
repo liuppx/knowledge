@@ -226,6 +226,23 @@ class OntologyService:
         db.refresh(record)
         return record
 
+    def list_evidence(
+        self, db: Session, wallet_address: str, kb_id: int, *, limit: int = 100, offset: int = 0
+    ) -> list[OntologyEvidenceReference]:
+        self._require_kb(db, kb_id, wallet_address)
+        return list(
+            db.scalars(
+                select(OntologyEvidenceReference)
+                .where(
+                    OntologyEvidenceReference.kb_id == kb_id,
+                    OntologyEvidenceReference.owner_wallet_address == wallet_address,
+                )
+                .order_by(OntologyEvidenceReference.created_at.desc(), OntologyEvidenceReference.id.desc())
+                .limit(limit)
+                .offset(offset)
+            ).all()
+        )
+
     def create_object(
         self, db: Session, wallet_address: str, kb_id: int, *, object_type: str, label: str, evidence_id: int
     ) -> dict:

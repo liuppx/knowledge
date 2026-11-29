@@ -18,12 +18,16 @@ from knowledge.models import (
     MemoryIngestionEvent,
     OntologyConflictResolution,
     OntologyCrosswalk,
+    OntologyAssertion,
+    OntologyAssertionReview,
     OntologyEvidenceReference,
     OntologyExternalIdentifier,
     OntologyIdentifierConflict,
     OntologyIdentifierConflictReport,
     OntologyIdentityReview,
     OntologyObject,
+    OntologyRelationType,
+    OntologyReleaseRecord,
     Source,
     SourceBinding,
 )
@@ -125,7 +129,12 @@ def _delete_kb_resources(db: Session, wallet_address: str, kb_id: int) -> None:
             detail=f"knowledge base has active task #{active_task.id} ({active_task.task_type}); cancel or wait for completion first",
         )
 
+    db.execute(delete(OntologyReleaseRecord).where(OntologyReleaseRecord.kb_id == kb_id))
+
     for model in (
+        OntologyAssertionReview,
+        OntologyAssertion,
+        OntologyRelationType,
         OntologyConflictResolution,
         OntologyIdentifierConflictReport,
         OntologyIdentifierConflict,

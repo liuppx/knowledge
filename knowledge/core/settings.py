@@ -107,7 +107,7 @@ class Settings(BaseSettings):
     identity_trust_dir: str = ""
     passport_session_ttl_seconds: int = 300
 
-    ontology_identity_enabled: bool = False
+    ontology_identity_enabled: bool = True
 
     # Deprecated compatibility switch. Production uses the standard object
     # storage gateway below; keep this only for legacy tests/transitional setups.
