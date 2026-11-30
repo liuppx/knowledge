@@ -30,7 +30,7 @@ export default defineConfig({
     emptyOutDir: true,
   },
   server: {
-    port: 5183,
+    port: 5113,
     strictPort: true,
     allowedHosts: ["knowledge.tidukongjian.com", "test-knowledge.tidukongjian.com"],
     proxy: Object.fromEntries(API_PREFIXES.map((prefix) => [prefix, {
