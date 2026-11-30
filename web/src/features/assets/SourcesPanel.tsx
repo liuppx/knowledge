@@ -16,6 +16,7 @@ export function SourcesPanel({ kbId }: { kbId: number }) {
   const [path, setPath] = useState("");
   const [scope, setScope] = useState("directory");
   const [assetsFor, setAssetsFor] = useState<Source | null>(null);
+  const [scannedSourceId, setScannedSourceId] = useState<number | null>(null);
   const assets = useSourceAssetsQuery(kbId, assetsFor?.id ?? null);
   const placeholder = SOURCE_TYPES.find((item) => item.value === type)?.placeholder ?? "";
 
@@ -35,6 +36,7 @@ export function SourcesPanel({ kbId }: { kbId: number }) {
     try {
       const result = await scan.mutateAsync(source.id);
       const stats = result.stats;
+      setScannedSourceId(source.id);
       toast.success(`扫描完成：${stats.total_assets} 个资产（可用 ${stats.available_assets}，变更 ${stats.changed_assets}，缺失 ${stats.missing_assets}）`);
     } catch (cause) {
       toast.error(messageFor(cause, "扫描失败"));
@@ -66,8 +68,8 @@ export function SourcesPanel({ kbId }: { kbId: number }) {
       </form>
       <div className="kb-alternatives">
         {type === "warehouse" ? <Link className="text-link" to={`/warehouse?kb=${kbId}`}>在 Warehouse 配置访问或上传文件</Link> : null}
-        {scan.isSuccess && scan.data.stats.discovered_assets + scan.data.stats.available_assets + scan.data.stats.changed_assets > 0 ? (
-          <Link className="text-link" to={`/kbs/${kbId}/production?tab=evidence`}>继续构建证据</Link>
+        {scannedSourceId !== null && scan.data?.stats && scan.data.stats.discovered_assets + scan.data.stats.available_assets + scan.data.stats.changed_assets > 0 ? (
+          <Link className="text-link" to={`/kbs/${kbId}/production?tab=evidence&source=${scannedSourceId}`}>继续构建证据</Link>
         ) : null}
       </div>
       {sources.isLoading ? <LoadingState /> : null}

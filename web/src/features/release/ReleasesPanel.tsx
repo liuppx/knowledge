@@ -24,6 +24,7 @@ export function ReleasesPanel({ kbId }: { kbId: number }) {
   const hotfix = useHotfixReleaseMutation(kbId);
   const rollback = useRollbackReleaseMutation(kbId);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [publishedVersion, setPublishedVersion] = useState<string | null>(null);
   const [diffFrom, setDiffFrom] = useState<number | "">("");
   const rows = useMemo(() => [...(releases.data ?? [])].sort((a, b) => b.id - a.id), [releases.data]);
   const currentId = current.data?.release?.id ?? null;
@@ -37,6 +38,12 @@ export function ReleasesPanel({ kbId }: { kbId: number }) {
         </button>
       </div>
       <p className="muted">发布会固化正式知识与已审核的本体记录；热修替换指定知识项并沿用本体快照；回滚恢复旧版本的两类内容。</p>
+      {publishedVersion ? (
+        <div className="kb-next-step-note" role="status">
+          <span>版本 {publishedVersion} 已发布。现在可以用真实问题验证命中结果，或为服务主体配置访问权限。</span>
+          <div className="actions"><Link className="primary-button" to={`/kbs/${kbId}/search`}>去检索</Link><Link className="outline-button" to={`/kbs/${kbId}/release?tab=grants`}>去授权</Link></div>
+        </div>
+      ) : null}
       {releases.isLoading ? <LoadingState /> : null}
       {releases.isError ? <ErrorState error={releases.error} fallback="加载发布版本失败" onRetry={() => void releases.refetch()} /> : null}
       {releases.data ? (
@@ -122,6 +129,7 @@ export function ReleasesPanel({ kbId }: { kbId: number }) {
             try {
               const detail = await publish.mutateAsync(values);
               toast.success(`已发布版本 ${detail.release.version}`);
+              setPublishedVersion(detail.release.version);
               setDialog(null);
             } catch (cause) {
               toast.error(messageFor(cause, "发布失败"));

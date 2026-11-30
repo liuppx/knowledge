@@ -43,6 +43,8 @@ describe("release & grants workbench", () => {
 
     await waitFor(() => expect(calls.find((call) => call.method === "POST" && call.url === "/kbs/7/releases")?.body).toEqual({ version: "2026.10.02", release_note: "新增凭证说明" }));
     expect(await screen.findByText(/已发布版本 2026.10.02/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "去检索" })).toHaveAttribute("href", "/kbs/7/search");
+    expect(screen.getByRole("link", { name: "去授权" })).toHaveAttribute("href", "/kbs/7/release?tab=grants");
   });
 
   it("diffs two releases through the server-side snapshot comparison", async () => {

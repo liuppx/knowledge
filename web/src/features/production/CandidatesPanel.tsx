@@ -1,4 +1,5 @@
 import { FormEvent, useState } from "react";
+import { Link } from "react-router-dom";
 
 import { messageFor } from "../../api/client";
 import { CANDIDATE_REVIEW_STATUSES, ITEM_TYPES, ITEM_TYPE_LABELS, type Candidate } from "../../api/endpoints/production";
@@ -47,7 +48,8 @@ export function CandidatesPanel({ kbId, onAccepted }: Props) {
           ))}
         </select>
       </div>
-      <p className="muted">候选来自 Evidence 的自动抽取；接受后成为正式知识项（可在接受前修订标题与陈述），拒绝则保留记录。</p>
+      <p className="muted">候选来自 Evidence 的自动抽取；接受后成为正式知识项（可在接受前修订标题与陈述），拒绝则保留记录。接受后可在知识项中核对，再前往发布。</p>
+      <div className="kb-alternatives"><Link className="text-link" to={`/kbs/${kbId}/production?tab=evidence`}>返回 Evidence</Link><Link className="text-link" to={`/kbs/${kbId}/production?tab=items`}>查看知识项</Link></div>
       {candidates.isLoading ? <LoadingState /> : null}
       {candidates.isError ? <ErrorState error={candidates.error} fallback="加载候选失败" onRetry={() => void candidates.refetch()} /> : null}
       {candidates.data ? (

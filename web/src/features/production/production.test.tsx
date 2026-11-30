@@ -42,6 +42,15 @@ describe("production workbench", () => {
     expect(await screen.findByText(/已构建 4 条 Evidence/)).toBeInTheDocument();
   });
 
+  it("preselects the source passed from the scan step", async () => {
+    loginAs();
+    mockFetch(base);
+    renderRoutes(routes, "/kbs/7/production?tab=evidence&source=3");
+
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "来源" })).toHaveValue("3"));
+    expect(screen.getByRole("button", { name: "生成候选" })).toBeEnabled();
+  });
+
   it("accepts a candidate with edited title and jumps to the new item", async () => {
     loginAs();
     const calls = mockFetch([...base, ({ path, method, body }) => (path === "/kbs/7/candidates/21/accept" && method === "POST" ? { item: { ...ITEM, id: 6 }, current_revision: { ...REVISION, title: (body as { title: string }).title }, revisions: [] } : undefined)]);

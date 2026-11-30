@@ -22,6 +22,8 @@ export function ProductionPage() {
   const [params, setParams] = useSearchParams();
   const itemId = positiveInt(params.get("item"));
   const evidenceId = positiveInt(params.get("evidence"));
+  const sourceId = positiveInt(params.get("source"));
+  const initialScope = sourceId ? { kind: "source" as const, id: sourceId } : null;
   // Deep links win over the tab param so a shared URL opens the right drawer.
   const tab: Tab = itemId ? "items" : evidenceId ? "evidence" : ((TABS.find((item) => item.key === params.get("tab"))?.key ?? "evidence") as Tab);
 
@@ -69,7 +71,7 @@ export function ProductionPage() {
           </button>
         ))}
       </nav>
-      {tab === "evidence" ? <EvidencePanel kbId={kbId} selectedEvidenceId={evidenceId} onSelectEvidence={selectEvidence} onCandidatesGenerated={() => setTab("candidates")} /> : null}
+      {tab === "evidence" ? <EvidencePanel kbId={kbId} initialScope={initialScope} selectedEvidenceId={evidenceId} onSelectEvidence={selectEvidence} onCandidatesGenerated={() => setTab("candidates")} /> : null}
       {tab === "candidates" ? <CandidatesPanel kbId={kbId} onAccepted={selectItem} /> : null}
       {tab === "items" ? <ItemsPanel kbId={kbId} selectedItemId={itemId} onSelectItem={selectItem} onOpenEvidence={selectEvidence} /> : null}
     </>

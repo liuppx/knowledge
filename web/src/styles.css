@@ -28,8 +28,43 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .text-link:hover { text-decoration: underline; }
 
 /* Forms ----------------------------------------------------------------- */
-input, select, textarea { min-width: 0; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel); padding: 7px 10px; }
-input:focus, select:focus, textarea:focus { border-color: var(--brand); }
+input:not([type="checkbox"]):not([type="radio"]), select, textarea {
+  min-width: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background-color: var(--panel);
+  padding: 9px 11px;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+input:not([type="checkbox"]):not([type="radio"]), select { min-height: 40px; }
+input:not([type="checkbox"]):not([type="radio"]):hover, select:hover, textarea:hover { border-color: #8fa39a; }
+input:not([type="checkbox"]):not([type="radio"]):focus, select:focus, textarea:focus {
+  border-color: var(--brand);
+  outline: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-soft) 82%, transparent);
+}
+input:disabled, select:disabled, textarea:disabled { background-color: var(--panel-soft); color: var(--muted); cursor: not-allowed; }
+select {
+  appearance: none;
+  padding-right: 38px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%2366736f' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  cursor: pointer;
+}
+select option { background: var(--panel); color: var(--text); }
+select:disabled { cursor: not-allowed; }
+input[type="checkbox"], input[type="radio"] {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--brand);
+  cursor: pointer;
+}
+input[type="checkbox"]:disabled, input[type="radio"]:disabled { cursor: not-allowed; }
+textarea { line-height: 1.55; resize: vertical; }
+input[type="search"] { appearance: none; }
 .form-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; }
 .form-grid { display: grid; gap: 12px; }
 .field { display: grid; gap: 4px; }
@@ -89,6 +124,14 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); }
 .kb-workflow li { color: var(--muted); padding: 4px 8px; }
 .kb-workflow [aria-current="step"] { color: var(--brand-strong); background: var(--brand-soft); border-radius: var(--radius-sm); font-weight: 650; }
 .kb-alternatives { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; }
+.kb-next-step-note { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; margin: 12px 0 16px; padding: 12px 14px; border: 1px solid var(--brand); border-radius: var(--radius); background: var(--brand-soft); color: var(--brand-strong); font-size: 13px; }
+
+/* The option list stays anchored directly below its select control. */
+.select-menu { position: fixed; z-index: 70; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 4px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); box-shadow: 0 8px 24px rgba(16, 42, 42, 0.16); }
+.select-menu-option { width: 100%; min-height: 38px; justify-content: space-between; padding: 8px 10px; border-color: transparent; border-radius: 5px; background: transparent; text-align: left; }
+.select-menu-option:hover, .select-menu-option[aria-selected="true"] { border-color: var(--line); background: var(--panel-soft); }
+.select-menu-option[aria-selected="true"] { color: var(--brand-strong); font-weight: 650; }
+.select-menu-option > span { overflow-wrap: anywhere; }
 
 /* Status badge ---------------------------------------------------------- */
 .badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; line-height: 1.6; }

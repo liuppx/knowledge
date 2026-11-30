@@ -4,7 +4,7 @@ import { RouterProvider } from "react-router-dom";
 
 import { createQueryClient } from "./app/queryClient";
 import { createAppRouter } from "./app/router";
-import { ToastProvider } from "./ui";
+import { SelectSheetController, ToastProvider } from "./ui";
 
 export function App() {
   const queryClient = useMemo(createQueryClient, []);
@@ -13,6 +13,7 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <RouterProvider router={router} />
+        <SelectSheetController />
       </ToastProvider>
     </QueryClientProvider>
   );

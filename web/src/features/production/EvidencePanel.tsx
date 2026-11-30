@@ -11,11 +11,11 @@ export function excerpt(text: string, max = 160): string {
   return clean.length > max ? `${clean.slice(0, max)}…` : clean;
 }
 
-type Props = { kbId: number; selectedEvidenceId: number | null; onSelectEvidence: (id: number | null) => void; onCandidatesGenerated: () => void };
+type Props = { kbId: number; initialScope?: Scope | null; selectedEvidenceId: number | null; onSelectEvidence: (id: number | null) => void; onCandidatesGenerated: () => void };
 
-export function EvidencePanel({ kbId, selectedEvidenceId, onSelectEvidence, onCandidatesGenerated }: Props) {
+export function EvidencePanel({ kbId, initialScope = null, selectedEvidenceId, onSelectEvidence, onCandidatesGenerated }: Props) {
   const toast = useToast();
-  const [scope, setScope] = useState<Scope | null>(null);
+  const [scope, setScope] = useState<Scope | null>(initialScope);
   const [vectorStatus, setVectorStatus] = useState("");
   const [evidenceType, setEvidenceType] = useState("");
   const filters = {
@@ -76,7 +76,7 @@ export function EvidencePanel({ kbId, selectedEvidenceId, onSelectEvidence, onCa
           <button type="button" className="primary-button" onClick={() => void runBuild()} disabled={!scope || build.isPending}>
             {build.isPending ? "构建中…" : "构建 Evidence"}
           </button>
-          <button type="button" className="outline-button" onClick={() => void runGenerate()} disabled={!scope || generate.isPending}>
+          <button type="button" className="outline-button" onClick={() => void runGenerate()} disabled={!scope || !evidence.data?.length || generate.isPending} title={!evidence.data?.length ? "先构建 Evidence" : undefined}>
             {generate.isPending ? "生成中…" : "生成候选"}
           </button>
         </div>
