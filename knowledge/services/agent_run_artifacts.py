@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from knowledge.adapters.warehouse_assets import build_warehouse_asset_store
-from knowledge.models import AgentRunArtifact, ServicePrincipal
+from knowledge.models import AgentRun, AgentRunArtifact, ServicePrincipal
 from knowledge.models.entities import AGENT_ARTIFACT_STATUSES
 from knowledge.services.agent_runs import AgentRunService
 from knowledge.services.warehouse_access import WarehouseAccessService
@@ -74,6 +74,11 @@ class AgentRunArtifactService:
             content,
             content_type=content_type,
         )
+        # Recheck under the same lock used by terminal transitions after external I/O.
+        run = db.scalar(
+            select(AgentRun).where(AgentRun.id == run.id).with_for_update().execution_options(populate_existing=True)
+        )
+        self.run_service._require_running(run)
         item = AgentRunArtifact(
             run_id=run.id,
             artifact_key=key,

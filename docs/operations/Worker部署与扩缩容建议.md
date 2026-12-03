@@ -47,6 +47,7 @@
 - `WORKER_TASK_CONCURRENCY=2`
 - `WORKER_MAX_ACTIVE_TASKS_PER_USER=1`
 - `WORKER_TASK_HEARTBEAT_INTERVAL_SECONDS=15`
+- `WORKER_RUN_LEASE_TTL_SECONDS=120`
 
 建议解释：
 
@@ -153,6 +154,10 @@ sudo systemctl disable --now knowledge-worker@2
 - `GET /tasks`
 
 `/ops/overview` 同时返回导入队列指标和 CSV/Excel 分析 Run 的排队、运行中、完成、失败与取消数量。分析 Run 在此处使用 `analysis_runs_queued`、`analysis_runs_running`、`analysis_runs_completed`、`analysis_runs_failed` 和 `analysis_runs_cancelled` 字段；导入任务的等待与执行时间统计仍按 `avg_task_wait_ms`、`avg_task_run_ms` 返回。
+
+分析 Run 查询结果包含 `claimed_by` 与 `heartbeat_at`。分析执行期间后台线程持续续租，并更新对应 Worker 的在线时间。其他存活 Worker 或重启后的 Worker 在下一轮开始时，将超过 `WORKER_RUN_LEASE_TTL_SECONDS` 的分析 Run 置为 `failed`，同步运行清单，并在事件中标记可重试。用户可从控制台点击“重试分析”创建新的 Run。
+
+本次数据库迁移增加 nullable 的领取者和心跳字段。部署时先执行 Alembic 升级，再重启 API 和全部 Worker，使运行实例统一使用续租机制。升级前遗留的运行以 `started_at` 计算过期时间。
 
 建议关注：
 

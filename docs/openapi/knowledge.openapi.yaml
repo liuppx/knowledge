@@ -5473,6 +5473,17 @@ components:
           type: integer
           title: Attempt
           default: 1
+        claimed_by:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Claimed By
+        heartbeat_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Heartbeat At
         started_at:
           type: string
           format: date-time

@@ -2569,6 +2569,10 @@ export interface components {
              * @default 1
              */
             attempt: number;
+            /** Claimed By */
+            claimed_by?: string | null;
+            /** Heartbeat At */
+            heartbeat_at?: string | null;
             /**
              * Started At
              * Format: date-time

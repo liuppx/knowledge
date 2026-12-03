@@ -1,26 +1,34 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import timedelta
-import time
+from functools import partial
+import logging
 from threading import Event, Thread
+import time
+
+from sqlalchemy.orm import Session
 
 from knowledge.core.settings import get_settings
 from knowledge.db.session import session_scope
-from knowledge.models import ImportTask, WorkerStatus
+from knowledge.models import AgentRun, ImportTask, WorkerStatus
+from knowledge.services.agent_run_manifests import AgentRunManifestService
+from knowledge.services.agent_run_progress import AgentRunProgressService
 from knowledge.services.ingestion import IngestionService
 from knowledge.services.memory import MemoryService
-from knowledge.services.task_queue import TaskQueueService
 from knowledge.services.spreadsheet_analysis import SpreadsheetAnalysisQueue, SpreadsheetAnalysisService
+from knowledge.services.task_queue import TaskQueueService
 from knowledge.utils.time import utc_now
 
 
-class TaskHeartbeat:
-    def __init__(self, worker_name: str, task_id: int, interval_seconds: int) -> None:
-        self.worker_name = worker_name
-        self.task_id = task_id
+logger = logging.getLogger(__name__)
+
+
+class WorkerHeartbeat:
+    def __init__(self, touch: Callable[[Session], bool], interval_seconds: int) -> None:
+        self.touch = touch
         self.interval_seconds = max(5, int(interval_seconds))
-        self.task_queue = TaskQueueService()
         self._stop = Event()
         self._thread = Thread(target=self._run, daemon=True)
 
@@ -33,8 +41,12 @@ class TaskHeartbeat:
 
     def _run(self) -> None:
         while not self._stop.wait(self.interval_seconds):
-            with session_scope() as db:
-                alive = self.task_queue.touch_task_heartbeat(db, self.task_id, self.worker_name)
+            try:
+                with session_scope() as db:
+                    alive = self.touch(db)
+            except Exception:  # noqa: BLE001 - retry transient database failures on the next interval
+                logger.exception("worker heartbeat failed")
+                continue
             if not alive:
                 return
 
@@ -53,6 +65,7 @@ class Worker:
         try:
             self._run_housekeeping_if_due()
             self._heartbeat(status="running", last_error="")
+            self._recover_stale_spreadsheet_runs()
             max_workers = self._task_concurrency()
             with ThreadPoolExecutor(max_workers=max_workers) as executor:
                 while True:
@@ -75,7 +88,7 @@ class Worker:
         run_ids: list[str] = []
         with session_scope() as db:
             for _ in range(limit):
-                run_id = SpreadsheetAnalysisQueue.claim_next(db)
+                run_id = SpreadsheetAnalysisQueue.claim_next(db, self.settings.worker_name)
                 if run_id is None:
                     break
                 run_ids.append(run_id)
@@ -88,9 +101,40 @@ class Worker:
         return len(run_ids)
 
     @staticmethod
-    def _process_spreadsheet_run(run_id: str) -> None:
+    def _recover_stale_spreadsheet_runs() -> None:
         with session_scope() as db:
-            SpreadsheetAnalysisService().process(db, run_id)
+            recovered = SpreadsheetAnalysisQueue.recover_stale_runs(db)
+            manifests = AgentRunManifestService()
+            for run_id in recovered:
+                manifests.sync(db, db.get(AgentRun, run_id))
+
+    def _process_spreadsheet_run(self, run_id: str) -> None:
+        heartbeat = None
+        if self._use_background_heartbeat():
+            heartbeat = WorkerHeartbeat(
+                partial(SpreadsheetAnalysisQueue.touch_heartbeat, run_id=run_id, worker_name=self.settings.worker_name),
+                interval_seconds=min(
+                    self.settings.worker_task_heartbeat_interval_seconds,
+                    max(15, int(self.settings.worker_run_lease_ttl_seconds)) // 3,
+                ),
+            )
+            heartbeat.start()
+        try:
+            with session_scope() as db:
+                SpreadsheetAnalysisService().process(db, run_id)
+        except Exception as exc:  # noqa: BLE001 - includes service construction and transaction failures
+            with session_scope() as db:
+                AgentRunProgressService().fail_run(
+                    db,
+                    run_id,
+                    (str(exc).strip() or exc.__class__.__name__)[:2000],
+                    retryable=True,
+                )
+                AgentRunManifestService().sync(db, db.get(AgentRun, run_id))
+            raise
+        finally:
+            if heartbeat is not None:
+                heartbeat.stop()
 
     def run_forever(self) -> None:
         while True:
@@ -118,9 +162,8 @@ class Worker:
     def _process_claimed_task(self, task_id: int) -> None:
         heartbeat = None
         if self._use_background_heartbeat():
-            heartbeat = TaskHeartbeat(
-                worker_name=self.settings.worker_name,
-                task_id=task_id,
+            heartbeat = WorkerHeartbeat(
+                partial(self.task_queue.touch_task_heartbeat, task_id=task_id, worker_name=self.settings.worker_name),
                 interval_seconds=self.settings.worker_task_heartbeat_interval_seconds,
             )
             heartbeat.start()

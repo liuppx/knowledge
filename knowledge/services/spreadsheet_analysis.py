@@ -5,15 +5,17 @@ import hashlib
 import io
 import json
 from collections import Counter
+from datetime import timedelta
 from pathlib import PurePosixPath
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from knowledge.adapters.warehouse_assets import build_warehouse_asset_store
-from knowledge.models import AgentRun, AgentRunInput, ServicePrincipal
+from knowledge.core.settings import get_settings
+from knowledge.models import AgentRun, AgentRunInput, ServicePrincipal, WorkerStatus
 from knowledge.services.agent_run_artifacts import AgentRunArtifactService
 from knowledge.services.agent_run_manifests import AgentRunManifestService
 from knowledge.services.agent_run_progress import AgentRunProgressService
@@ -31,26 +33,81 @@ class SpreadsheetAnalysisCancelled(Exception):
 
 class SpreadsheetAnalysisQueue:
     @staticmethod
-    def claim_next(db: Session) -> str | None:
+    def claim_next(db: Session, worker_name: str = "") -> str | None:
         candidate = db.scalar(
             select(AgentRun.id)
             .where(AgentRun.run_type == "spreadsheet_analysis")
             .where(AgentRun.status == "queued")
             .order_by(AgentRun.created_at.asc(), AgentRun.id.asc())
+            .limit(1)
+            .with_for_update(skip_locked=True)
         )
         if candidate is None:
             return None
+        now = utc_now()
         result = db.execute(
             update(AgentRun)
             .where(AgentRun.id == candidate)
             .where(AgentRun.status == "queued")
-            .values(status="running", started_at=utc_now(), manifest_sync_status="pending")
+            .values(
+                status="running",
+                started_at=now,
+                heartbeat_at=now,
+                claimed_by=worker_name or get_settings().worker_name,
+                manifest_sync_status="pending",
+            )
         )
         if (result.rowcount or 0) != 1:
             db.rollback()
             return None
         db.commit()
         return candidate
+
+    @staticmethod
+    def touch_heartbeat(db: Session, run_id: str, worker_name: str) -> bool:
+        now = utc_now()
+        result = db.execute(
+            update(AgentRun)
+            .where(AgentRun.id == run_id)
+            .where(AgentRun.run_type == "spreadsheet_analysis")
+            .where(AgentRun.status == "running")
+            .where(AgentRun.claimed_by == worker_name)
+            .values(heartbeat_at=now)
+        )
+        if (result.rowcount or 0) != 1:
+            db.rollback()
+            return False
+        db.execute(
+            update(WorkerStatus)
+            .where(WorkerStatus.worker_name == worker_name)
+            .values(last_seen_at=now, status="running")
+        )
+        db.commit()
+        return True
+
+    @staticmethod
+    def recover_stale_runs(db: Session) -> list[str]:
+        stale_before = utc_now() - timedelta(seconds=max(15, int(get_settings().worker_run_lease_ttl_seconds)))
+        candidates = list(
+            db.scalars(
+                select(AgentRun.id)
+                .where(AgentRun.run_type == "spreadsheet_analysis")
+                .where(AgentRun.status == "running")
+                .where(func.coalesce(AgentRun.heartbeat_at, AgentRun.started_at) < stale_before)
+            ).all()
+        )
+        progress = AgentRunProgressService()
+        recovered = []
+        for run_id in candidates:
+            if progress.fail_run(
+                db,
+                run_id,
+                "分析 Worker 心跳已过期，请重试分析任务",
+                retryable=True,
+                stale_before=stale_before,
+            ):
+                recovered.append(run_id)
+        return recovered
 
 
 class SpreadsheetAnalysisService:
@@ -270,27 +327,9 @@ class SpreadsheetAnalysisService:
             run = db.get(AgentRun, run_id) or run
             return self.manifests.sync(db, run)
         except Exception as exc:  # noqa: BLE001 - worker turns failures into run state
-            run = db.scalar(select(AgentRun).where(AgentRun.id == run_id).execution_options(populate_existing=True)) or run
-            if run.status == "cancelled":
-                return self.manifests.sync(db, run)
-            if step is not None and step.status == "running":
-                self.progress.fail_step(db, step, exc)
+            db.rollback()
+            self.progress.fail_run(db, run_id, self._error(exc), retryable=isinstance(exc, (OSError, TimeoutError)))
             run = db.get(AgentRun, run_id) or run
-            if run.status == "running":
-                run.status = "failed"
-                run.error_summary = self._error(exc)
-                run.finished_at = utc_now()
-                run.manifest_sync_status = "pending"
-                db.commit()
-            self.progress.event(
-                db,
-                run.id,
-                "run.failed",
-                stage="failed",
-                progress=100,
-                message=self._error(exc),
-                retryable=isinstance(exc, (OSError, TimeoutError)),
-            )
             self.manifests.sync(db, run)
             return run
 

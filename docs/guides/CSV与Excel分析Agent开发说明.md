@@ -74,7 +74,7 @@ POST /service/runs/{run_id}/cancel
 
 `POST /service/runs/{run_id}/cancel` 和控制台用户的 `POST /analysis-runs/{run_id}/cancel` 将未终结的 Run 置为 `cancelled`。排队中的 Run 不会再被 Worker 领取。运行中的 Run 会在主要阶段边界检查取消状态并停止后续处理；正在进行的单次文件、模型或 Warehouse 操作不会被强行中断。取消事件会进入 Run 事件流，进行中的步骤会标记为 `cancelled`。
 
-控制台用户（钱包 JWT）使用 `/analysis-runs` 下的创建、查询、取消、事件和产物接口，事件流为 `GET /analysis-runs/{run_id}/events/stream`，产物可经 `GET /analysis-runs/{run_id}/artifacts/{artifact_id}/download` 下载。
+控制台用户（钱包 JWT）使用 `/analysis-runs` 下的创建、查询、取消、重试、事件和产物接口。重试入口为 `POST /analysis-runs/{run_id}/retry`，事件流为 `GET /analysis-runs/{run_id}/events/stream`，产物可经 `GET /analysis-runs/{run_id}/artifacts/{artifact_id}/download` 下载。
 
 ## 2. 自然语言计划生成
 
@@ -116,6 +116,12 @@ scripts/run_worker.sh 1
 
 Worker 同时处理原有知识导入任务和排队的 spreadsheet analysis Run，并按照 `WORKER_TASK_CONCURRENCY` 并发执行。
 
+分析 Run 在领取时记录 `claimed_by` 和 `heartbeat_at`，后台线程持续更新心跳。续期间隔使用 `WORKER_TASK_HEARTBEAT_INTERVAL_SECONDS`，范围为 5 秒至有效租约时长的三分之一。租约时长使用 `WORKER_RUN_LEASE_TTL_SECONDS`，默认 120 秒，最短 15 秒。
+
+每次 Worker 轮询开始时，系统检查失联的分析 Run，将其置为 `failed`，同时关闭运行中的步骤、写入 `retryable=true` 的 `run.failed` 事件并同步 Warehouse manifest。历史 Run 缺少心跳时以 `started_at` 判断过期。调用方可通过现有重试接口创建新一次尝试，继续使用已冻结的输入。
+
+终态变更和产物登记共用 Run 行锁。Warehouse 写入返回后再次检查运行状态，只有仍处于 `running` 的 Run 可以登记产物。租约过期或取消期间已经发出的单次 Warehouse 写入可能产生未登记对象，这类对象需要按运行目录保留策略清理。
+
 ## 5. 错误语义
 
 - 输入不是 CSV/XLSX：创建 Run 返回 `400`。
@@ -132,5 +138,5 @@ SSE 事件流（含 `Last-Event-ID` 续传）和取消接口已实现，见 §1�
 1. 基于 DuckDB/PyArrow 替换 M1 内存执行器（当前依赖中尚无 `duckdb`/`pyarrow`）。
 2. Warehouse Range 分段读取和大文件流式处理，替代当前的完整对象读取。
 3. retry/attempt：已实现手动重试（见 §5）；自动重试策略仍未实现。
-4. Worker 在执行阶段之间检查取消状态，及时中止已取消的 Run。
+4. 为分析 Worker 提供隔离执行和 CPU、内存、执行时间限制。
 5. Chat 侧服务端代理、Run 状态 UI 和产物下载：属于独立的 Chat 仓库，不在本仓库实现。

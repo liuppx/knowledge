@@ -703,6 +703,7 @@ class AgentRun(Base):
         UniqueConstraint("retry_of_run_id", name="uq_agent_runs_retry_of_run_id"),
         Index("ix_agent_runs_owner_created_at", "owner_wallet_address", "created_at"),
         Index("ix_agent_runs_principal_created_at", "service_principal_id", "created_at"),
+        Index("ix_agent_runs_type_status_heartbeat", "run_type", "status", "heartbeat_at"),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -725,6 +726,8 @@ class AgentRun(Base):
         ForeignKey("agent_runs.id", name="fk_agent_runs_retry_of_run_id"), nullable=True
     )
     attempt: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
+    claimed_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    heartbeat_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     started_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
     finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)

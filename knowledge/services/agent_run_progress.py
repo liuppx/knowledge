@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime
+
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
@@ -8,6 +10,49 @@ from knowledge.utils.time import utc_now
 
 
 class AgentRunProgressService:
+    def fail_run(
+        self,
+        db: Session,
+        run_id: str,
+        message: str,
+        *,
+        retryable: bool = False,
+        stale_before: datetime | None = None,
+    ) -> bool:
+        statement = update(AgentRun).where(AgentRun.id == run_id).where(AgentRun.status == "running")
+        if stale_before is not None:
+            statement = statement.where(func.coalesce(AgentRun.heartbeat_at, AgentRun.started_at) < stale_before)
+        finished_at = utc_now()
+        result = db.execute(
+            statement.values(
+                status="failed",
+                error_summary=message[:2000],
+                finished_at=finished_at,
+                manifest_sync_status="pending",
+            ).execution_options(synchronize_session=False)
+        )
+        if (result.rowcount or 0) != 1:
+            db.rollback()
+            return False
+        db.execute(
+            update(AgentRunStep)
+            .where(AgentRunStep.run_id == run_id)
+            .where(AgentRunStep.status == "running")
+            .values(status="failed", error_summary=message[:2000], finished_at=finished_at)
+        )
+        self.event(
+            db,
+            run_id,
+            "run.failed",
+            stage="failed",
+            progress=100,
+            message=message,
+            retryable=retryable,
+            commit=False,
+        )
+        db.commit()
+        return True
+
     def event(
         self,
         db: Session,
