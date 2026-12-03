@@ -72,9 +72,9 @@ POST /service/runs/{run_id}/cancel
 
 `events` 同时支持 JSON 增量查询和 SSE。Chat 发送 `Accept: text/event-stream`，并使用 `Last-Event-ID` 传递上一个 sequence，即可在断线后续传；未启用流式连接时继续传 `?after=<sequence>` 轮询。Run 到达终态且已发送全部事件后，SSE 自动关闭。
 
-`POST /service/runs/{run_id}/cancel` 把未终结的 Run 置为 `cancelled`：排队中的 Run 不会再被 Worker 领取；已在执行的 Run，Worker 目前不在阶段之间检查取消状态，执行会继续跑到结束，但 Run 状态保持 `cancelled`。
+`POST /service/runs/{run_id}/cancel` 和控制台用户的 `POST /analysis-runs/{run_id}/cancel` 将未终结的 Run 置为 `cancelled`。排队中的 Run 不会再被 Worker 领取。运行中的 Run 会在主要阶段边界检查取消状态并停止后续处理；正在进行的单次文件、模型或 Warehouse 操作不会被强行中断。取消事件会进入 Run 事件流，进行中的步骤会标记为 `cancelled`。
 
-控制台用户（钱包 JWT）使用 `/analysis-runs` 下的创建、查询、事件和产物接口（暂无取消接口），事件流为 `GET /analysis-runs/{run_id}/events/stream`，产物可经 `GET /analysis-runs/{run_id}/artifacts/{artifact_id}/download` 下载。
+控制台用户（钱包 JWT）使用 `/analysis-runs` 下的创建、查询、取消、事件和产物接口，事件流为 `GET /analysis-runs/{run_id}/events/stream`，产物可经 `GET /analysis-runs/{run_id}/artifacts/{artifact_id}/download` 下载。
 
 ## 2. 自然语言计划生成
 

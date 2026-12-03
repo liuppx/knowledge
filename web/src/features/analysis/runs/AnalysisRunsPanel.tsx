@@ -64,6 +64,7 @@ export function AnalysisRunsPanel() {
   const [events, setEvents] = useState<RunEvent[]>([]);
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
+  const [cancellingRunId, setCancellingRunId] = useState<string | null>(null);
 
   const refresh = async () => {
     try {
@@ -181,6 +182,20 @@ export function AnalysisRunsPanel() {
     }
   }
 
+  async function cancel(runId: string) {
+    setCancellingRunId(runId);
+    setError("");
+    try {
+      const updated = await request<Run>(`/analysis-runs/${runId}/cancel`, { method: "POST" });
+      setSelected(updated);
+      await refresh();
+    } catch (cause) {
+      setError(messageFor(cause, "取消分析任务失败"));
+    } finally {
+      setCancellingRunId(null);
+    }
+  }
+
   return <section className="panel">
     <h2>分析任务</h2>
     <div className="form-row">
@@ -212,6 +227,11 @@ export function AnalysisRunsPanel() {
         <strong>{run.status} · {run.id}</strong>
         <span>创建于 {run.created_at}{run.error_summary ? ` · ${run.error_summary}` : ""}</span>
       </button>
+      {["queued", "running"].includes(run.status) && <button
+        className="outline-button"
+        onClick={() => void cancel(run.id)}
+        disabled={cancellingRunId === run.id}
+      >{cancellingRunId === run.id ? "正在取消" : "取消任务"}</button>}
     </article>) : <p className="muted">当前没有可查看的分析任务。</p>}
     {selected && <div className="item-detail">
       <h3>任务详情</h3>

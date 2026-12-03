@@ -1,19 +1,22 @@
 from __future__ import annotations
 
-from eth_account import Account
-from eth_account.messages import encode_defunct
-from fastapi.testclient import TestClient
-
-from pathlib import Path
 import hashlib
 import io
 import json
+from pathlib import Path
 from zipfile import ZipFile
+
+from eth_account import Account
+from eth_account.messages import encode_defunct
+from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from knowledge.main import app
 from knowledge.core.settings import get_settings
-from knowledge.workers.runner import Worker
+from knowledge.db.session import session_scope
+from knowledge.models import AgentRunStep
 from knowledge.services.spreadsheet_analysis import SpreadsheetAnalysisService
+from knowledge.workers.runner import Worker
 from tests.helpers import configure_warehouse_credentials
 
 
@@ -215,7 +218,10 @@ def test_spreadsheet_analysis_run_is_processed_by_worker():
         assert inputs.status_code == 200
         assert inputs.json()[0]["sha256"] == ""
 
-        assert Worker().process_once() == 1
+        for _ in range(10):
+            if client.get(f"/service/runs/{run['id']}", headers=service_headers).json()["status"] == "completed":
+                break
+            Worker().process_once()
 
         completed = client.get(f"/service/runs/{run['id']}", headers=service_headers)
         assert completed.status_code == 200
@@ -303,6 +309,61 @@ def test_spreadsheet_analysis_run_is_processed_by_worker():
         )
         manifest = json.loads(manifest_path.read_text())
         assert manifest["inputs"][0]["sha256"] == hashlib.sha256(csv_content).hexdigest()
+
+
+def test_spreadsheet_worker_stops_after_cancellation_at_stage_boundary(monkeypatch):
+    with TestClient(app) as client:
+        account = Account.create()
+        owner_headers = login(client, account)
+        configure_warehouse_credentials(client, owner_headers)
+        csv_content = b"region,amount\neast,42\nwest,18\n"
+        upload = client.post(
+            "/warehouse/upload",
+            headers=owner_headers,
+            data={"target_dir": "/apps/knowledge.yeying.pub/uploads"},
+            files={"file": ("sales.csv", csv_content, "text/csv")},
+        )
+        assert upload.status_code == 200
+        created = client.post(
+            "/analysis-runs",
+            headers=owner_headers,
+            json={"warehouse_path": upload.json()["warehouse_path"], "intent": "检查销售数据结构"},
+        )
+        assert created.status_code == 200
+        run_id = created.json()["id"]
+
+        ensure_active = SpreadsheetAnalysisService._ensure_run_active
+        matching_run_checks = 0
+
+        def ensure_active_after_cancel(db, candidate_run_id):
+            nonlocal matching_run_checks
+            if candidate_run_id == run_id:
+                matching_run_checks += 1
+                if matching_run_checks == 2:
+                    response = client.post(f"/analysis-runs/{run_id}/cancel", headers=owner_headers)
+                    assert response.status_code == 200
+            return ensure_active(db, candidate_run_id)
+
+        monkeypatch.setattr(SpreadsheetAnalysisService, "_ensure_run_active", staticmethod(ensure_active_after_cancel))
+        for _ in range(10):
+            if client.get(f"/analysis-runs/{run_id}", headers=owner_headers).json()["status"] == "cancelled":
+                break
+            Worker().process_once()
+
+        run = client.get(f"/analysis-runs/{run_id}", headers=owner_headers).json()
+        assert run["status"] == "cancelled"
+        events = client.get(f"/analysis-runs/{run_id}/events", headers=owner_headers).json()
+        event_types = [event["event_type"] for event in events]
+        assert event_types.count("run.cancelled") == 1
+        assert "run.completed" not in event_types
+        assert "run.failed" not in event_types
+        progress_stages = [event["stage"] for event in events if event["event_type"] == "run.progress"]
+        assert progress_stages == ["profile"]
+        assert client.get(f"/analysis-runs/{run_id}/artifacts", headers=owner_headers).json() == []
+        with session_scope() as db:
+            steps = list(db.scalars(select(AgentRunStep).where(AgentRunStep.run_id == run_id).order_by(AgentRunStep.sequence)))
+            step_statuses = [step.status for step in steps]
+        assert step_statuses == ["completed", "cancelled"]
 
 
 def test_spreadsheet_analysis_rejects_non_spreadsheet_input():

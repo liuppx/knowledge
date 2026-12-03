@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import secrets
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from knowledge.models import AgentRun, AgentRunInput, EvidenceUnit, KnowledgeItem, RetrievalLog, ServiceGrant, ServicePrincipal
+from knowledge.models import AgentRun, AgentRunInput, AgentRunStep, EvidenceUnit, KnowledgeItem, RetrievalLog, ServiceGrant, ServicePrincipal
 from knowledge.models.entities import AGENT_RUN_STATUSES, AGENT_RUN_TYPES
 from knowledge.services.warehouse_scope import warehouse_app_path
 from knowledge.services.agent_run_progress import AgentRunProgressService
@@ -142,10 +142,46 @@ class AgentRunService:
             raise ValueError(f"agent run is already {run.status}")
         if run.status not in AGENT_RUN_STATUSES:
             raise ValueError(f"invalid agent run status: {run.status}")
-        run.status = normalized_status
-        run.error_summary = str(error_summary or "").strip()[:2000] if normalized_status == "failed" else ""
-        run.finished_at = utc_now()
-        run.manifest_sync_status = "pending"
+        finished_at = utc_now()
+        for _ in range(2):
+            result = db.execute(
+                update(AgentRun)
+                .where(AgentRun.id == run.id)
+                .where(AgentRun.status == run.status)
+                .values(
+                    status=normalized_status,
+                    error_summary=str(error_summary or "").strip()[:2000] if normalized_status == "failed" else "",
+                    finished_at=finished_at,
+                    manifest_sync_status="pending",
+                )
+            )
+            if (result.rowcount or 0) == 1:
+                break
+            db.rollback()
+            run = self.get_run(db, principal, run_id)
+            if run.status in self.TERMINAL_STATUSES:
+                if run.status == normalized_status:
+                    return run
+                raise ValueError(f"agent run is already {run.status}")
+        else:
+            raise ValueError("agent run changed while it was being finished")
+        db.expire(run)
+        run = db.get(AgentRun, run.id)
+        if normalized_status == "cancelled":
+            db.execute(
+                update(AgentRunStep)
+                .where(AgentRunStep.run_id == run.id)
+                .where(AgentRunStep.status == "running")
+                .values(status="cancelled", error_summary="cancelled by request", finished_at=finished_at)
+            )
+            self.progress.event(
+                db,
+                run.id,
+                "run.cancelled",
+                stage="cancelled",
+                message="运行已取消",
+                commit=False,
+            )
         db.commit()
         db.refresh(run)
         return run

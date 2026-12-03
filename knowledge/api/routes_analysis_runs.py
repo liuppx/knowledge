@@ -98,6 +98,23 @@ def get_my_analysis_run(
     return run
 
 
+@router.post("/{run_id}/cancel", response_model=AgentRunRead)
+def cancel_my_analysis_run(
+    run_id: str,
+    wallet_address: str = Depends(get_current_wallet),
+    db: Session = Depends(get_db),
+) -> AgentRunRead:
+    run = _owned_run_or_404(db, wallet_address, run_id)
+    principal = db.get(ServicePrincipal, run.service_principal_id)
+    if principal is None:
+        raise HTTPException(status_code=404, detail="analysis run not found")
+    try:
+        cancelled = agent_run_service.finish_run(db, principal, run.id, "cancelled")
+        return manifest_service.sync(db, cancelled)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
 def _owned_run_or_404(db: Session, wallet_address: str, run_id: str) -> AgentRun:
     run = db.get(AgentRun, run_id)
     if run is None or run.owner_wallet_address != wallet_address or run.run_type != "spreadsheet_analysis":

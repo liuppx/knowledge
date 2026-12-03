@@ -1221,6 +1221,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /analysis-runs/{run_id}/cancel:
+    post:
+      tags:
+      - analysis_runs
+      summary: Cancel My Analysis Run
+      operationId: cancel_my_analysis_run_analysis_runs__run_id__cancel_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Run Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentRunRead'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /analysis-runs/{run_id}/events:
     get:
       tags:
