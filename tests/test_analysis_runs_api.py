@@ -118,6 +118,36 @@ def test_analysis_run_owner_can_cancel_queued_run() -> None:
         assert client.post(f"/analysis-runs/{run_id}/cancel", headers=other_headers).status_code == 404
 
 
+def test_analysis_run_owner_can_retry_cancelled_run() -> None:
+    with TestClient(app) as client:
+        _, owner_headers = _login(client)
+        _, other_headers = _login(client)
+        created = client.post(
+            "/analysis-runs",
+            headers=owner_headers,
+            json={"warehouse_path": "/apps/knowledge.yeying.pub/uploads/sales.csv", "intent": "汇总销售额"},
+        )
+        assert created.status_code == 200
+        run_id = created.json()["id"]
+
+        active_retry = client.post(f"/analysis-runs/{run_id}/retry", headers=owner_headers)
+        assert active_retry.status_code == 409
+
+        cancelled = client.post(f"/analysis-runs/{run_id}/cancel", headers=owner_headers)
+        assert cancelled.status_code == 200
+        retried = client.post(f"/analysis-runs/{run_id}/retry", headers=owner_headers)
+        assert retried.status_code == 200
+        assert retried.json()["id"] != run_id
+        assert retried.json()["status"] == "queued"
+        assert retried.json()["retry_of_run_id"] == run_id
+        assert retried.json()["attempt"] == 2
+
+        again = client.post(f"/analysis-runs/{run_id}/retry", headers=owner_headers)
+        assert again.status_code == 200
+        assert again.json()["id"] == retried.json()["id"]
+        assert client.post(f"/analysis-runs/{run_id}/retry", headers=other_headers).status_code == 404
+
+
 def test_cancellation_retries_if_worker_claims_queued_run_concurrently() -> None:
     with TestClient(app) as client:
         _, owner_headers = _login(client)
