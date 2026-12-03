@@ -152,6 +152,8 @@ sudo systemctl disable --now knowledge-worker@2
 - `GET /ops/workers`
 - `GET /tasks`
 
+`/ops/overview` 同时返回导入队列指标和 CSV/Excel 分析 Run 的排队、运行中、完成、失败与取消数量。分析 Run 在此处使用 `analysis_runs_queued`、`analysis_runs_running`、`analysis_runs_completed`、`analysis_runs_failed` 和 `analysis_runs_cancelled` 字段；导入任务的等待与执行时间统计仍按 `avg_task_wait_ms`、`avg_task_run_ms` 返回。
+
 建议关注：
 
 - `tasks_pending` 是否持续增长

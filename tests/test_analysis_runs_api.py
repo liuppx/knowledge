@@ -103,11 +103,15 @@ def test_analysis_run_owner_can_cancel_queued_run() -> None:
         )
         assert created.status_code == 200
         run_id = created.json()["id"]
+        queued_before = client.get("/ops/overview", headers=owner_headers).json()
+        assert queued_before["analysis_runs_queued"] >= 1
 
         cancelled = client.post(f"/analysis-runs/{run_id}/cancel", headers=owner_headers)
         assert cancelled.status_code == 200
         assert cancelled.json()["status"] == "cancelled"
         assert client.get(f"/analysis-runs/{run_id}", headers=owner_headers).json()["status"] == "cancelled"
+        cancelled_counts = client.get("/ops/overview", headers=owner_headers).json()
+        assert cancelled_counts["analysis_runs_cancelled"] >= queued_before["analysis_runs_cancelled"] + 1
 
         events = client.get(f"/analysis-runs/{run_id}/events", headers=owner_headers)
         assert [event["event_type"] for event in events.json()] == ["run.queued", "run.cancelled"]

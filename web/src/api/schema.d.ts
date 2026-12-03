@@ -4162,6 +4162,31 @@ export interface components {
              */
             avg_task_run_ms: number;
             /**
+             * Analysis Runs Queued
+             * @default 0
+             */
+            analysis_runs_queued: number;
+            /**
+             * Analysis Runs Running
+             * @default 0
+             */
+            analysis_runs_running: number;
+            /**
+             * Analysis Runs Completed
+             * @default 0
+             */
+            analysis_runs_completed: number;
+            /**
+             * Analysis Runs Failed
+             * @default 0
+             */
+            analysis_runs_failed: number;
+            /**
+             * Analysis Runs Cancelled
+             * @default 0
+             */
+            analysis_runs_cancelled: number;
+            /**
              * Long Term Memories
              * @default 0
              */

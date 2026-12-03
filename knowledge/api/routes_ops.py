@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from knowledge.api.deps import get_current_wallet
 from knowledge.db.session import get_db
 from knowledge.models import (
+    AgentRun,
     ImportedChunk,
     ImportedDocument,
     ImportTask,
@@ -36,6 +37,13 @@ task_queue_service = TaskQueueService()
 def overview(db: Session = Depends(get_db)) -> dict:
     settings = get_settings()
     stale_before = utc_now() - timedelta(seconds=max(15, int(settings.worker_run_lease_ttl_seconds)))
+    analysis_run_counts = dict(
+        db.execute(
+            select(AgentRun.status, func.count(AgentRun.id))
+            .where(AgentRun.run_type == "spreadsheet_analysis")
+            .group_by(AgentRun.status)
+        ).all()
+    )
     running_tasks = int(
         db.scalar(select(func.count(ImportTask.id)).where(ImportTask.status.in_(("running", "cancel_requested")))) or 0
     )
@@ -78,6 +86,11 @@ def overview(db: Session = Depends(get_db)) -> dict:
         "tasks_claimed_stale": stale_claims,
         "avg_task_wait_ms": int(sum(wait_samples) / len(wait_samples)) if wait_samples else 0,
         "avg_task_run_ms": int(sum(run_samples) / len(run_samples)) if run_samples else 0,
+        "analysis_runs_queued": int(analysis_run_counts.get("queued", 0)),
+        "analysis_runs_running": int(analysis_run_counts.get("running", 0)),
+        "analysis_runs_completed": int(analysis_run_counts.get("completed", 0)),
+        "analysis_runs_failed": int(analysis_run_counts.get("failed", 0)),
+        "analysis_runs_cancelled": int(analysis_run_counts.get("cancelled", 0)),
         "long_term_memories": int(db.scalar(select(func.count(LongTermMemory.id))) or 0),
         "short_term_memories": int(db.scalar(select(func.count(ShortTermMemory.id))) or 0),
         "memory_ingestions": int(db.scalar(select(func.count(MemoryIngestionEvent.id))) or 0),

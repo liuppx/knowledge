@@ -15,6 +15,11 @@ class OpsOverviewResponse(BaseModel):
     tasks_claimed_stale: int = 0
     avg_task_wait_ms: int = 0
     avg_task_run_ms: int = 0
+    analysis_runs_queued: int = 0
+    analysis_runs_running: int = 0
+    analysis_runs_completed: int = 0
+    analysis_runs_failed: int = 0
+    analysis_runs_cancelled: int = 0
     long_term_memories: int = 0
     short_term_memories: int = 0
     memory_ingestions: int = 0

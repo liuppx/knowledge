@@ -8229,6 +8229,26 @@ components:
           type: integer
           title: Avg Task Run Ms
           default: 0
+        analysis_runs_queued:
+          type: integer
+          title: Analysis Runs Queued
+          default: 0
+        analysis_runs_running:
+          type: integer
+          title: Analysis Runs Running
+          default: 0
+        analysis_runs_completed:
+          type: integer
+          title: Analysis Runs Completed
+          default: 0
+        analysis_runs_failed:
+          type: integer
+          title: Analysis Runs Failed
+          default: 0
+        analysis_runs_cancelled:
+          type: integer
+          title: Analysis Runs Cancelled
+          default: 0
         long_term_memories:
           type: integer
           title: Long Term Memories
