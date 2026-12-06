@@ -36,7 +36,7 @@ Knowledge 的 Agent Run Artifact、manifest、表格输入读取、Evidence 构�
 
 浏览和目录枚举仍由现有来源/资产管理路径直接调用 Warehouse gateway。Warehouse source connector 尚未完整实现为通用 `SourceConnectorPort` adapter。
 
-已核对 `/Users/liuxin2/Workspace/opensource/warehouse/docs/应用集成/资产Tool契约.md` 与其 OpenAPI：HTTP Tool 调用入口为 `POST /api/v1/public/tools/warehouse/call`，凭证管理由用户登录 JWT 完成，资产调用使用 Bearer JWT 或短期 scoped Tool credential。当前 `warehouse.object.read` 内容上限为 5 MiB，`warehouse.object.put` 写入上限也是 5 MiB；Tool 还没有对外提供大对象上传会话。因此它能先承接 metadata、小对象读写和 manifest，但不能直接替代 Knowledge 当前更大表格输入所依赖的存储读取能力。Tool credential 的用户归属与 Knowledge 钱包身份映射也必须在迁移 AK/SK 前明确。
+已核对 [Warehouse 资产 Tool 契约](https://github.com/yeying-community/warehouse/blob/main/docs/integrations/资产Tool契约.md) 与其 OpenAPI：HTTP Tool 调用入口为 `POST /api/v1/public/tools/warehouse/call`，凭证管理由用户登录 JWT 完成，资产调用使用 Bearer JWT 或短期 scoped Tool credential。当前 `warehouse.object.read` 内容上限为 5 MiB，`warehouse.object.put` 写入上限也是 5 MiB；Tool 还没有对外提供大对象上传会话。因此它能先承接 metadata、小对象读写和 manifest，但不能直接替代 Knowledge 当前更大表格输入所依赖的存储读取能力。Tool credential 的用户归属与 Knowledge 钱包身份映射也必须在迁移 AK/SK 前明确。
 
 ## 迁移阶段
 
