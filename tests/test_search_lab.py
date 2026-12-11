@@ -239,16 +239,17 @@ def test_search_lab_compare_returns_formal_evidence_and_formal_first_views():
         assert payload["formal_only"]["mode"] == "formal_only"
         assert payload["evidence_only"]["mode"] == "evidence_only"
         assert payload["formal_first"]["mode"] == "formal_first"
-        assert payload["formal_only"]["hits"][0]["result_kind"] == "formal"
+        assert payload["formal_only"]["hits"] == []
         assert payload["evidence_only"]["hits"][0]["result_kind"] == "evidence"
         assert payload["formal_first"]["hits"], "formal_first should return comparable results"
+        assert payload["formal_first"]["hits"][0]["result_kind"] == "evidence"
 
         # The compare log keeps the per-mode retrieval traces so the console can
         # explain hybrid / rerank behaviour for this run (mock providers => skipped).
         log = client.get(f"/kbs/{kb_id}/retrieval-logs/{payload['retrieval_log_id']}", headers=headers).json()
         trace = log["trace_json"]
         assert trace["query"] == "evidence fallback"
-        for mode in ("formal", "evidence", "formal_first_evidence"):
+        for mode in ("evidence", "formal_first_evidence"):
             assert trace[mode]["vector_signal"] == "mock_skipped", mode
             assert trace[mode]["hybrid_enabled"] is True
 

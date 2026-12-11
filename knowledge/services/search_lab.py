@@ -46,7 +46,7 @@ class SearchLabService:
                 result_view=result_view,
                 availability_mode=availability_mode,
                 top_k=top_k,
-                include_zero_scores=True,
+                include_zero_scores=False,
                 used_evidence_ids=used_evidence_ids,
                 trace=formal_trace,
             )
@@ -61,7 +61,7 @@ class SearchLabService:
             availability_mode=availability_mode,
             top_k=top_k,
             exclude_evidence_ids=set(),
-            include_zero_scores=True,
+            include_zero_scores=False,
             trace=evidence_trace,
         )
         fallback_evidence_hits = self.service_search_service._search_evidence(  # noqa: SLF001
