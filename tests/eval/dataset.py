@@ -2,7 +2,7 @@
 
 Questions are verbatim from docs/validation/产品验证知识库.md §3; ``expected`` holds the
 "预期主要来源" documents as stable keys. Passages are condensed excerpts of the
-11 documents listed in §2 (facts kept faithful to the source docs — worker
+13 documents listed in §2 (facts kept faithful to the source docs — worker
 scripts, endpoint paths, credential rules, manifest fields), so this fixture
 stays deterministic and CI-sized. The full-document human eval described in
 §4–§6 runs the same questions against the real imported docs.
@@ -86,10 +86,21 @@ DOCS: dict[str, dict] = {
         ],
     },
     "openapi_spec": {
-        "file": "openapi/knowledge.openapi.yaml",
+        "file": "knowledge.openapi.yaml",
         "passages": [
             "openapi/knowledge.openapi.yaml 是接口契约真源：paths 列出 POST /kbs（创建知识库）、"
             "GET /warehouse/uploads（上传目录）、POST /kbs/{kb_id}/tasks/import（创建导入任务）以及 /service/search 系列检索接口。",
+        ],
+    },
+    "system_architecture": {
+        "file": "系统架构.md",
+        "passages": [
+            "知识生产写路径：Warehouse 资产经导入索引生成文档与 chunk，再经来源扫描和 Evidence 构建，生成候选并由所有者确认，"
+            "形成知识项修订后发布为只读快照。",
+            "服务检索读路径：校验服务主体与授权，解析发布版本，在 formal item revision 与 evidence 上召回，"
+            "按 formal_first、formal_only 或 evidence_only 组合结果，并写入 RetrievalLog。",
+            "向量召回和重排只在真实模型网关下生效。mock 模式、向量未回填或模型调用失败时降级为关键词或融合顺序，"
+            "并在检索 trace 记录原因。",
         ],
     },
     "bot_chat_prd": {
@@ -139,7 +150,7 @@ QUESTIONS: list[dict] = [
     {"id": "Q03", "kind": "单文档事实", "query": "Agent Run 的 manifest 包含哪些核心信息？", "expected": ["agent_run"]},
     {"id": "Q04", "kind": "API 定位", "query": "创建知识库、上传文件和创建导入任务分别使用哪些接口？", "expected": ["openapi_spec", "control_plane_api"]},
     {"id": "Q05", "kind": "用户流程", "query": "从第一次登录到完成一次可验证检索，推荐操作顺序是什么？", "expected": ["console_manual", "warehouse_credentials"]},
-    {"id": "Q06", "kind": "架构理解", "query": "knowledge 的写路径和读路径分别经过哪些模块？", "expected": ["arch_v1"]},
+    {"id": "Q06", "kind": "架构理解", "query": "knowledge 的写路径和读路径分别经过哪些模块？", "expected": ["system_architecture"]},
     {"id": "Q07", "kind": "产品边界", "query": "Bot / Chat 知识库重构明确不做哪些事情？", "expected": ["bot_chat_prd"]},
     {"id": "Q08", "kind": "权限边界", "query": "为什么 warehouse 浏览、上传和绑定需要使用不同凭证语义？", "expected": ["warehouse_auth", "warehouse_credentials"]},
     {"id": "Q09", "kind": "故障处理", "query": "导入任务失败后，用户应该从哪些页面和状态开始排查？", "expected": ["console_manual", "worker_deploy"]},

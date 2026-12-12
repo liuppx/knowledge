@@ -254,6 +254,47 @@ def test_search_lab_compare_returns_formal_evidence_and_formal_first_views():
             assert trace[mode]["hybrid_enabled"] is True
 
 
+def test_formal_search_uses_linked_evidence_when_candidate_summary_is_sparse():
+    account = Account.create()
+    query = "Agent Run 的 manifest 包含哪些核心信息？"
+    with TestClient(app) as client:
+        token = _login(client, account)
+        headers = {"Authorization": f"Bearer {token}"}
+        configure_warehouse_credentials(client, headers)
+        kb_id = client.post("/kbs", headers=headers, json={"name": "Evidence-ranked KB", "description": "search"}).json()["id"]
+
+        _source, evidence, _upload = _upload_source_and_build_evidence(
+            client,
+            headers,
+            kb_id,
+            source_dir="library/evidence-ranked-search",
+            file_name="manifest.md",
+            content="Agent Run 的 manifest 包含运行标识、发起者、知识库和 release、输入引用、上下文引用、产物清单、运行状态与时间戳。".encode(),
+        )
+        _create_manual_item(
+            client,
+            headers,
+            kb_id,
+            title="Agent Run manifest",
+            statement="Agent Run manifest 记录执行信息。",
+            item_type="fact",
+            payload={"fact": "Agent Run manifest 记录执行信息。"},
+            evidence_unit_ids=[evidence[0]["id"]],
+        )
+        _publish_release(client, headers, kb_id, version="release-evidence-ranked")
+
+        compare = client.post(
+            f"/kbs/{kb_id}/search-lab/compare",
+            headers=headers,
+            json={"query": query, "top_k": 1, "result_view": "audit", "availability_mode": "allow_all"},
+        )
+        compare.raise_for_status()
+        formal_hit = compare.json()["formal_only"]["hits"][0]
+        assert formal_hit["title"] == "Agent Run manifest"
+        assert formal_hit["score"] > 0
+        assert formal_hit["source_refs"]
+
+
 def test_source_governance_exposes_source_missing_and_service_search_keeps_audit_markers():
     account = Account.create()
     with TestClient(app) as client:

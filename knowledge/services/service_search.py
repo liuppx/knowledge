@@ -206,7 +206,12 @@ class ServiceSearchService:
             health = self._content_health_for_assets(source_assets)
             if not self._availability_allowed(health, availability_mode):
                 continue
-            score = self._formal_score(query, revision.title, revision.statement, item.is_hotfix, health)
+            summary_score = self._formal_score(query, revision.title, revision.statement, item.is_hotfix, health)
+            evidence_score = max(
+                (self._evidence_score(query, evidence.text) for evidence in evidence_units),
+                default=0.0,
+            )
+            score = max(summary_score, evidence_score) if summary_score > 0 else 0.0
             if score <= 0 and not include_zero_scores:
                 continue
             if used_evidence_ids is not None:
@@ -214,7 +219,9 @@ class ServiceSearchService:
             entries.append(
                 {
                     "keyword_score": max(score, 0.0),
-                    "text": f"{revision.title} {revision.statement}",
+                    "text": " ".join(
+                        [revision.title, revision.statement, *(evidence.text for evidence in evidence_units)]
+                    ),
                     "hit": self._formal_hit(
                         score=max(score, 0.0),
                         release_item=release_item,

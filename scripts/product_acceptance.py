@@ -1,4 +1,4 @@
-"""Product acceptance run for docs/validation/产品验证知识库.md §5/§6 using the 11 real documents.
+"""Product acceptance run for docs/validation/产品验证知识库.md §5/§6 using the real documents.
 
 Drives the real HTTP surface (in-process ASGI by default, or --base-url for a
 running server) through the whole product loop with the mock Warehouse gateway
@@ -38,6 +38,8 @@ CORPUS_FILES = [  # paths under docs/; uploaded under their bare file name
     "integrations/API接入文档.md",
     "guides/控制台操作手册.md",
     "integrations/控制面API文档.md",
+    "openapi/knowledge.openapi.yaml",
+    "architecture/系统架构.md",
     "archive/Bot与Chat知识库重构PRD.md",
     "integrations/Warehouse鉴权与绑定重构说明.md",
     "integrations/Warehouse凭证使用说明.md",
@@ -130,6 +132,22 @@ def wait_task(client: Client, task_id: int, report: Report, attempts: int = 60) 
     return task
 
 
+def spread_candidates(candidates: list[dict], limit: int) -> list[dict]:
+    """Sample evenly across source assets so recency does not hide corpus coverage."""
+    groups: dict[str, list[dict]] = {}
+    for candidate in candidates:
+        provenance = candidate.get("provenance_json") or {}
+        asset_id = str(provenance.get("asset_id") or "unassigned")
+        groups.setdefault(asset_id, []).append(candidate)
+
+    selected: list[dict] = []
+    while len(selected) < limit and any(groups.values()):
+        for group in groups.values():
+            if group and len(selected) < limit:
+                selected.append(group.pop(0))
+    return selected
+
+
 def run(args: argparse.Namespace) -> int:
     _configure_env(args)
     from knowledge.services.warehouse_scope import warehouse_app_path
@@ -157,7 +175,7 @@ def run(args: argparse.Namespace) -> int:
     kb_id = kb["id"]
     report.line(f"- 知识库 #{kb_id} `{kb['name']}`")
 
-    # Upload the 11 documents.
+    # Upload the acceptance corpus.
     report.section("§6.1/§6.2 导入与文档可见")
     target_dir = warehouse_app_path(CORPUS_DIR_NAME)
     uploaded = 0
@@ -165,7 +183,7 @@ def run(args: argparse.Namespace) -> int:
         content = (REPO_ROOT / "docs" / name).read_bytes()
         client.post("/warehouse/upload", data={"target_dir": target_dir}, files={"file": (Path(name).name, content, "text/markdown")})
         uploaded += 1
-    report.check("11 篇文档上传成功", uploaded == len(CORPUS_FILES), f"{uploaded}/{len(CORPUS_FILES)} → {target_dir}")
+    report.check(f"{len(CORPUS_FILES)} 篇文档上传成功", uploaded == len(CORPUS_FILES), f"{uploaded}/{len(CORPUS_FILES)} → {target_dir}")
 
     binding = client.post(f"/kbs/{kb_id}/bindings", json={"source_path": target_dir, "scope_type": "directory", "credential_id": read["id"]})
     task = client.post(f"/kbs/{kb_id}/tasks/import-from-bindings", json={"binding_ids": [binding["id"]]})
@@ -175,7 +193,7 @@ def run(args: argparse.Namespace) -> int:
     documents = client.get(f"/kbs/{kb_id}/documents")
     names = {doc["source_file_name"] for doc in documents}
     missing = [name for name in CORPUS_NAMES if name not in names]
-    report.check("11 篇文档全部导入，无静默跳过", task["status"] == "succeeded" and not missing, f"documents={len(documents)} missing={missing}")
+    report.check(f"{len(CORPUS_FILES)} 篇文档全部导入，无静默跳过", task["status"] == "succeeded" and not missing, f"documents={len(documents)} missing={missing}")
     report.check("文档列表显示文件级状态与 chunk 数", all(doc["parse_status"] and doc["chunk_count"] > 0 for doc in documents) and bool(documents), f"chunks={sum(doc['chunk_count'] for doc in documents)}")
     bindings = client.get(f"/kbs/{kb_id}/bindings")
     report.line(f"- 绑定 sync_status `{bindings[0]['sync_status']}` · document_count {bindings[0]['document_count']}")
@@ -192,7 +210,8 @@ def run(args: argparse.Namespace) -> int:
     candidates = [candidate for candidate in client.get(f"/kbs/{kb_id}/candidates") if candidate["review_status"] == "pending_review"]
     report.line(f"- 生成候选 {generated['created_count']}（复用 {generated['reused_count']}），待审核 {len(candidates)}")
     accepted = 0
-    for candidate in candidates[: args.max_accept]:
+    acceptance_limit = args.max_accept or len(candidates)
+    for candidate in spread_candidates(candidates, acceptance_limit):
         client.post(f"/kbs/{kb_id}/candidates/{candidate['id']}/accept", json={})
         accepted += 1
     items_list = client.get(f"/kbs/{kb_id}/items")
@@ -288,7 +307,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base-url", default="", help="run against a live server instead of in-process")
     parser.add_argument("--database-url", default=os.environ.get("TEST_DATABASE_URL", "postgresql://knowledge:knowledge@127.0.0.1:5432/knowledge_test?gssencmode=disable"))
-    parser.add_argument("--max-accept", type=int, default=200, help="cap on candidates accepted")
+    parser.add_argument("--max-accept", type=int, default=200, help="maximum candidates accepted, 0 accepts all")
     parser.add_argument("--keep", action="store_true", help="keep the acceptance KB instead of deleting it")
     sys.exit(run(parser.parse_args()))
 
