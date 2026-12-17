@@ -103,6 +103,10 @@ auto_memory_short_term_ttl_hours = 72
 auto_memory_max_long_terms = 3
 auto_memory_max_short_terms = 4
 auto_memory_recent_turn_max_chars = 600
+project_memory_max_content_chars = 8000
+project_memory_default_top_k = 6
+project_memory_default_min_score = 0.05
+project_memory_redact_secrets = true
 
 [worker]
 worker_poll_interval_seconds = 5

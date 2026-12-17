@@ -2037,6 +2037,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/service/kbs/{kb_id}/memory/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search Project Memory */
+        post: operations["search_project_memory_service_kbs__kb_id__memory_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/service/kbs/{kb_id}/memory/writeback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Write Project Memory */
+        post: operations["write_project_memory_service_kbs__kb_id__memory_writeback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/service/kbs/{kb_id}/memory/{memory_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forget Project Memory */
+        delete: operations["forget_project_memory_service_kbs__kb_id__memory__memory_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kbs/{kb_id}/project-memories/{memory_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forget Project Memory As Owner */
+        delete: operations["forget_project_memory_as_owner_kbs__kb_id__project_memories__memory_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kbs/{kb_id}/project-memories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Project Memories As Owner */
+        get: operations["list_project_memories_as_owner_kbs__kb_id__project_memories_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/kbs/{kb_id}/ontology/evidence": {
         parameters: {
             query?: never;
@@ -3450,6 +3535,14 @@ export interface components {
              * @default 100
              */
             score: number;
+            /**
+             * Memory Type
+             * @default unclassified
+             * @enum {string}
+             */
+            memory_type: "core" | "episodic" | "semantic" | "procedural" | "unclassified";
+            /** Applicability */
+            applicability?: Record<string, never>;
         };
         /** LongTermMemoryResponse */
         LongTermMemoryResponse: {
@@ -3468,6 +3561,22 @@ export interface components {
             /** Score */
             score: number;
             /**
+             * Memory Type
+             * @default unclassified
+             */
+            memory_type: string;
+            /** Applicability Json */
+            applicability_json?: Record<string, never>;
+            /**
+             * Status
+             * @default active
+             */
+            status: string;
+            /** Updated At */
+            updated_at?: string | null;
+            /** Last Recalled At */
+            last_recalled_at?: string | null;
+            /**
              * Created At
              * Format: date-time
              */
@@ -3483,6 +3592,10 @@ export interface components {
             source?: string | null;
             /** Score */
             score?: number | null;
+            /** Memory Type */
+            memory_type?: ("core" | "episodic" | "semantic" | "procedural" | "unclassified") | null;
+            /** Applicability */
+            applicability?: Record<string, never> | null;
         };
         /** ManualItemCreateRequest */
         ManualItemCreateRequest: {
@@ -4262,6 +4375,98 @@ export interface components {
             /** Status */
             status: string;
             token?: components["schemas"]["TokenResponse"] | null;
+        };
+        /** ProjectMemorySearchHit */
+        ProjectMemorySearchHit: {
+            /** Id */
+            id: number;
+            /** Content */
+            content: string;
+            /** Category */
+            category: string;
+            /** Memory Type */
+            memory_type: string;
+            /** Applicability */
+            applicability: Record<string, never>;
+            /** Score */
+            score: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ProjectMemorySearchRequest */
+        ProjectMemorySearchRequest: {
+            /** Query */
+            query: string;
+            /**
+             * Top K
+             * @default 6
+             */
+            top_k: number;
+            /** Memory Types */
+            memory_types?: ("core" | "episodic" | "semantic" | "procedural" | "unclassified")[];
+            /** Applicability */
+            applicability?: Record<string, never>;
+        };
+        /** ProjectMemorySearchResponse */
+        ProjectMemorySearchResponse: {
+            /** Kb Id */
+            kb_id: number;
+            /** Query */
+            query: string;
+            /** Hits */
+            hits: components["schemas"]["ProjectMemorySearchHit"][];
+            /** Strategy */
+            strategy: string;
+        };
+        /** ProjectMemoryWriteRequest */
+        ProjectMemoryWriteRequest: {
+            /** Session Id */
+            session_id: string;
+            /** Event Id */
+            event_id: string;
+            /** User Text */
+            user_text: string;
+            /** Assistant Text */
+            assistant_text: string;
+            /**
+             * Source
+             * @default project-memory
+             */
+            source: string;
+            /**
+             * Memory Type
+             * @default unclassified
+             * @enum {string}
+             */
+            memory_type: "core" | "episodic" | "semantic" | "procedural" | "unclassified";
+            /** Applicability */
+            applicability?: Record<string, never>;
+            /** Timestamp */
+            timestamp?: string | null;
+        };
+        /** ProjectMemoryWriteResponse */
+        ProjectMemoryWriteResponse: {
+            /** Id */
+            id: number;
+            /** Kb Id */
+            kb_id: number;
+            /** Status */
+            status: string;
+            /** Memory Type */
+            memory_type: string;
+            /**
+             * Deduplicated
+             * @default false
+             */
+            deduplicated: boolean;
         };
         /** RefreshRequest */
         RefreshRequest: {
@@ -9981,6 +10186,179 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemoryIngestionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_project_memory_service_kbs__kb_id__memory_search_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Service-Api-Key": string;
+            };
+            path: {
+                kb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectMemorySearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMemorySearchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_project_memory_service_kbs__kb_id__memory_writeback_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Service-Api-Key": string;
+            };
+            path: {
+                kb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectMemoryWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMemoryWriteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forget_project_memory_service_kbs__kb_id__memory__memory_id__delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Service-Api-Key": string;
+            };
+            path: {
+                kb_id: number;
+                memory_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forget_project_memory_as_owner_kbs__kb_id__project_memories__memory_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: number;
+                memory_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_project_memories_as_owner_kbs__kb_id__project_memories_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                kb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LongTermMemoryResponse"][];
                 };
             };
             /** @description Validation Error */

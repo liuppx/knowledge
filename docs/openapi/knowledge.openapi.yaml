@@ -4320,6 +4320,190 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - HTTPBearer: []
+  /service/kbs/{kb_id}/memory/search:
+    post:
+      tags:
+      - memory
+      summary: Search Project Memory
+      operationId: search_project_memory_service_kbs__kb_id__memory_search_post
+      parameters:
+      - name: kb_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Kb Id
+      - name: X-Service-Api-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Service-Api-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectMemorySearchRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectMemorySearchResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /service/kbs/{kb_id}/memory/writeback:
+    post:
+      tags:
+      - memory
+      summary: Write Project Memory
+      operationId: write_project_memory_service_kbs__kb_id__memory_writeback_post
+      parameters:
+      - name: kb_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Kb Id
+      - name: X-Service-Api-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Service-Api-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectMemoryWriteRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectMemoryWriteResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /service/kbs/{kb_id}/memory/{memory_id}:
+    delete:
+      tags:
+      - memory
+      summary: Forget Project Memory
+      operationId: forget_project_memory_service_kbs__kb_id__memory__memory_id__delete
+      parameters:
+      - name: kb_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Kb Id
+      - name: memory_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Memory Id
+      - name: X-Service-Api-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          title: X-Service-Api-Key
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /kbs/{kb_id}/project-memories/{memory_id}:
+    delete:
+      tags:
+      - memory
+      summary: Forget Project Memory As Owner
+      operationId: forget_project_memory_as_owner_kbs__kb_id__project_memories__memory_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: kb_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Kb Id
+      - name: memory_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Memory Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /kbs/{kb_id}/project-memories:
+    get:
+      tags:
+      - memory
+      summary: List Project Memories As Owner
+      operationId: list_project_memories_as_owner_kbs__kb_id__project_memories_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: kb_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Kb Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 100
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LongTermMemoryResponse'
+                title: Response List Project Memories As Owner Kbs  Kb Id  Project Memories Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /kbs/{kb_id}/ontology/evidence:
     post:
       tags:
@@ -6958,6 +7142,19 @@ components:
           type: integer
           title: Score
           default: 100
+        memory_type:
+          type: string
+          enum:
+          - core
+          - episodic
+          - semantic
+          - procedural
+          - unclassified
+          title: Memory Type
+          default: unclassified
+        applicability:
+          type: object
+          title: Applicability
       type: object
       required:
       - content
@@ -6987,6 +7184,29 @@ components:
         score:
           type: integer
           title: Score
+        memory_type:
+          type: string
+          title: Memory Type
+          default: unclassified
+        applicability_json:
+          type: object
+          title: Applicability Json
+        status:
+          type: string
+          title: Status
+          default: active
+        updated_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Updated At
+        last_recalled_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Recalled At
         created_at:
           type: string
           format: date-time
@@ -7023,6 +7243,22 @@ components:
           - type: integer
           - type: 'null'
           title: Score
+        memory_type:
+          anyOf:
+          - type: string
+            enum:
+            - core
+            - episodic
+            - semantic
+            - procedural
+            - unclassified
+          - type: 'null'
+          title: Memory Type
+        applicability:
+          anyOf:
+          - type: object
+          - type: 'null'
+          title: Applicability
       type: object
       title: LongTermMemoryUpdateRequest
     ManualItemCreateRequest:
@@ -8353,6 +8589,176 @@ components:
       required:
       - status
       title: PassportStatusResponse
+    ProjectMemorySearchHit:
+      properties:
+        id:
+          type: integer
+          title: Id
+        content:
+          type: string
+          title: Content
+        category:
+          type: string
+          title: Category
+        memory_type:
+          type: string
+          title: Memory Type
+        applicability:
+          type: object
+          title: Applicability
+        score:
+          type: number
+          title: Score
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - id
+      - content
+      - category
+      - memory_type
+      - applicability
+      - score
+      - created_at
+      - updated_at
+      title: ProjectMemorySearchHit
+    ProjectMemorySearchRequest:
+      properties:
+        query:
+          type: string
+          maxLength: 8000
+          minLength: 1
+          title: Query
+        top_k:
+          type: integer
+          maximum: 50.0
+          minimum: 1.0
+          title: Top K
+          default: 6
+        memory_types:
+          items:
+            type: string
+            enum:
+            - core
+            - episodic
+            - semantic
+            - procedural
+            - unclassified
+          type: array
+          title: Memory Types
+        applicability:
+          type: object
+          title: Applicability
+      type: object
+      required:
+      - query
+      title: ProjectMemorySearchRequest
+    ProjectMemorySearchResponse:
+      properties:
+        kb_id:
+          type: integer
+          title: Kb Id
+        query:
+          type: string
+          title: Query
+        hits:
+          items:
+            $ref: '#/components/schemas/ProjectMemorySearchHit'
+          type: array
+          title: Hits
+        strategy:
+          type: string
+          title: Strategy
+      type: object
+      required:
+      - kb_id
+      - query
+      - hits
+      - strategy
+      title: ProjectMemorySearchResponse
+    ProjectMemoryWriteRequest:
+      properties:
+        session_id:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Session Id
+        event_id:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Event Id
+        user_text:
+          type: string
+          maxLength: 32000
+          minLength: 1
+          title: User Text
+        assistant_text:
+          type: string
+          maxLength: 64000
+          minLength: 1
+          title: Assistant Text
+        source:
+          type: string
+          title: Source
+          default: project-memory
+        memory_type:
+          type: string
+          enum:
+          - core
+          - episodic
+          - semantic
+          - procedural
+          - unclassified
+          title: Memory Type
+          default: unclassified
+        applicability:
+          type: object
+          title: Applicability
+        timestamp:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Timestamp
+      type: object
+      required:
+      - session_id
+      - event_id
+      - user_text
+      - assistant_text
+      title: ProjectMemoryWriteRequest
+    ProjectMemoryWriteResponse:
+      properties:
+        id:
+          type: integer
+          title: Id
+        kb_id:
+          type: integer
+          title: Kb Id
+        status:
+          type: string
+          title: Status
+        memory_type:
+          type: string
+          title: Memory Type
+        deduplicated:
+          type: boolean
+          title: Deduplicated
+          default: false
+      type: object
+      required:
+      - id
+      - kb_id
+      - status
+      - memory_type
+      title: ProjectMemoryWriteResponse
     RefreshRequest:
       properties:
         refresh_token:

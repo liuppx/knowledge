@@ -34,6 +34,7 @@ from knowledge.models import (
     Source,
     SourceAsset,
     SourceBinding,
+    UnitEmbeddingRecord,
 )
 from knowledge.schemas.kb import KBCreateRequest, KBResponse, KBStatsResponse, KBUpdateRequest, KBWorkbenchResponse
 from knowledge.services.bindings import BindingService
@@ -167,6 +168,12 @@ def _delete_kb_resources(db: Session, wallet_address: str, kb_id: int) -> None:
     task_ids = select(ImportTask.id).where(ImportTask.kb_id == kb_id).where(ImportTask.owner_wallet_address == wallet_address)
     db.execute(delete(ImportTaskItem).where(ImportTaskItem.task_id.in_(task_ids)))
     db.execute(delete(ImportTask).where(ImportTask.kb_id == kb_id).where(ImportTask.owner_wallet_address == wallet_address))
+    db.execute(
+        delete(UnitEmbeddingRecord)
+        .where(UnitEmbeddingRecord.kb_id == kb_id)
+        .where(UnitEmbeddingRecord.owner_wallet_address == wallet_address)
+        .where(UnitEmbeddingRecord.unit_kind == "memory")
+    )
     db.execute(delete(MemoryIngestionEvent).where(MemoryIngestionEvent.kb_id == kb_id).where(MemoryIngestionEvent.owner_wallet_address == wallet_address))
     db.execute(delete(LongTermMemory).where(LongTermMemory.kb_id == kb_id).where(LongTermMemory.owner_wallet_address == wallet_address))
     db.execute(delete(EmbeddingRecord).where(EmbeddingRecord.kb_id == kb_id).where(EmbeddingRecord.owner_wallet_address == wallet_address))

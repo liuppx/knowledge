@@ -108,12 +108,37 @@
 - `retrieval-logs` 用于审计服务消费行为
 - `source-governance` 用于查看 `source_missing / stale` 对结果的影响范围
 
-### 5. 兼容记忆接口
+### 5. 记忆接口
+
+Knowledge 在自身 PostgreSQL 中保存记忆。项目记忆由知识库所有者授权的服务主体访问，无需连接独立的 MemoraX 服务。创建 Service Principal 并为目标知识库授予 Grant 后，使用其 API Key 调用以下接口：
+
+- `POST /service/kbs/{kb_id}/memory/search`：混合召回项目记忆，Embedding Provider 不可用时使用词项召回。
+- `POST /service/kbs/{kb_id}/memory/writeback`：沉淀一轮对话中的已验证经验。`session_id` 与 `event_id` 组成幂等标识，复用同一事件 ID 且内容不同时会返回 `400`。
+- `DELETE /service/kbs/{kb_id}/memory/{memory_id}`：按服务主体授权删除项目记忆。
+- `GET /kbs/{kb_id}/project-memories`：知识库所有者查看项目记忆，可用 `limit` 限制返回数量，范围为 1–500。
+- `DELETE /kbs/{kb_id}/project-memories/{memory_id}`：知识库所有者删除项目记忆。
+
+写入前会过滤常见凭证和个人邮箱。调用方仍应避免发送不必要的敏感内容。`memory_type` 支持 `core`、`episodic`、`semantic`、`procedural`、`unclassified`。`applicability` 可包含 `repository`、`language`、`framework`、`task_type`、`tools`、`workflow`，用于召回时匹配适用范围。
+
+项目记忆请求示例：
+
+```json
+{
+  "session_id": "agent-session-1",
+  "event_id": "turn-42",
+  "user_text": "如何处理导入 worker 的租约？",
+  "assistant_text": "续租心跳和 owner token 校验必须一起执行，租约过期后不能继续处理任务。",
+  "memory_type": "procedural",
+  "applicability": {"repository": "knowledge", "language": "python"}
+}
+```
+
+钱包级长期和短期记忆仍由 `/memory/long-term`、`/memory/short-term` 管理。`POST /memory/ingest` 与 `GET /memory/ingestions` 保留用于既有对话沉淀流程。
+
+#### 兼容对话沉淀接口
 
 - `POST /memory/ingest`
 - `GET /memory/ingestions`
-
-`memory` 相关接口仍保留为兼容模块，但不再是当前主产品叙事。
 
 说明：
 

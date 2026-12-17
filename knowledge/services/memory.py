@@ -1,27 +1,42 @@
 from __future__ import annotations
 
+import hashlib
 from datetime import datetime
 
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
-from knowledge.models import LongTermMemory, MemoryIngestionEvent, ShortTermMemory
+from knowledge.core.settings import get_settings
+from knowledge.models import LongTermMemory, MemoryIngestionEvent, ShortTermMemory, UnitEmbeddingRecord
+from knowledge.services.project_memory import ProjectMemoryService
 from knowledge.utils.time import utc_now
 
 
 class MemoryService:
+    def __init__(self, project_memory_service: ProjectMemoryService | None = None) -> None:
+        self.project_memory_service = project_memory_service or ProjectMemoryService()
+
     def list_long_term(self, db: Session, wallet_address: str) -> list[LongTermMemory]:
         return list(
             db.scalars(
                 select(LongTermMemory)
                 .where(LongTermMemory.owner_wallet_address == wallet_address)
+                .where(LongTermMemory.status == "active")
                 .order_by(LongTermMemory.created_at.desc())
             ).all()
         )
 
     def create_long_term(self, db: Session, wallet_address: str, payload: dict) -> LongTermMemory:
+        content = self.project_memory_service._prepare_text(payload.get("content", ""), get_settings().project_memory_max_content_chars)
+        payload["content"] = content
+        payload["content_hash"] = hashlib.sha256(content.casefold().encode("utf-8")).hexdigest()
+        payload["memory_type"] = payload.get("memory_type") or "unclassified"
+        payload["applicability_json"] = payload.pop("applicability", {})
         memory = LongTermMemory(owner_wallet_address=wallet_address, **payload)
         db.add(memory)
+        db.flush()
+        if memory.kb_id is not None:
+            self.project_memory_service._upsert_embedding(db, memory, wallet_address)
         db.commit()
         db.refresh(memory)
         return memory
@@ -30,8 +45,24 @@ class MemoryService:
         memory = db.get(LongTermMemory, memory_id)
         if memory is None or memory.owner_wallet_address != wallet_address:
             raise ValueError("memory not found")
+        if "content" in payload:
+            payload["content"] = self.project_memory_service._prepare_text(
+                payload["content"], get_settings().project_memory_max_content_chars
+            )
+            payload["content_hash"] = hashlib.sha256(payload["content"].casefold().encode("utf-8")).hexdigest()
+        if "applicability" in payload:
+            payload["applicability_json"] = payload.pop("applicability") or {}
         for key, value in payload.items():
             setattr(memory, key, value)
+        memory.updated_at = utc_now()
+        if memory.kb_id is not None:
+            db.execute(
+                delete(UnitEmbeddingRecord)
+                .where(UnitEmbeddingRecord.unit_kind == "memory")
+                .where(UnitEmbeddingRecord.unit_id == memory.id)
+            )
+            db.flush()
+            self.project_memory_service._upsert_embedding(db, memory, wallet_address)
         db.commit()
         db.refresh(memory)
         return memory
@@ -54,7 +85,35 @@ class MemoryService:
                 "score": memory.score,
             },
         )
+        db.execute(
+            delete(UnitEmbeddingRecord)
+            .where(UnitEmbeddingRecord.unit_kind == "memory")
+            .where(UnitEmbeddingRecord.unit_id == memory.id)
+        )
         db.delete(memory)
+        db.commit()
+
+    def delete_project_memory(self, db: Session, wallet_address: str, kb_id: int, memory_id: int) -> None:
+        memory = db.scalar(
+            select(LongTermMemory)
+            .where(LongTermMemory.id == memory_id)
+            .where(LongTermMemory.owner_wallet_address == wallet_address)
+            .where(LongTermMemory.kb_id == kb_id)
+        )
+        if memory is None:
+            raise ValueError("memory not found")
+        memory.status = "deleted"
+        memory.updated_at = utc_now()
+        self._record_manual_delete_event(
+            db=db,
+            wallet_address=wallet_address,
+            memory_kind="long_term",
+            memory_id=memory.id,
+            session_id="console",
+            kb_id=kb_id,
+            content=memory.content,
+            extra_notes={"category": memory.category, "memory_source": memory.source, "score": memory.score},
+        )
         db.commit()
 
     def list_short_term(self, db: Session, wallet_address: str, session_id: str | None = None) -> list[ShortTermMemory]:

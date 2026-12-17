@@ -194,6 +194,10 @@ class Settings(BaseSettings):
     auto_memory_max_long_terms: int = 3
     auto_memory_max_short_terms: int = 4
     auto_memory_recent_turn_max_chars: int = 600
+    project_memory_max_content_chars: int = 8000
+    project_memory_default_top_k: int = 6
+    project_memory_default_min_score: float = 0.05
+    project_memory_redact_secrets: bool = True
     worker_poll_interval_seconds: int = 5
     worker_run_lease_ttl_seconds: int = 120
     worker_task_concurrency: int = 2

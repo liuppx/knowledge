@@ -14,6 +14,8 @@ from knowledge.api.routes_items import router as items_router
 from knowledge.api.routes_kdg import router as kdg_router
 from knowledge.api.routes_kbs import router as kbs_router
 from knowledge.api.routes_memory import router as memory_router
+from knowledge.api.routes_memory import service_router as service_memory_router
+from knowledge.api.routes_memory import owner_project_memory_router
 from knowledge.api.routes_ontology import router as ontology_router
 from knowledge.api.routes_ops import router as ops_router
 from knowledge.api.routes_releases import router as releases_router
@@ -63,5 +65,7 @@ app.include_router(grants_router)
 app.include_router(service_search_router)
 app.include_router(search_lab_router)
 app.include_router(memory_router)
+app.include_router(service_memory_router)
+app.include_router(owner_project_memory_router)
 app.include_router(ontology_router)
 app.include_router(ops_router)

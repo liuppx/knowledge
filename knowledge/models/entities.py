@@ -338,8 +338,14 @@ class LongTermMemory(Base):
     kb_id: Mapped[Optional[int]] = mapped_column(ForeignKey("knowledge_bases.id"), index=True, nullable=True)
     category: Mapped[str] = mapped_column(String(64), default="general", nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), default="", nullable=False, index=True)
     source: Mapped[str] = mapped_column(String(64), default="bot", nullable=False)
+    memory_type: Mapped[str] = mapped_column(String(32), default="unclassified", nullable=False)
+    applicability_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     score: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="active", nullable=False, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+    last_recalled_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
 
 
