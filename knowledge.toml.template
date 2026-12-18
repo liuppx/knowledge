@@ -1,16 +1,15 @@
-# Knowledge service configuration — shipped baseline.
+# Knowledge service configuration template.
+# Copy this file to knowledge.toml and update values for the target environment.
+# This single file contains all Knowledge settings, including credentials. Keep
+# the generated knowledge.toml out of Git and restrict its file permissions.
 #
-# Two TOML files drive the service, both shipped with the package:
-#   config/defaults.toml  this file: every setting with its default value
-#   config/local.toml     per-host overrides (commented template; edit on the host)
-#
-# Precedence, highest first:
-#   process env  >  .env  >  config/local.toml  >  config/defaults.toml
-#
-# Tables are for readability only; every key is a Settings field name and the
-# same name in UPPER_CASE is the environment variable. Unknown keys and invalid
-# TOML stop the service at startup. Outside APP_ENV=development the startup
-# guard also rejects placeholder secrets, DEBUG=true and mock providers.
+# Defaults are maintained in knowledge/core/settings.py. This template is the
+# deployment configuration and is shipped with the service package.
+# Tables group fields for readability. Each leaf key must match a Settings field.
+# Process environment variables and a legacy .env file override values here.
+# Upgrades preserve a legacy .env unchanged. Move its values here before removing it.
+# Unknown keys and invalid TOML stop startup. Production startup also rejects
+# placeholder secrets, DEBUG=true, and mock providers.
 
 [application]
 app_name = "knowledge"
@@ -18,8 +17,8 @@ app_env = "development"              # deploy hosts: "production"
 debug = true                         # must be false outside development
 host = "0.0.0.0"
 port = 8002
-database_url = "postgresql://knowledge:knowledge@127.0.0.1:5432/knowledge?gssencmode=disable"
-jwt_secret = "change-me-in-production"   # placeholder: rejected outside development
+database_url = "postgresql://knowledge:knowledge@127.0.0.1:5432/knowledge?gssencmode=disable"  # replace with the target database
+jwt_secret = "replace-with-a-random-secret"   # replace before production
 jwt_algorithm = "HS256"
 access_token_expire_minutes = 60
 refresh_token_expire_minutes = 10080
@@ -27,6 +26,7 @@ challenge_ttl_seconds = 300
 identity_node_url = ""
 identity_app_id = ""
 identity_redirect_uri = ""
+identity_trust_dir = ""
 passport_session_ttl_seconds = 300
 
 [ontology]
@@ -40,8 +40,11 @@ object_storage_endpoint = "http://127.0.0.1:6066"
 object_storage_region = "us-east-1"
 warehouse_app_id = "knowledge.yeying.pub"
 warehouse_apps_prefix = "/apps"
-# warehouse_mock_root defaults to <repo>/.mock_warehouse (test/dev only)
-token_encryption_secret = ""         # must be set explicitly outside development
+warehouse_api_base_url = ""
+warehouse_mock_root = ".mock_warehouse"
+s3_endpoint_url = ""             # legacy alias; prefer object_storage_endpoint
+s3_region = ""                   # legacy alias; prefer object_storage_region
+token_encryption_secret = ""         # required outside development; stable across releases
 
 [vector_store]
 vector_store_mode = "db"             # "weaviate" to enable the ANN accelerator
@@ -57,7 +60,7 @@ weaviate_api_key = ""
 [model]
 model_provider_mode = "mock"         # production: "openai_compatible"
 model_gateway_base_url = ""          # Router base URL, e.g. https://router.example/v1
-model_gateway_api_key = ""
+model_gateway_api_key = ""          # credential for the model gateway
 analysis_planner_model = "gpt-4o-mini"
 analysis_planner_timeout_seconds = 30
 embedding_model = "text-embedding-3-small"
@@ -69,7 +72,7 @@ embedding_max_retries = 2
 # 知行图(KnowDoGraph)上链:disabled(默认)| mock(测试)| live(连接链,需要写入令牌)
 kdg_mode = "disabled"
 kdg_base_url = "https://blockchain.yeying.pub"
-kdg_write_token = ""
+kdg_write_token = ""               # required only when kdg_mode = "live"
 kdg_network = "testnet"
 kdg_timeout_seconds = 30
 
@@ -80,7 +83,7 @@ ragflow_parser_delimiter = "\n!?;。；！？"
 document_chunker_mode = "local"
 ragflow_chunker_delimiter = "\n。；！？"
 source_connector_mode = "warehouse"
-# local_file_connector_root defaults to <repo>/.local_source_files
+local_file_connector_root = ".local_source_files"
 github_connector_access_token = ""
 github_connector_api_base_url = "https://api.github.com"
 

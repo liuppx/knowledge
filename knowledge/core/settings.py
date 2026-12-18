@@ -14,7 +14,7 @@ from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, Settings
 
 
 DEFAULT_JWT_SECRET = "change-me-in-production"
-# Known placeholder secrets shipped in defaults and .env.template. None of these
+# Known placeholder secrets shipped in templates. None of these
 # may be used once the service runs outside a development environment.
 INSECURE_JWT_SECRETS = frozenset(
     {DEFAULT_JWT_SECRET, "", "change-me", "replace-with-a-random-secret"}
@@ -27,12 +27,24 @@ class ProductionConfigError(RuntimeError):
     """Raised when a non-development runtime still carries insecure defaults."""
 
 
-def config_dir() -> Path:
-    """Directory holding config/defaults.toml and config/local.toml.
+def config_path() -> Path:
+    """Return the active root-level TOML configuration path.
 
-    ``KNOWLEDGE_CONFIG_DIR`` overrides the default ``<repo>/config`` so packaged
-    or containerised deployments can mount the files anywhere.
+    ``KNOWLEDGE_CONFIG_FILE`` selects an explicit path. For compatibility,
+    ``KNOWLEDGE_CONFIG_DIR`` still selects a directory containing
+    ``knowledge.toml``. The default is ``<release>/knowledge.toml``.
     """
+    explicit_file = os.environ.get("KNOWLEDGE_CONFIG_FILE")
+    if explicit_file:
+        return Path(explicit_file)
+    override_dir = os.environ.get("KNOWLEDGE_CONFIG_DIR")
+    if override_dir:
+        return Path(override_dir) / "knowledge.toml"
+    return _PROJECT_ROOT / "knowledge.toml"
+
+
+def legacy_config_dir() -> Path:
+    """Directory used only to read config/local.toml from older releases."""
     override = os.environ.get("KNOWLEDGE_CONFIG_DIR")
     return Path(override) if override else _PROJECT_ROOT / "config"
 
@@ -80,8 +92,8 @@ class TomlSettingsSource(PydanticBaseSettingsSource):
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        # KNOWLEDGE_ENV_FILE lets tests and deployments point at another file
-        # (or a nonexistent path to disable .env entirely).
+        # KNOWLEDGE_ENV_FILE keeps support for legacy deployment dotenv files
+        # and lets tests disable them with a nonexistent path.
         env_file=os.environ.get("KNOWLEDGE_ENV_FILE", ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
@@ -222,20 +234,20 @@ class Settings(BaseSettings):
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         """Precedence, highest first: init kwargs > process env > .env > secrets dir
-        > config/local.toml > config/defaults.toml > field default.
+        > root knowledge.toml > config/local.toml (legacy) > field default.
 
-        pydantic-settings resolves each field from the first source in this tuple
-        that provides it, so the config files sit after the environment sources
-        and a single exported variable always overrides what the files declare.
+        The root template ``knowledge.toml.template`` is copied to the active
+        ``knowledge.toml`` during deployment. ``config/local.toml`` remains a
+        compatibility source for older releases and is migrated by the upgrade
+        hook. The legacy ``.env`` source is retained for existing deployments.
         """
-        directory = config_dir()
         return (
             init_settings,
             env_settings,
             dotenv_settings,
             file_secret_settings,
-            TomlSettingsSource(settings_cls, directory / "local.toml"),
-            TomlSettingsSource(settings_cls, directory / "defaults.toml"),
+            TomlSettingsSource(settings_cls, config_path()),
+            TomlSettingsSource(settings_cls, legacy_config_dir() / "local.toml"),
         )
 
 

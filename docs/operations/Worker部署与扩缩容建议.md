@@ -21,7 +21,7 @@
 
 - 生产 / 测试环境使用 `PostgreSQL`
 - API 与 worker 必须共享同一个 `DATABASE_URL`
-- API 与 worker 必须使用同一份 `.env`
+- API 与 worker 必须使用同一份 `knowledge.toml`
 
 原因：
 
@@ -64,7 +64,7 @@
 
 作用：
 
-- 自动加载 `.env`
+- 自动加载根目录的 `knowledge.toml`；为兼容旧部署，也会加载 `.env`
 - 为每个实例生成唯一 `WORKER_NAME`
 - 以 `python -m knowledge.workers.runner` 启动 worker
 
@@ -103,7 +103,8 @@ sudo systemctl daemon-reload
 
 - 工作目录：`/srv/knowledge/backend`
 - 启动脚本：`/srv/knowledge/scripts/run_worker.sh`
-- 环境文件：`/srv/knowledge/.env`
+- 主机配置：`/srv/knowledge/knowledge.toml`
+- 旧版环境文件：`/srv/knowledge/.env`（仅升级兼容）
 
 如果你的部署路径不同，请先修改模板中的路径。
 

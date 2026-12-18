@@ -16,6 +16,8 @@ __pycache__/
 *.db-wal
 *.worker.lock
 .env
+knowledge.toml
+config/local.toml
 *.swp
 *.swo
 /logs/

@@ -1,8 +1,10 @@
 # Local / single-host stack. API and worker share one image (see Dockerfile).
+# Copy knowledge.toml.template to knowledge.toml before starting this stack.
 #   docker compose up --build -d          # postgres + weaviate + api + worker
 #   docker compose up -d --scale worker=3 # more import workers
-# `.env` is loaded when present; the x-knowledge-env block below overrides the
-# addresses so containers talk to the compose services.
+# `knowledge.toml` is the service configuration, and `.env` remains an optional
+# compatibility source for older local setups. The x-knowledge-env block below
+# overrides service addresses so containers talk to the compose services.
 x-knowledge-env: &knowledge-env
   DATABASE_URL: postgresql://knowledge:knowledge@postgres:5432/knowledge?gssencmode=disable
   WEAVIATE_URL: http://weaviate:8080
@@ -64,6 +66,7 @@ services:
       - "8002:8002"
     volumes:
       - knowledge-app-data:/data
+      - ./knowledge.toml:/app/knowledge.toml:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -88,6 +91,7 @@ services:
       WORKER_NAME: ""
     volumes:
       - knowledge-app-data:/data
+      - ./knowledge.toml:/app/knowledge.toml:ro
     depends_on:
       postgres:
         condition: service_healthy

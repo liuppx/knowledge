@@ -8,8 +8,8 @@ for command_name in npm uv; do command -v "$command_name" >/dev/null 2>&1 || pac
 (cd "$PACKAGE_ROOT_DIR/web" && npm install --no-audit --no-fund && npm run build)
 [[ -f "$PACKAGE_ROOT_DIR/web/dist/index.html" ]] || package_fail 'web build output is missing'
 package_make_root knowledge-service
-for directory in knowledge docs migrations config; do [[ ! -d "$PACKAGE_ROOT_DIR/$directory" ]] || cp -R "$PACKAGE_ROOT_DIR/$directory" "$PACKAGE_DIR/$directory"; done
-for file in alembic.ini pyproject.toml uv.lock requirements.txt .env.template; do [[ ! -f "$PACKAGE_ROOT_DIR/$file" ]] || cp "$PACKAGE_ROOT_DIR/$file" "$PACKAGE_DIR/"; done
+for directory in knowledge docs migrations; do [[ ! -d "$PACKAGE_ROOT_DIR/$directory" ]] || cp -R "$PACKAGE_ROOT_DIR/$directory" "$PACKAGE_DIR/$directory"; done
+for file in alembic.ini pyproject.toml uv.lock requirements.txt knowledge.toml.template; do [[ ! -f "$PACKAGE_ROOT_DIR/$file" ]] || cp "$PACKAGE_ROOT_DIR/$file" "$PACKAGE_DIR/"; done
 package_copy_scripts "$PACKAGE_DIR/scripts"
 package_strip_build_files "$PACKAGE_DIR"
 find "$PACKAGE_DIR" -type d -name __pycache__ -prune -exec rm -rf {} +

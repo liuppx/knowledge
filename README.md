@@ -15,19 +15,21 @@ Knowledge 是知识运营与发布服务。后端在 `knowledge/`，前端工程
 
 项目只支持 PostgreSQL。Knowledge 不负责启动数据库，请使用本机 PostgreSQL、系统服务或已有的远程实例。不要依赖 Docker/Compose 才能运行 Knowledge。
 
-数据库准备好后，确认 `.env` 中的连接串可用：
+数据库准备好后，用配置文件中的连接串验证数据库：
 
 ```bash
+export DATABASE_URL='postgresql://knowledge:knowledge@127.0.0.1:5432/knowledge?gssencmode=disable'
 psql "$DATABASE_URL" -c 'select 1'
 ```
 
-默认连接串为：
+本地开发默认连接串为：
 
-```dotenv
-DATABASE_URL=postgresql://knowledge:knowledge@127.0.0.1:5432/knowledge?gssencmode=disable
+```toml
+[application]
+database_url = "postgresql://knowledge:knowledge@127.0.0.1:5432/knowledge?gssencmode=disable"
 ```
 
-如本机已有 PostgreSQL，请在 `.env` 中将 `DATABASE_URL` 改为其可用连接串。测试使用独立数据库 `knowledge_test`；可通过 `TEST_DATABASE_URL` 覆盖其连接串，该库需要能被测试清空。
+如本机已有 PostgreSQL，请在根目录的 `knowledge.toml` 中将 `application.database_url` 改为其可用连接串。测试使用独立数据库 `knowledge_test`；可通过 `TEST_DATABASE_URL` 覆盖其连接串，该库需要能被测试清空。
 
 ### 2. 安装依赖并准备配置
 
@@ -36,10 +38,13 @@ DATABASE_URL=postgresql://knowledge:knowledge@127.0.0.1:5432/knowledge?gssencmod
 ```bash
 uv sync --locked
 (cd web && npm install)
-cp .env.template .env        # 按需修改 DATABASE_URL 等；生产配置见 docs/operations/部署指南.md
+cp knowledge.toml.template knowledge.toml
+# 编辑 knowledge.toml，填写数据库连接、密钥和其他主机配置。
 ```
 
-服务配置的优先级为：进程环境变量 > `.env` > `config/local.toml` > `config/defaults.toml`。本地开发通常只需要 `.env`；部署主机在 `config/local.toml` 中取消注释并填入真实值。
+根目录的 `knowledge.toml.template` 是完整配置模板，复制后形成根目录的 `knowledge.toml`。默认值仍由 `knowledge/core/settings.py` 提供。有效配置优先级从高到低为：进程环境变量 > `.env`（旧版兼容）> secrets 目录 > `knowledge.toml` > `config/local.toml`（旧版兼容）> 代码默认值。生产配置方式见 [部署指南](docs/operations/部署指南.md)。
+
+如果工作目录中还留有旧版 `.env`，其中的值会覆盖 `knowledge.toml`。把需要的值迁入 TOML 后删除旧文件，后续只维护 `knowledge.toml`。
 
 ### 3. 本地直接启动
 
@@ -134,7 +139,7 @@ scripts/package.sh
 
 - `Address already in use`：端口被占用。后端可改 `--port 8003`；前端可用 `npm run dev -- --port 5184`。
 - `tomllib` 或 `datetime | None` 导入错误：当前 `.venv` 使用了过低的 Python 版本，请用 Python 3.11+ 重建 `.venv`。
-- `password authentication failed for user "knowledge"`：确认本机 PostgreSQL 已启动，或在 `.env` 中填写实际可用的 `DATABASE_URL`。
+- `password authentication failed for user "knowledge"`：确认本机 PostgreSQL 已启动，或在 `knowledge.toml` 的 `[application]` 表填写实际可用的 `database_url`。
 
 ## 更多文档
 
