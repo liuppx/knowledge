@@ -23,10 +23,13 @@ jwt_algorithm = "HS256"
 access_token_expire_minutes = 60
 refresh_token_expire_minutes = 10080
 challenge_ttl_seconds = 300
+# Fixed Node origin. Wallet Identity issuer metadata, JWKS, and credential status
+# are discovered online from this HTTPS origin. No local trust bundle is used.
 identity_node_url = ""
+# Node application ID used by the server-side Passkey authorization-code flow.
 identity_app_id = ""
+# Must match the callback URL registered on Node for Passkey authorization.
 identity_redirect_uri = ""
-identity_trust_dir = ""
 passport_session_ttl_seconds = 300
 
 [ontology]

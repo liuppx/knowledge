@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 
 from knowledge.core.settings import get_settings
 from knowledge.models import PassportLoginSession, WalletUser
-from knowledge.services.wallet_identity import IDENTITY_SCOPES, load_trust_bundle, verify_exchange_identity, verify_presentation
+from knowledge.services.identity_issuer import get_identity_issuer_resolver
+from knowledge.services.wallet_identity import IDENTITY_SCOPES, verify_exchange_identity, verify_presentation
 from knowledge.utils.time import utc_now
 
 
@@ -117,7 +118,7 @@ class PassportAuthService:
                 audience=session.audience or "",
                 nonce=session.nonce or "",
                 scopes=session.scopes or IDENTITY_SCOPES,
-                trust_dir=self.settings.identity_trust_dir,
+                node_url=self.settings.identity_node_url,
             )
             user = self._resolve_user(db, did, wallet_address)
             user.last_login_at = utc_now()
@@ -192,7 +193,7 @@ class PassportAuthService:
     def _validated_identity(self, identity: dict, *, expected_state: str | None) -> tuple[str, str]:
         if expected_state and identity.get("state") != expected_state:
             raise ValueError("夜莺身份授权 state 不匹配")
-        did, wallet_address, _credentials = verify_exchange_identity(identity, self.settings.identity_trust_dir)
+        did, wallet_address, _credentials = verify_exchange_identity(identity)
         return did, wallet_address
 
     @staticmethod
@@ -216,9 +217,9 @@ class PassportAuthService:
             raise ValueError("身份服务未配置，请设置 IDENTITY_NODE_URL、IDENTITY_APP_ID 和已在 Node 登记的 IDENTITY_REDIRECT_URI")
 
     def _require_wallet_identity_configured(self) -> None:
-        if not self.settings.identity_trust_dir:
-            raise ValueError("钱包身份登录未配置，请设置 IDENTITY_TRUST_DIR 指向 Node 的身份发行方信任目录")
-        load_trust_bundle(self.settings.identity_trust_dir)
+        if not self.settings.identity_node_url:
+            raise ValueError("钱包身份登录未配置，请设置 IDENTITY_NODE_URL")
+        get_identity_issuer_resolver(self.settings.identity_node_url)
 
     def _node_request(self, method: str, path: str, payload: dict) -> dict:
         self._require_configured()

@@ -1,16 +1,18 @@
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 from datetime import UTC, datetime, timedelta
 
+import httpx
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
 from knowledge.api import routes_auth
 from knowledge.main import app
+from knowledge.services import wallet_identity
+from knowledge.services.identity_issuer import IdentityIssuerResolver
 from knowledge.services.wallet_identity import IDENTITY_SCOPES, _canonical
 
 
@@ -26,12 +28,12 @@ def _sign_json(key: Ed25519PrivateKey, value: dict) -> str:
     return _b64url(key.sign(_canonical(value).encode("utf-8")))
 
 
-def _identity_bundle(directory) -> dict:
+def _identity_bundle() -> dict:
     identity_key = Ed25519PrivateKey.generate()
     issuer_key = Ed25519PrivateKey.generate()
     identity_public = _b64url(identity_key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw))
     issuer_public = _b64url(issuer_key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw))
-    issuer = "https://node.example/identity"
+    issuer = "did:web:node.example"
     now = datetime.now(UTC)
 
     document_unsigned = {
@@ -77,15 +79,10 @@ def _identity_bundle(directory) -> dict:
         credential("UsernameCredential", {"username": "alice"}),
         credential("EmailCredential", {"email": "alice@example.test"}),
     ]
-    metadata = json.dumps({"issuer": issuer}, separators=(",", ":")).encode()
-    jwks = json.dumps({"keys": [{"kty": "OKP", "crv": "Ed25519", "kid": "issuer-1", "x": issuer_public}]}, separators=(",", ":")).encode()
-    (directory / "issuer-metadata.json").write_bytes(metadata)
-    (directory / "jwks.json").write_bytes(jwks)
-    (directory / "manifest.json").write_text(json.dumps({
-        "issuer": issuer,
-        "metadataSha256": hashlib.sha256(metadata).hexdigest(),
-        "jwksSha256": hashlib.sha256(jwks).hexdigest(),
-    }), encoding="utf-8")
+    jwks = {"keys": [{
+        "kty": "OKP", "crv": "Ed25519", "alg": "EdDSA", "use": "sig",
+        "kid": "issuer-1", "x": issuer_public,
+    }]}
 
     def presentation(audience: str, nonce: str) -> dict:
         unsigned = {
@@ -110,20 +107,55 @@ def _identity_bundle(directory) -> dict:
             },
         }
 
-    return {"credentials": credentials, "presentation": presentation}
+    return {"credentials": credentials, "presentation": presentation, "issuer": issuer, "jwks": jwks}
 
 
-def _configure_identity(monkeypatch, trust_dir) -> None:
+def _configure_identity(monkeypatch, identity: dict) -> tuple[dict[str, str], dict[str, int]]:
     settings = routes_auth.passport_service.settings
     monkeypatch.setattr(settings, "identity_node_url", "https://node.example")
     monkeypatch.setattr(settings, "identity_app_id", "knowledge-test")
     monkeypatch.setattr(settings, "identity_redirect_uri", "http://testserver/auth/passport/callback")
-    monkeypatch.setattr(settings, "identity_trust_dir", str(trust_dir))
+    status_map = {
+        f"credential-{kind}": "active"
+        for kind in ("WalletAccountCredential", "UsernameCredential", "EmailCredential")
+    }
+    calls = {"metadata": 0, "jwks": 0, "status": 0}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/.well-known/openid-credential-issuer":
+            calls["metadata"] += 1
+            return httpx.Response(200, json={
+                "issuer": identity["issuer"],
+                "jwks_uri": "https://node.example/.well-known/jwks.json",
+                "credential_status_uri": "https://node.example/api/v1/public/identity/credentials/status",
+            })
+        if request.url.path == "/.well-known/jwks.json":
+            calls["jwks"] += 1
+            return httpx.Response(200, json=identity["jwks"])
+        if request.url.path == "/api/v1/public/identity/credentials/status":
+            calls["status"] += 1
+            body = json.loads(request.content)
+            assert body["issuer"] == identity["issuer"]
+            now = datetime.now(UTC)
+            return httpx.Response(200, json={"code": 0, "data": {
+                "issuer": identity["issuer"],
+                "checkedAt": now.isoformat(),
+                "nextUpdateAt": (now + timedelta(minutes=5)).isoformat(),
+                "statuses": {credential_id: status_map.get(credential_id, "unknown") for credential_id in body["credentials"]},
+            }})
+        return httpx.Response(404)
+
+    resolver = IdentityIssuerResolver(
+        settings.identity_node_url,
+        client=httpx.Client(transport=httpx.MockTransport(handle), follow_redirects=False),
+    )
+    monkeypatch.setattr(wallet_identity, "get_identity_issuer_resolver", lambda _node_url: resolver)
+    return status_map, calls
 
 
-def test_wallet_identity_login_verifies_locally_and_consumes_session(monkeypatch, tmp_path) -> None:
-    identity = _identity_bundle(tmp_path)
-    _configure_identity(monkeypatch, tmp_path)
+def test_wallet_identity_login_verifies_from_node_and_consumes_session(monkeypatch) -> None:
+    identity = _identity_bundle()
+    _, issuer_calls = _configure_identity(monkeypatch, identity)
 
     def unexpected_node_request(*_args, **_kwargs):
         raise AssertionError("wallet identity login must not use the Node authorization-code endpoints")
@@ -148,6 +180,10 @@ def test_wallet_identity_login_verifies_locally_and_consumes_session(monkeypatch
         assert result.json()["data"]["did"] == DID
         assert result.json()["data"]["wallet_address"].lower() == WALLET.lower()
         assert "access_token" in result.json()["data"]
+        assert issuer_calls == {"metadata": 1, "jwks": 1, "status": 1}
+
+        wallet_identity.verify_credentials(identity["credentials"], DID, ["identity.email"], "https://node.example")
+        assert issuer_calls == {"metadata": 1, "jwks": 1, "status": 1}
 
         replay = client.post("/auth/identity/login/verify", json={
             "session_id": created["session_id"],
@@ -156,9 +192,9 @@ def test_wallet_identity_login_verifies_locally_and_consumes_session(monkeypatch
         assert replay.status_code == 400
 
 
-def test_wallet_identity_login_rejects_wrong_audience_before_authentication(monkeypatch, tmp_path) -> None:
-    identity = _identity_bundle(tmp_path)
-    _configure_identity(monkeypatch, tmp_path)
+def test_wallet_identity_login_rejects_wrong_audience_before_authentication(monkeypatch) -> None:
+    identity = _identity_bundle()
+    _, issuer_calls = _configure_identity(monkeypatch, identity)
     with TestClient(app) as client:
         created = client.post("/auth/identity/login/session").json()["data"]
         rejected = client.post("/auth/identity/login/verify", json={
@@ -167,11 +203,12 @@ def test_wallet_identity_login_rejects_wrong_audience_before_authentication(monk
         })
         assert rejected.status_code == 400
         assert "CONTEXT_MISMATCH" in rejected.json()["message"]
+        assert issuer_calls == {"metadata": 0, "jwks": 0, "status": 0}
 
 
-def test_wallet_identity_login_rejects_invalid_presentation_proof(monkeypatch, tmp_path) -> None:
-    identity = _identity_bundle(tmp_path)
-    _configure_identity(monkeypatch, tmp_path)
+def test_wallet_identity_login_rejects_invalid_presentation_proof(monkeypatch) -> None:
+    identity = _identity_bundle()
+    _, issuer_calls = _configure_identity(monkeypatch, identity)
     with TestClient(app) as client:
         created = client.post("/auth/identity/login/session").json()["data"]
         presentation = identity["presentation"](created["audience"], created["nonce"])
@@ -183,3 +220,18 @@ def test_wallet_identity_login_rejects_invalid_presentation_proof(monkeypatch, t
         assert rejected.status_code == 400
         assert rejected.json()["code"] == 1
         assert rejected.json()["message"] == "IDENTITY_PRESENTATION_PROOF_INVALID"
+        assert issuer_calls == {"metadata": 0, "jwks": 0, "status": 0}
+
+
+def test_wallet_identity_login_rejects_revoked_issuer_credential(monkeypatch) -> None:
+    identity = _identity_bundle()
+    statuses, _ = _configure_identity(monkeypatch, identity)
+    statuses["credential-EmailCredential"] = "revoked"
+    with TestClient(app) as client:
+        created = client.post("/auth/identity/login/session").json()["data"]
+        rejected = client.post("/auth/identity/login/verify", json={
+            "session_id": created["session_id"],
+            "presentation": identity["presentation"](created["audience"], created["nonce"]),
+        })
+        assert rejected.status_code == 400
+        assert rejected.json()["message"] == "identity_credential_revoked"

@@ -1,16 +1,16 @@
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 import math
 import time
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from eth_utils import to_checksum_address
+
+from knowledge.services.identity_issuer import IdentityIssuerResolver, get_identity_issuer_resolver
 
 
 IDENTITY_SCOPES = ["identity.basic", "identity.wallet", "identity.username", "identity.email"]
@@ -21,6 +21,7 @@ SCOPE_CREDENTIALS = {
     "identity.email": "EmailCredential",
     "identity.avatar": "AvatarCredential",
 }
+IDENTITY_CREDENTIAL_LIMIT = 32
 
 
 def _now() -> datetime:
@@ -90,54 +91,40 @@ def _verify_document(document: dict[str, Any], did: str) -> None:
     )
 
 
-def load_trust_bundle(directory: str | Path | None) -> tuple[str, dict[str, Any]]:
-    if not directory:
-        raise ValueError("IDENTITY_TRUST_DIR 未配置")
-    root = Path(directory)
-    try:
-        metadata_bytes = (root / "issuer-metadata.json").read_bytes()
-        jwks_bytes = (root / "jwks.json").read_bytes()
-        manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
-        metadata = json.loads(metadata_bytes)
-        jwks = json.loads(jwks_bytes)
-    except (OSError, json.JSONDecodeError) as exc:
-        raise ValueError("身份发行方信任包不可用") from exc
-    if not isinstance(metadata, dict) or not isinstance(manifest, dict) or not isinstance(jwks, dict):
-        raise ValueError("身份发行方配置无效")
-    if (
-        hashlib.sha256(metadata_bytes).hexdigest() != manifest.get("metadataSha256")
-        or hashlib.sha256(jwks_bytes).hexdigest() != manifest.get("jwksSha256")
-    ):
-        raise ValueError("身份发行方信任包校验失败")
-    issuer = str(metadata.get("issuer", "")).strip()
-    if not issuer or issuer != manifest.get("issuer") or not isinstance(jwks.get("keys"), list):
-        raise ValueError("身份发行方配置无效")
-    return issuer, jwks
-
-
-def _verify_credential(token: str, did: str, issuer: str, jwks: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+def _verify_credential(
+    token: str, did: str, resolver: IdentityIssuerResolver,
+) -> tuple[str, dict[str, Any], str]:
     try:
         header_part, payload_part, signature_part = token.split(".")
         header = json.loads(_b64decode(header_part))
         claims = json.loads(_b64decode(payload_part))
     except (ValueError, json.JSONDecodeError) as exc:
         raise ValueError("identity_credential_invalid") from exc
-    if not isinstance(header, dict) or not isinstance(claims, dict) or header.get("alg") != "EdDSA" or not header.get("kid"):
+    if (
+        not isinstance(header, dict)
+        or not isinstance(claims, dict)
+        or header.get("alg") != "EdDSA"
+        or not isinstance(header.get("kid"), str)
+        or not header["kid"]
+    ):
         raise ValueError("identity_credential_alg_invalid")
-    key = next((
-        item for item in jwks["keys"]
-        if isinstance(item, dict) and item.get("kid") == header["kid"] and item.get("kty") == "OKP" and item.get("crv") == "Ed25519"
-    ), None)
-    if key is None:
-        raise ValueError("identity_issuer_jwks_invalid")
+    public_key = resolver.signing_key(str(header["kid"]))
     try:
-        Ed25519PublicKey.from_public_bytes(_b64decode(key["x"])).verify(
+        Ed25519PublicKey.from_public_bytes(_b64decode(public_key)).verify(
             _b64decode(signature_part), f"{header_part}.{payload_part}".encode("ascii")
         )
     except Exception as exc:  # noqa: BLE001
         raise ValueError("identity_credential_invalid") from exc
     now = int(time.time())
-    if claims.get("iss") != issuer or claims.get("sub") != did or not claims.get("jti"):
+    issuer = resolver.issuer_material().issuer
+    credential_id = claims.get("jti")
+    if (
+        claims.get("iss") != issuer
+        or claims.get("sub") != did
+        or not isinstance(credential_id, str)
+        or not credential_id
+        or len(credential_id) > 512
+    ):
         raise ValueError("identity_credential_subject_mismatch")
     expires_at = claims.get("exp")
     not_before = claims.get("nbf", 0)
@@ -150,25 +137,40 @@ def _verify_credential(token: str, did: str, issuer: str, jwks: dict[str, Any]) 
     if not isinstance(vc, dict):
         raise ValueError("identity_credential_type_mismatch")
     types = vc.get("type", [])
-    credential_type = next((item for item in types if isinstance(item, str) and item != "VerifiableCredential"), "") if isinstance(types, list) else ""
+    if not isinstance(types, list) or "VerifiableCredential" not in types:
+        raise ValueError("identity_credential_type_mismatch")
+    credential_type = next((item for item in types if isinstance(item, str) and item != "VerifiableCredential"), "")
     subject = vc.get("credentialSubject") or {}
     if not isinstance(subject, dict):
         raise ValueError("identity_credential_type_mismatch")
     if not credential_type or subject.get("id") != did:
         raise ValueError("identity_credential_type_mismatch")
-    return credential_type, subject
+    return credential_type, subject, credential_id
 
 
 def verify_credentials(
-    credentials: list[Any], did: str, scopes: list[str], trust_dir: str | Path | None,
+    credentials: list[Any], did: str, scopes: list[str], node_url: str,
 ) -> dict[str, dict[str, Any]]:
-    issuer, jwks = load_trust_bundle(trust_dir)
+    if not isinstance(credentials, list) or len(credentials) > IDENTITY_CREDENTIAL_LIMIT:
+        raise ValueError("identity_credential_count_invalid")
+    resolver = get_identity_issuer_resolver(node_url)
     verified: dict[str, dict[str, Any]] = {}
+    credential_ids: list[str] = []
     for item in credentials:
         token = item.get("credential") if isinstance(item, dict) else item
         if isinstance(token, str) and token:
-            kind, subject = _verify_credential(token, did, issuer, jwks)
+            if len(token) > 65536:
+                raise ValueError("identity_credential_invalid")
+            kind, subject, credential_id = _verify_credential(token, did, resolver)
             verified[kind] = subject
+            credential_ids.append(credential_id)
+    statuses = resolver.credential_statuses(credential_ids, resolver.issuer_material().issuer)
+    for credential_id in credential_ids:
+        status = statuses.get(credential_id)
+        if status in {"revoked", "replaced"}:
+            raise ValueError("identity_credential_revoked")
+        if status != "active":
+            raise ValueError("identity_credential_status_unavailable")
     for scope in scopes:
         required = SCOPE_CREDENTIALS.get(scope)
         if required and required not in verified:
@@ -177,7 +179,7 @@ def verify_credentials(
 
 
 def verify_presentation(
-    presentation: dict[str, Any], *, audience: str, nonce: str, scopes: list[str], trust_dir: str | Path | None,
+    presentation: dict[str, Any], *, audience: str, nonce: str, scopes: list[str], node_url: str,
 ) -> tuple[str, str, dict[str, dict[str, Any]]]:
     if presentation.get("version") != 1:
         raise ValueError("IDENTITY_PRESENTATION_INVALID")
@@ -213,7 +215,7 @@ def verify_presentation(
         {key: value for key, value in presentation.items() if key != "proof"},
         "IDENTITY_PRESENTATION_PROOF_INVALID",
     )
-    verified = verify_credentials(presentation.get("credentials") or [], did, scopes, trust_dir)
+    verified = verify_credentials(presentation.get("credentials") or [], did, scopes, node_url)
     wallet = verified.get("WalletAccountCredential", {})
     try:
         address = to_checksum_address(str(wallet.get("address", "")).strip())
@@ -236,7 +238,7 @@ def verify_presentation(
     return did, address, verified
 
 
-def verify_exchange_identity(data: dict[str, Any], trust_dir: str | Path | None) -> tuple[str, str, dict[str, dict[str, Any]]]:
+def verify_exchange_identity(data: dict[str, Any]) -> tuple[str, str, dict[str, dict[str, Any]]]:
     did = str(data.get("did", "")).strip()
     if not did.startswith("did:yeying:wid_") or len(did) < 35:
         raise ValueError("夜莺身份服务未返回有效钱包身份")
@@ -249,35 +251,32 @@ def verify_exchange_identity(data: dict[str, Any], trust_dir: str | Path | None)
     if not isinstance(scopes, list) or any(scope not in scopes for scope in IDENTITY_SCOPES):
         raise ValueError("夜莺身份授权范围不完整")
     credentials = data.get("credentials") or []
-    if trust_dir:
-        verified = verify_credentials(credentials, did, IDENTITY_SCOPES, trust_dir)
-    else:
-        # The authorization-code response comes from the configured Node
-        # service over TLS. Keep the same trust boundary as Router for this
-        # server-to-server path: require the returned credential subjects;
-        # local wallet presentations still use verify_credentials above.
-        verified = {}
-        for credential in credentials:
-            if not isinstance(credential, dict):
-                continue
-            kind = str(credential.get("type", "")).strip()
-            if kind:
-                subject = credential.get("subject") or {}
-                token = credential.get("credential")
-                if isinstance(token, str) and token.count(".") == 2:
-                    try:
-                        claims = json.loads(_b64decode(token.split(".")[1]))
-                        subject = (claims.get("vc") or {}).get("credentialSubject") or {}
-                        if claims.get("sub") != did or subject.get("id") != did:
-                            raise ValueError("identity_credential_subject_mismatch")
-                    except (ValueError, json.JSONDecodeError, AttributeError) as exc:
-                        raise ValueError("identity_credential_invalid") from exc
-                if not isinstance(subject, dict):
-                    raise ValueError("identity_credential_invalid")
-                verified[kind] = subject
-        required = {"WalletAccountCredential", "UsernameCredential", "EmailCredential"}
-        if not required.issubset(verified):
-            raise ValueError("夜莺身份未返回完整的账户、用户名和邮箱凭证")
+    # The authorization-code response is obtained directly from the configured
+    # Node origin over TLS. Keep that exchange trust boundary and validate each
+    # returned credential subject. Wallet presentations use online JWKS and
+    # credential-status verification in verify_credentials above.
+    verified: dict[str, dict[str, Any]] = {}
+    for credential in credentials:
+        if not isinstance(credential, dict):
+            continue
+        kind = str(credential.get("type", "")).strip()
+        if kind:
+            subject = credential.get("subject") or {}
+            token = credential.get("credential")
+            if isinstance(token, str) and token.count(".") == 2:
+                try:
+                    claims = json.loads(_b64decode(token.split(".")[1]))
+                    subject = (claims.get("vc") or {}).get("credentialSubject") or {}
+                    if claims.get("sub") != did or subject.get("id") != did:
+                        raise ValueError("identity_credential_subject_mismatch")
+                except (ValueError, json.JSONDecodeError, AttributeError) as exc:
+                    raise ValueError("identity_credential_invalid") from exc
+            if not isinstance(subject, dict):
+                raise ValueError("identity_credential_invalid")
+            verified[kind] = subject
+    required = {"WalletAccountCredential", "UsernameCredential", "EmailCredential"}
+    if not required.issubset(verified):
+        raise ValueError("夜莺身份未返回完整的账户、用户名和邮箱凭证")
     wallet = verified.get("WalletAccountCredential") or {}
     if str(wallet.get("address", "")).lower() != normalized_address.lower() or not wallet.get("chainKey"):
         raise ValueError("夜莺身份账户凭证无效")
