@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import os
 import tomllib
 from functools import lru_cache
 from pathlib import Path
@@ -10,8 +9,12 @@ from typing import Any
 from urllib.parse import urlparse
 
 from pydantic import field_validator
-from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict, SettingsError
-
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+    SettingsError,
+)
 
 DEFAULT_JWT_SECRET = "change-me-in-production"
 # Known placeholder secrets shipped in templates. None of these
@@ -28,25 +31,8 @@ class ProductionConfigError(RuntimeError):
 
 
 def config_path() -> Path:
-    """Return the active root-level TOML configuration path.
-
-    ``KNOWLEDGE_CONFIG_FILE`` selects an explicit path. For compatibility,
-    ``KNOWLEDGE_CONFIG_DIR`` still selects a directory containing
-    ``knowledge.toml``. The default is ``<release>/knowledge.toml``.
-    """
-    explicit_file = os.environ.get("KNOWLEDGE_CONFIG_FILE")
-    if explicit_file:
-        return Path(explicit_file)
-    override_dir = os.environ.get("KNOWLEDGE_CONFIG_DIR")
-    if override_dir:
-        return Path(override_dir) / "knowledge.toml"
+    """Return the single root-level TOML configuration path."""
     return _PROJECT_ROOT / "knowledge.toml"
-
-
-def legacy_config_dir() -> Path:
-    """Directory used only to read config/local.toml from older releases."""
-    override = os.environ.get("KNOWLEDGE_CONFIG_DIR")
-    return Path(override) if override else _PROJECT_ROOT / "config"
 
 
 class TomlSettingsSource(PydanticBaseSettingsSource):
@@ -92,10 +78,6 @@ class TomlSettingsSource(PydanticBaseSettingsSource):
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        # KNOWLEDGE_ENV_FILE keeps support for legacy deployment dotenv files
-        # and lets tests disable them with a nonexistent path.
-        env_file=os.environ.get("KNOWLEDGE_ENV_FILE", ".env"),
-        env_file_encoding="utf-8",
         extra="ignore",
         protected_namespaces=(),
     )
@@ -103,7 +85,7 @@ class Settings(BaseSettings):
     app_name: str = "knowledge"
     app_env: str = "development"
     debug: bool = True
-    host: str = "0.0.0.0"
+    host: str = "127.0.0.1"
     port: int = 8002
 
     database_url: str = "postgresql://knowledge:knowledge@127.0.0.1:5432/knowledge?gssencmode=disable"
@@ -214,13 +196,12 @@ class Settings(BaseSettings):
     worker_task_concurrency: int = 2
     worker_max_active_tasks_per_user: int = 1
     worker_task_heartbeat_interval_seconds: int = 15
-    worker_name: str = "knowledge-worker-1"
 
     @field_validator("database_url")
     @classmethod
     def validate_postgresql_database_url(cls, value: str) -> str:
         if not value.startswith("postgresql://"):
-            raise ValueError("DATABASE_URL must use the postgresql:// scheme")
+            raise ValueError("database_url must use the postgresql:// scheme")
         return value
 
     @classmethod
@@ -232,21 +213,17 @@ class Settings(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
-        """Precedence, highest first: init kwargs > process env > .env > secrets dir
-        > root knowledge.toml > config/local.toml (legacy) > field default.
+        """Precedence, highest first: init kwargs > knowledge.toml > field default.
+        Process environment variables and dotenv files do not configure Settings.
 
         The root template ``knowledge.toml.template`` is copied to the active
-        ``knowledge.toml`` during deployment. ``config/local.toml`` remains a
-        compatibility source for older releases and is migrated by the upgrade
-        hook. The legacy ``.env`` source is retained for existing deployments.
+        ``knowledge.toml`` during deployment. Runtime behavior is configured in
+        that file rather than through process environment variables.
         """
         return (
             init_settings,
-            env_settings,
-            dotenv_settings,
             file_secret_settings,
             TomlSettingsSource(settings_cls, config_path()),
-            TomlSettingsSource(settings_cls, legacy_config_dir() / "local.toml"),
         )
 
 
@@ -285,23 +262,23 @@ def validate_runtime_settings(settings: Settings, *, token_secret_explicit: bool
 
     problems: list[str] = []
     if settings.jwt_secret in INSECURE_JWT_SECRETS:
-        problems.append("JWT_SECRET must be a long random value, not a default/placeholder")
+        problems.append("jwt_secret must be a long random value, not a default/placeholder")
     if settings.debug:
-        problems.append("DEBUG must be false")
+        problems.append("debug must be false")
     if settings.model_provider_mode == "mock":
-        problems.append("MODEL_PROVIDER_MODE must not be 'mock'; connect a real model gateway")
+        problems.append("model_provider_mode must not be 'mock'; connect a real model gateway")
     if settings.warehouse_gateway_mode == "mock":
-        problems.append("WAREHOUSE_GATEWAY_MODE must not be 'mock'; use real object storage")
+        problems.append("warehouse_gateway_mode must not be 'mock'; use real object storage")
     if settings.kdg_mode not in ("disabled", "mock", "live"):
-        problems.append("KDG_MODE must be one of disabled / mock / live")
+        problems.append("kdg_mode must be one of disabled / mock / live")
     if settings.kdg_mode == "mock":
-        problems.append("KDG_MODE must not be 'mock'; use 'live' or 'disabled'")
+        problems.append("kdg_mode must not be 'mock'; use 'live' or 'disabled'")
     if settings.kdg_mode == "live" and not settings.kdg_write_token:
-        problems.append("KDG_WRITE_TOKEN must be set when KDG_MODE=live")
+        problems.append("kdg_write_token must be set when kdg_mode=live")
     if not token_secret_explicit:
         problems.append(
-            "TOKEN_ENCRYPTION_SECRET must be set explicitly; "
-            "deriving it from JWT_SECRET is not allowed outside development"
+            "token_encryption_secret must be set explicitly; "
+            "deriving it from jwt_secret is not allowed outside development"
         )
 
     if problems:

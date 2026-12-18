@@ -5,8 +5,6 @@ cmd="${1:-status}"
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 runtime_script="$root_dir/scripts/runtime.sh"
 python_bin="${PYTHON_BIN:-}"
-api_host="${KNOWLEDGE_HOST:-127.0.0.1}"
-api_port="${KNOWLEDGE_PORT:-8002}"
 log_dir="${KNOWLEDGE_LOG_DIR:-$root_dir/logs}"
 run_dir="${KNOWLEDGE_RUN_DIR:-$root_dir/run}"
 startup_grace_seconds="${KNOWLEDGE_STARTUP_GRACE_SECONDS:-2}"
@@ -55,6 +53,10 @@ start_api() {
   if pid_running "$api_pid_file"; then echo "Knowledge API already running (pid $(cat "$api_pid_file"))."; return; fi
   resolve_python
   cd "$root_dir"
+  local api_host api_port api_binding
+  api_binding="$("$python_bin" -c 'from knowledge.core.settings import get_settings; s = get_settings(); print(s.host); print(s.port)')"
+  api_host="${api_binding%%$'\n'*}"
+  api_port="${api_binding#*$'\n'}"
   nohup env PYTHONUNBUFFERED=1 "$python_bin" -m uvicorn knowledge.main:app --host "$api_host" --port "$api_port" \
     >>"$log_dir/api.log" 2>&1 &
   echo $! >"$api_pid_file"

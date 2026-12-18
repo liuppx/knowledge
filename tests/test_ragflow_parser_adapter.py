@@ -18,8 +18,7 @@ class MarkerFallback:
 
 
 def test_document_parser_factory_defaults_to_local(monkeypatch) -> None:
-    monkeypatch.delenv("DOCUMENT_PARSER_MODE", raising=False)
-    get_settings.cache_clear()
+    monkeypatch.setattr(get_settings(), "document_parser_mode", "local")
 
     parser = build_document_parser()
 
@@ -27,8 +26,7 @@ def test_document_parser_factory_defaults_to_local(monkeypatch) -> None:
 
 
 def test_document_parser_factory_can_select_ragflow(monkeypatch) -> None:
-    monkeypatch.setenv("DOCUMENT_PARSER_MODE", "ragflow")
-    get_settings.cache_clear()
+    monkeypatch.setattr(get_settings(), "document_parser_mode", "ragflow")
 
     parser = build_document_parser()
 

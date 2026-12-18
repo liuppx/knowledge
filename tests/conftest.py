@@ -1,21 +1,35 @@
 from __future__ import annotations
 
+import json
 import os
+import tempfile
+from pathlib import Path
 
 import pytest
 from sqlalchemy import text
 
+# Isolate every test from developer configuration and configure test-only
+# dependencies through the same TOML file the application uses.
+from knowledge.core import settings as settings_module
 
-os.environ["DATABASE_URL"] = os.environ.get(
+_test_config_tempdir = tempfile.TemporaryDirectory(prefix="knowledge-tests-")
+_test_config_root = Path(_test_config_tempdir.name)
+settings_module._PROJECT_ROOT = _test_config_root
+database_url = os.environ.get(
     "TEST_DATABASE_URL", "postgresql://knowledge:knowledge@127.0.0.1:5432/knowledge_test?gssencmode=disable"
 )
-# Tests must not pick up the developer's legacy .env or root TOML config. Tests
-# that exercise TOML loading point KNOWLEDGE_CONFIG_DIR at an isolated directory.
-os.environ["KNOWLEDGE_ENV_FILE"] = "/nonexistent/knowledge-tests.env"
-os.environ.setdefault("WAREHOUSE_GATEWAY_MODE", "mock")
-os.environ.setdefault("WAREHOUSE_MOCK_ROOT", "/tmp/knowledge_test_runtime/mock_warehouse")
-os.environ.setdefault("VECTOR_STORE_MODE", "db")
-os.environ.setdefault("MODEL_PROVIDER_MODE", "mock")
+(_test_config_root / "knowledge.toml").write_text(
+    "[application]\n"
+    f"database_url = {json.dumps(database_url)}\n"
+    "[warehouse]\n"
+    'warehouse_gateway_mode = "mock"\n'
+    'warehouse_mock_root = "/tmp/knowledge_test_runtime/mock_warehouse"\n'
+    "[vector_store]\n"
+    'vector_store_mode = "db"\n'
+    "[model]\n"
+    'model_provider_mode = "mock"\n',
+    encoding="utf-8",
+)
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:

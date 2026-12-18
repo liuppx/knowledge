@@ -42,9 +42,7 @@ cp knowledge.toml.template knowledge.toml
 # 编辑 knowledge.toml，填写数据库连接、密钥和其他主机配置。
 ```
 
-根目录的 `knowledge.toml.template` 是完整配置模板，复制后形成根目录的 `knowledge.toml`。默认值仍由 `knowledge/core/settings.py` 提供。有效配置优先级从高到低为：进程环境变量 > `.env`（旧版兼容）> secrets 目录 > `knowledge.toml` > `config/local.toml`（旧版兼容）> 代码默认值。生产配置方式见 [部署指南](docs/operations/部署指南.md)。
-
-如果工作目录中还留有旧版 `.env`，其中的值会覆盖 `knowledge.toml`。把需要的值迁入 TOML 后删除旧文件，后续只维护 `knowledge.toml`。
+根目录的 `knowledge.toml.template` 是完整配置模板，复制后形成根目录的 `knowledge.toml`。所有运行配置必须写入这个 TOML 文件，未设置的字段使用 `knowledge/core/settings.py` 中的默认值。应用不从进程环境变量或 dotenv 文件加载配置，也不支持切换配置文件路径。生产配置方式见 [部署指南](docs/operations/部署指南.md)。
 
 ### 3. 本地直接启动
 
@@ -56,7 +54,7 @@ Knowledge 的本地完整联调由一个后端进程和一个后台任务进程�
 uv run knowledge
 ```
 
-默认监听 `127.0.0.1:8002` 并启用热重载。需要调整时可用 `uv run knowledge --host 0.0.0.0 --port 8002`；关闭热重载用 `uv run knowledge --no-reload`。
+监听地址和端口由 `knowledge.toml` 中的 `host` 与 `port` 设置。需要临时指定命令行参数时可用 `uv run knowledge --host 127.0.0.1 --port 8002`；关闭热重载用 `uv run knowledge --no-reload`。
 
 再在第二个终端启动后台任务处理：
 
@@ -64,6 +62,8 @@ uv run knowledge
 cd /path/to/knowledge
 uv run python -m knowledge.workers.runner
 ```
+
+Worker 运行标识根据主机名生成。使用 `scripts/run_worker.sh 2` 等命令启动额外实例时，启动脚本会通过命令行参数分配唯一标识。
 
 后端只调试页面、接口或检索时，可以暂时不启动第二个进程；导入、重建索引、删除等异步任务需要它运行。
 

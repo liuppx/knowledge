@@ -3,12 +3,12 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import select
 
+from knowledge.adapters.connectors import GitHubRepositoryConnector
 from knowledge.core.settings import get_settings
 from knowledge.db.base import Base
 from knowledge.db.schema import ensure_runtime_schema
 from knowledge.db.session import engine, session_scope
 from knowledge.models import EvidenceUnit, KnowledgeBase, SourceAsset, WalletUser
-from knowledge.adapters.connectors import GitHubRepositoryConnector
 from knowledge.services.asset_inventory import AssetInventoryService
 from knowledge.services.evidence_pipeline import EvidencePipelineService
 from knowledge.services.source_registry import SourceRegistryService
@@ -27,9 +27,10 @@ def test_source_sync_discovers_local_file_assets(monkeypatch, tmp_path) -> None:
     (docs / "a.txt").write_text("alpha", encoding="utf-8")
     (nested / "b.md").write_text("beta", encoding="utf-8")
 
-    monkeypatch.setenv("SOURCE_CONNECTOR_MODE", "local_file")
-    monkeypatch.setenv("LOCAL_FILE_CONNECTOR_ROOT", str(tmp_path))
     get_settings.cache_clear()
+    settings = get_settings()
+    monkeypatch.setattr(settings, "source_connector_mode", "local_file")
+    monkeypatch.setattr(settings, "local_file_connector_root", str(tmp_path))
     _ensure_schema_ready()
 
     wallet_address = "wallet-source-sync"
@@ -95,9 +96,10 @@ def test_source_sync_discovers_local_file_assets(monkeypatch, tmp_path) -> None:
 
 
 def test_warehouse_source_type_does_not_use_external_connector(monkeypatch, tmp_path) -> None:
-    monkeypatch.setenv("SOURCE_CONNECTOR_MODE", "local_file")
-    monkeypatch.setenv("LOCAL_FILE_CONNECTOR_ROOT", str(tmp_path))
     get_settings.cache_clear()
+    settings = get_settings()
+    monkeypatch.setattr(settings, "source_connector_mode", "local_file")
+    monkeypatch.setattr(settings, "local_file_connector_root", str(tmp_path))
 
     try:
         inventory = AssetInventoryService()
@@ -127,10 +129,11 @@ def test_source_sync_builds_evidence_from_github_repository(monkeypatch) -> None
             return {"encoding": "base64", "content": "R2l0SHViIGRvYyBC"}
         raise AssertionError(path)
 
-    monkeypatch.setenv("SOURCE_CONNECTOR_MODE", "github_repository")
-    monkeypatch.setenv("GITHUB_CONNECTOR_ACCESS_TOKEN", "token")
     monkeypatch.setattr(GitHubRepositoryConnector, "_request_json", fake_request_json)
     get_settings.cache_clear()
+    settings = get_settings()
+    monkeypatch.setattr(settings, "source_connector_mode", "github_repository")
+    monkeypatch.setattr(settings, "github_connector_access_token", "token")
     _ensure_schema_ready()
 
     wallet_address = "wallet-github-source-sync"

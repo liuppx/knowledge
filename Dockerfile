@@ -41,7 +41,7 @@ USER knowledge
 
 EXPOSE 8002
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD curl -fsS http://127.0.0.1:8002/health || exit 1
+    CMD-SHELL port=$$(python -c 'from knowledge.core.settings import get_settings; print(get_settings().port)') && curl -fsS "http://127.0.0.1:$$port/health" || exit 1
 
 # Migrations run on startup (knowledge.main lifespan -> ensure_database_schema).
-CMD ["uvicorn", "knowledge.main:app", "--host", "0.0.0.0", "--port", "8002"]
+CMD ["python", "-m", "knowledge.cli", "--no-reload"]

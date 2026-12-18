@@ -1,19 +1,10 @@
 # Local / single-host stack. API and worker share one image (see Dockerfile).
 # Copy knowledge.toml.template to knowledge.toml before starting this stack.
+# Edit knowledge.toml for this network: host=0.0.0.0, port=8002, database_url
+# host=postgres, warehouse_gateway_mode=mock, and mock/local roots under /data.
+# Set weaviate_url host=weaviate when vector_store_mode=weaviate.
 #   docker compose up --build -d          # postgres + weaviate + api + worker
 #   docker compose up -d --scale worker=3 # more import workers
-# `knowledge.toml` is the service configuration, and `.env` remains an optional
-# compatibility source for older local setups. The x-knowledge-env block below
-# overrides service addresses so containers talk to the compose services.
-x-knowledge-env: &knowledge-env
-  DATABASE_URL: postgresql://knowledge:knowledge@postgres:5432/knowledge?gssencmode=disable
-  WEAVIATE_URL: http://weaviate:8080
-  WEAVIATE_HOST: weaviate
-  WEAVIATE_PORT: "8080"
-  WEAVIATE_GRPC_PORT: "50051"
-  WAREHOUSE_MOCK_ROOT: /data/mock_warehouse
-  LOCAL_FILE_CONNECTOR_ROOT: /data/local_sources
-
 services:
   postgres:
     image: postgres:16-alpine
@@ -57,11 +48,6 @@ services:
   api:
     build: .
     image: knowledge:local
-    env_file:
-      - path: .env
-        required: false
-    environment:
-      <<: *knowledge-env
     ports:
       - "8002:8002"
     volumes:
@@ -81,14 +67,6 @@ services:
   worker:
     image: knowledge:local
     command: ["python", "-m", "knowledge.workers.runner"]
-    env_file:
-      - path: .env
-        required: false
-    environment:
-      <<: *knowledge-env
-      # Empty => the runner derives a unique name from the container hostname,
-      # so scaled replicas never share a task lease identity.
-      WORKER_NAME: ""
     volumes:
       - knowledge-app-data:/data
       - ./knowledge.toml:/app/knowledge.toml:ro

@@ -9,7 +9,6 @@ from knowledge.core.settings import (
     validate_runtime_settings,
 )
 
-
 SECURE_SECRET = "s" * 48
 
 
@@ -41,34 +40,34 @@ def test_secure_production_passes() -> None:
 
 
 def test_default_jwt_secret_rejected() -> None:
-    with pytest.raises(ProductionConfigError, match="JWT_SECRET"):
+    with pytest.raises(ProductionConfigError, match="jwt_secret"):
         validate_runtime_settings(_settings(jwt_secret=DEFAULT_JWT_SECRET), token_secret_explicit=True)
 
 
 def test_placeholder_jwt_secret_rejected() -> None:
-    with pytest.raises(ProductionConfigError, match="JWT_SECRET"):
+    with pytest.raises(ProductionConfigError, match="jwt_secret"):
         validate_runtime_settings(
             _settings(jwt_secret="replace-with-a-random-secret"), token_secret_explicit=True
         )
 
 
 def test_debug_rejected() -> None:
-    with pytest.raises(ProductionConfigError, match="DEBUG"):
+    with pytest.raises(ProductionConfigError, match="debug"):
         validate_runtime_settings(_settings(debug=True), token_secret_explicit=True)
 
 
 def test_mock_model_rejected() -> None:
-    with pytest.raises(ProductionConfigError, match="MODEL_PROVIDER_MODE"):
+    with pytest.raises(ProductionConfigError, match="model_provider_mode"):
         validate_runtime_settings(_settings(model_provider_mode="mock"), token_secret_explicit=True)
 
 
 def test_mock_warehouse_rejected() -> None:
-    with pytest.raises(ProductionConfigError, match="WAREHOUSE_GATEWAY_MODE"):
+    with pytest.raises(ProductionConfigError, match="warehouse_gateway_mode"):
         validate_runtime_settings(_settings(warehouse_gateway_mode="mock"), token_secret_explicit=True)
 
 
 def test_derived_token_secret_rejected() -> None:
-    with pytest.raises(ProductionConfigError, match="TOKEN_ENCRYPTION_SECRET"):
+    with pytest.raises(ProductionConfigError, match="token_encryption_secret"):
         validate_runtime_settings(_settings(), token_secret_explicit=False)
 
 
@@ -82,5 +81,5 @@ def test_all_problems_reported_together() -> None:
     with pytest.raises(ProductionConfigError) as excinfo:
         validate_runtime_settings(settings, token_secret_explicit=False)
     message = str(excinfo.value)
-    for token in ("JWT_SECRET", "DEBUG", "MODEL_PROVIDER_MODE", "WAREHOUSE_GATEWAY_MODE", "TOKEN_ENCRYPTION_SECRET"):
+    for token in ("jwt_secret", "debug", "model_provider_mode", "warehouse_gateway_mode", "token_encryption_secret"):
         assert token in message

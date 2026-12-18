@@ -23,7 +23,12 @@ from sqlalchemy.orm import Session
 
 from knowledge.adapters.kdg_chain import KdgChainError, KdgChainPort, build_kdg_chain
 from knowledge.core.settings import get_settings
-from knowledge.models import KdgPublication, KnowledgeItem, KnowledgeItemRelation, KnowledgeItemRevision
+from knowledge.models import (
+    KdgPublication,
+    KnowledgeItem,
+    KnowledgeItemRelation,
+    KnowledgeItemRevision,
+)
 from knowledge.models.entities import KDG_ITEM_RELATION_KINDS
 from knowledge.services.kdg_codec import KdgCodecError, encode_action, verify_signed_op
 from knowledge.services.knowledge_items import KnowledgeItemsService
@@ -33,7 +38,7 @@ _PUBKEY_HEX = set("0123456789abcdef")
 
 
 class KdgDisabledError(RuntimeError):
-    """配置里没有开启知行图上链(KDG_MODE=disabled)。"""
+    """配置里没有开启知行图上链(kdg_mode=disabled)。"""
 
 
 @dataclass
@@ -64,7 +69,7 @@ class KdgPublicationService:
     def chain(self) -> KdgChainPort:
         chain = self._chain_factory()
         if chain is None:
-            raise KdgDisabledError("知行图上链未开启(KDG_MODE=disabled)")
+            raise KdgDisabledError("知行图上链未开启(kdg_mode=disabled)")
         return chain
 
     def enabled(self) -> bool:

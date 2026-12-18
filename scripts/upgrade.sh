@@ -21,18 +21,9 @@ has_active_setting() {
 
 has_configuration_source() {
     local release_dir="$1"
-    local env_pattern='^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*[[:space:]]*='
     local toml_pattern='^[[:space:]]*[A-Za-z_][A-Za-z0-9_-]*[[:space:]]*='
 
-    has_active_setting "$release_dir/.env" "$env_pattern" ||
-        has_active_setting "$release_dir/knowledge.toml" "$toml_pattern" ||
-        has_active_setting "$release_dir/config/local.toml" "$toml_pattern" ||
-        { [[ -n "${KNOWLEDGE_ENV_FILE:-}" ]] && has_active_setting "$KNOWLEDGE_ENV_FILE" "$env_pattern"; } ||
-        { [[ -n "${KNOWLEDGE_CONFIG_FILE:-}" ]] && has_active_setting "$KNOWLEDGE_CONFIG_FILE" "$toml_pattern"; } ||
-        { [[ -n "${KNOWLEDGE_CONFIG_DIR:-}" ]] && {
-            has_active_setting "$KNOWLEDGE_CONFIG_DIR/knowledge.toml" "$toml_pattern" ||
-            has_active_setting "$KNOWLEDGE_CONFIG_DIR/local.toml" "$toml_pattern"
-        }; }
+    has_active_setting "$release_dir/knowledge.toml" "$toml_pattern"
 }
 
 require_configuration_source() {
@@ -41,6 +32,47 @@ require_configuration_source() {
         printf 'No active Knowledge configuration found in %s. Create knowledge.toml from knowledge.toml.template before upgrading.\n' "$release_dir" >&2
         return 1
     fi
+}
+
+configuration_file_for_release() {
+    local release_dir="$1"
+    printf '%s/knowledge.toml\n' "$release_dir"
+}
+
+resolve_config_python() {
+    local candidate pyenv_root python_version
+    if command -v python3 >/dev/null 2>&1 && python3 -c 'import tomllib' >/dev/null 2>&1; then
+        command -v python3
+        return 0
+    fi
+
+    pyenv_root="${KNOWLEDGE_PYENV_ROOT:-${PYENV_ROOT:-/opt/deploy/.pyenv}}"
+    python_version="${KNOWLEDGE_PYTHON_VERSION:-3.12.13}"
+    candidate="${pyenv_root}/versions/${python_version}/bin/python"
+    if [[ -x "$candidate" ]] && "$candidate" -c 'import tomllib' >/dev/null 2>&1; then
+        printf '%s\n' "$candidate"
+        return 0
+    fi
+
+    printf 'Python 3.11 or newer is required to validate knowledge.toml before stopping the current service.\n' >&2
+    return 1
+}
+
+validate_configuration() {
+    local release_dir="$1" config_file config_python validator settings_source
+    config_file="$(configuration_file_for_release "$release_dir")"
+    [[ -f "$config_file" ]] || {
+        printf 'Knowledge TOML configuration not found: %s\n' "$config_file" >&2
+        return 1
+    }
+    validator="$target_dir/scripts/validate_config.py"
+    settings_source="$target_dir/knowledge/core/settings.py"
+    [[ -f "$validator" && -f "$settings_source" ]] || {
+        printf 'Target release is missing the configuration validator or Settings source.\n' >&2
+        return 1
+    }
+    config_python="$(resolve_config_python)" || return 1
+    "$config_python" "$validator" "$config_file" "$settings_source"
 }
 
 copy_preserving_mode() {
@@ -53,23 +85,12 @@ copy_preserving_mode() {
 
 copy_configuration() {
     local copied=0 source_file destination_file
-    local env_pattern='^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*[[:space:]]*='
     local toml_pattern='^[[:space:]]*[A-Za-z_][A-Za-z0-9_-]*[[:space:]]*='
 
     require_configuration_source "$current_dir"
 
-    if has_active_setting "$current_dir/.env" "$env_pattern"; then
-        copy_preserving_mode "$current_dir/.env" "$target_dir/.env"
-        printf 'Migrated .env from %s\n' "$current_dir"
-        copied=1
-    fi
-
-    # Current releases use the root-level knowledge.toml. config/local.toml is
-    # accepted as a legacy source so older packages keep host overrides.
     if has_active_setting "$current_dir/knowledge.toml" "$toml_pattern"; then
         source_file="$current_dir/knowledge.toml"
-    elif has_active_setting "$current_dir/config/local.toml" "$toml_pattern"; then
-        source_file="$current_dir/config/local.toml"
     else
         source_file=""
     fi
@@ -77,14 +98,7 @@ copy_configuration() {
     if [[ -n "$source_file" ]]; then
         destination_file="$target_dir/knowledge.toml"
         copy_preserving_mode "$source_file" "$destination_file"
-        printf 'Migrated TOML host configuration from %s\n' "$source_file"
-        copied=1
-    fi
-
-    # An explicitly external configuration remains in place across releases.
-    if [[ -n "${KNOWLEDGE_ENV_FILE:-}" && -f "$KNOWLEDGE_ENV_FILE" ]] ||
-        [[ -n "${KNOWLEDGE_CONFIG_FILE:-}" && -f "$KNOWLEDGE_CONFIG_FILE" ]] ||
-        [[ -n "${KNOWLEDGE_CONFIG_DIR:-}" && -d "$KNOWLEDGE_CONFIG_DIR" ]]; then
+        printf 'Copied TOML host configuration from %s\n' "$source_file"
         copied=1
     fi
 
@@ -94,8 +108,9 @@ copy_configuration() {
 case "$phase" in
     prepare)
         # Fail before the deployer stops the working service if its configuration
-        # is missing or still consists only of a checked-in template.
+        # is missing, malformed, or contains settings removed from the target.
         require_configuration_source "$current_dir"
+        validate_configuration "$current_dir"
         ;;
     post-copy|finalize)
         # Knowledge has no project-specific actions in these lifecycle phases.

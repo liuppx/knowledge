@@ -18,8 +18,7 @@ class MarkerFallback:
 
 
 def test_document_chunker_factory_defaults_to_local(monkeypatch) -> None:
-    monkeypatch.delenv("DOCUMENT_CHUNKER_MODE", raising=False)
-    get_settings.cache_clear()
+    monkeypatch.setattr(get_settings(), "document_chunker_mode", "local")
 
     chunker = build_document_chunker()
 
@@ -27,8 +26,7 @@ def test_document_chunker_factory_defaults_to_local(monkeypatch) -> None:
 
 
 def test_document_chunker_factory_can_select_ragflow(monkeypatch) -> None:
-    monkeypatch.setenv("DOCUMENT_CHUNKER_MODE", "ragflow")
-    get_settings.cache_clear()
+    monkeypatch.setattr(get_settings(), "document_chunker_mode", "ragflow")
 
     chunker = build_document_chunker()
 

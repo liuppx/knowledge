@@ -4,7 +4,7 @@ Knowledge 使用 Alembic 管理 PostgreSQL schema。**生产/部署环境不再�
 
 ## 运行
 
-配置读取 `DATABASE_URL`（见 `.env`），迁移目录为 `migrations/`。
+配置从根目录 `knowledge.toml` 读取，迁移目录为 `migrations/`。应用不会从环境变量或 dotenv 文件读取设置。
 
 ```bash
 # 升级到最新（部署时执行；API 启动时也会自动执行一次）

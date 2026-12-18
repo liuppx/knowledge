@@ -5,11 +5,13 @@ from collections.abc import Sequence
 
 import uvicorn
 
+from knowledge.core.settings import get_settings
+
 
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Run the Knowledge development server.")
-    parser.add_argument("--host", default="127.0.0.1", help="interface to bind (default: 127.0.0.1)")
-    parser.add_argument("--port", type=int, default=8002, help="port to bind (default: 8002)")
+    parser.add_argument("--host", help="override the interface configured in knowledge.toml")
+    parser.add_argument("--port", type=int, help="override the port configured in knowledge.toml")
     parser.add_argument(
         "--reload",
         action=argparse.BooleanOptionalAction,
@@ -17,10 +19,15 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="enable or disable automatic reload (enabled by default)",
     )
     args = parser.parse_args(argv)
+    settings = get_settings()
 
     uvicorn.run(
         "knowledge.main:app",
-        host=args.host,
-        port=args.port,
+        host=args.host or settings.host,
+        port=args.port or settings.port,
         reload=args.reload,
     )
+
+
+if __name__ == "__main__":
+    main()

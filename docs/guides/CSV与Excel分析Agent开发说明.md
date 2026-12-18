@@ -80,12 +80,13 @@ POST /service/runs/{run_id}/cancel
 
 当调用方没有提供 `constraints.analysis_plan` 且配置了 Router 时，Knowledge 使用 OpenAI 兼容接口把 `intent` 转换为相同的白名单计划：
 
-```dotenv
-MODEL_PROVIDER_MODE=openai_compatible
-MODEL_GATEWAY_BASE_URL=https://router.example/v1
-MODEL_GATEWAY_API_KEY=...
-ANALYSIS_PLANNER_MODEL=gpt-4o-mini
-ANALYSIS_PLANNER_TIMEOUT_SECONDS=30
+```toml
+[model]
+model_provider_mode = "openai_compatible"
+model_gateway_base_url = "https://router.example/v1"
+model_gateway_api_key = "..."
+analysis_planner_model = "gpt-4o-mini"
+analysis_planner_timeout_seconds = 30
 ```
 
 Knowledge 只向 Router 发送：
@@ -114,9 +115,9 @@ Knowledge 只向 Router 发送：
 scripts/run_worker.sh 1
 ```
 
-Worker 同时处理原有知识导入任务和排队的 spreadsheet analysis Run，并按照 `WORKER_TASK_CONCURRENCY` 并发执行。
+Worker 同时处理原有知识导入任务和排队的 spreadsheet analysis Run，并按照 `worker_task_concurrency` 配置并发执行。
 
-分析 Run 在领取时记录 `claimed_by` 和 `heartbeat_at`，后台线程持续更新心跳。续期间隔使用 `WORKER_TASK_HEARTBEAT_INTERVAL_SECONDS`，范围为 5 秒至有效租约时长的三分之一。租约时长使用 `WORKER_RUN_LEASE_TTL_SECONDS`，默认 120 秒，最短 15 秒。
+分析 Run 在领取时记录 `claimed_by` 和 `heartbeat_at`，后台线程持续更新心跳。续期间隔使用 `worker_task_heartbeat_interval_seconds`，范围为 5 秒至有效租约时长的三分之一。租约时长使用 `worker_run_lease_ttl_seconds`，默认 120 秒，最短 15 秒。
 
 每次 Worker 轮询开始时，系统检查失联的分析 Run，将其置为 `failed`，同时关闭运行中的步骤、写入 `retryable=true` 的 `run.failed` 事件并同步 Warehouse manifest。历史 Run 缺少心跳时以 `started_at` 判断过期。调用方可通过现有重试接口创建新一次尝试，继续使用已冻结的输入。
 

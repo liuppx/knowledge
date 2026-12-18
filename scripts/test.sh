@@ -26,7 +26,6 @@ Suites:
 
 Environment:
   TEST_DATABASE_URL  DB for pytest      (default: knowledge_test on localhost)
-  DATABASE_URL       DB for alembic check (default: TEST_DATABASE_URL)
   KNOWLEDGE_EVAL_PROVIDER    eval providers: offline (default) | live (real gateway)
   KNOWLEDGE_EVAL_REPORT_DIR  eval report output dir (default: .eval)
   KNOWLEDGE_ONTOLOGY_EVAL_CACHE_DIR  public API cache (default: /tmp/knowledge-public-ontology-pilot-cache)
@@ -53,7 +52,6 @@ else
 fi
 
 export TEST_DATABASE_URL="${TEST_DATABASE_URL:-postgresql://knowledge:knowledge@127.0.0.1:5432/knowledge_test?gssencmode=disable}"
-export DATABASE_URL="${DATABASE_URL:-${TEST_DATABASE_URL}}"
 
 if [[ "${QUIET}" -eq 1 ]]; then
   PYTEST_EXTRA+=(-q)
@@ -66,9 +64,17 @@ run_pytest() {
 }
 
 run_alembic_drift() {
-  echo ">> alembic upgrade head + drift check (DATABASE_URL)"
-  "${PY}" -m alembic upgrade head
-  "${PY}" -m alembic check
+  echo ">> alembic upgrade head + drift check (TEST_DATABASE_URL)"
+  "${PY}" - <<'PY'
+import os
+from alembic import command
+from alembic.config import Config
+
+config = Config("alembic.ini")
+config.attributes["database_url"] = os.environ["TEST_DATABASE_URL"]
+command.upgrade(config, "head")
+command.check(config)
+PY
 }
 
 run_eval() {

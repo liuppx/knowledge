@@ -20,8 +20,10 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -47,17 +49,33 @@ CORPUS_FILES = [  # paths under docs/; uploaded under their bare file name
 ]
 CORPUS_NAMES = [Path(name).name for name in CORPUS_FILES]
 ACTIVE = {"pending", "running", "cancel_requested"}
+_acceptance_config_tempdir: tempfile.TemporaryDirectory[str] | None = None
 
 
-def _configure_env(args: argparse.Namespace) -> None:
+def _configure_config(args: argparse.Namespace) -> None:
+    global _acceptance_config_tempdir
     if args.base_url:
         return
-    os.environ["DATABASE_URL"] = args.database_url
-    os.environ.setdefault("WAREHOUSE_GATEWAY_MODE", "mock")
-    os.environ.setdefault("WAREHOUSE_MOCK_ROOT", str(Path("/tmp/knowledge_acceptance/mock_warehouse")))
-    os.environ.setdefault("MODEL_PROVIDER_MODE", "mock")
-    os.environ.setdefault("VECTOR_STORE_MODE", "db")
-    os.environ.setdefault("APP_ENV", "development")
+    from knowledge.core import settings as settings_module
+
+    _acceptance_config_tempdir = tempfile.TemporaryDirectory(prefix="knowledge-acceptance-")
+    config_root = Path(_acceptance_config_tempdir.name)
+    mock_root = Path("/tmp/knowledge_acceptance/mock_warehouse")
+    (config_root / "knowledge.toml").write_text(
+        "[application]\n"
+        f"database_url = {json.dumps(args.database_url)}\n"
+        'app_env = "development"\n'
+        "[warehouse]\n"
+        'warehouse_gateway_mode = "mock"\n'
+        f"warehouse_mock_root = {json.dumps(str(mock_root))}\n"
+        "[vector_store]\n"
+        'vector_store_mode = "db"\n'
+        "[model]\n"
+        'model_provider_mode = "mock"\n',
+        encoding="utf-8",
+    )
+    settings_module._PROJECT_ROOT = config_root
+    settings_module.get_settings.cache_clear()
 
 
 class Client:
@@ -149,9 +167,9 @@ def spread_candidates(candidates: list[dict], limit: int) -> list[dict]:
 
 
 def run(args: argparse.Namespace) -> int:
-    _configure_env(args)
+    _configure_config(args)
+    from knowledge.core.settings import get_settings
     from knowledge.services.warehouse_scope import warehouse_app_path
-
     from tests.eval.dataset import DOCS, QUESTIONS
 
     report = Report()
@@ -161,7 +179,8 @@ def run(args: argparse.Namespace) -> int:
     report.section("环境")
     wallet = login(client)
     report.line(f"- 钱包：`{wallet}`")
-    report.line(f"- 模式：{'live ' + args.base_url if args.base_url else 'in-process (TestClient)'} · warehouse={os.environ.get('WAREHOUSE_GATEWAY_MODE', 'env')} · model={os.environ.get('MODEL_PROVIDER_MODE', 'env')}")
+    configured = get_settings()
+    report.line(f"- 模式：{'live ' + args.base_url if args.base_url else 'in-process (TestClient)'} · warehouse={configured.warehouse_gateway_mode} · model={configured.model_provider_mode}")
 
     # Warehouse credentials (mock gateway accepts any key pair).
     root = warehouse_app_path("")

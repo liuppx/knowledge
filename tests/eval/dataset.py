@@ -135,10 +135,10 @@ DOCS: dict[str, dict] = {
         "file": "Worker部署与扩缩容建议.md",
         "passages": [
             "Worker 部署与扩缩容建议：导入 worker 独立部署，以 python -m knowledge.workers.runner 启动，"
-            "或使用启动脚本 ./scripts/run_worker.sh 1；worker 与 API 共享 DATABASE_URL 与同一份环境变量。",
+            "或使用启动脚本 ./scripts/run_worker.sh 1；worker 与 API 共享 knowledge.toml 中的 application.database_url。",
             "常驻 1 个 worker，按需扩到 4 个：依次运行 ./scripts/run_worker.sh 2、3、4 增加实例，任务通过 lease 互斥，"
             "不会重复处理；「最多 4 个 worker」是第一阶段的合理上限，而不是硬限制。",
-            "worker 故障排查：查看 worker 日志、任务 lease 是否过期（WORKER_RUN_LEASE_TTL_SECONDS）、心跳是否更新；"
+            "worker 故障排查：查看 worker 日志、任务 lease 是否过期（worker_run_lease_ttl_seconds）、心跳是否更新；"
             "导入任务长期排队通常是 worker 未运行或并发被占满，如果 4 个 worker 仍然排队严重，优先排查任务本身。",
         ],
     },

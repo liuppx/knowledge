@@ -20,7 +20,7 @@
 ## 1. 前提建议
 
 - 生产 / 测试环境使用 `PostgreSQL`
-- API 与 worker 必须共享同一个 `DATABASE_URL`
+- API 与 worker 必须共享 `knowledge.toml` 中同一个 `application.database_url`
 - API 与 worker 必须使用同一份 `knowledge.toml`
 
 原因：
@@ -44,17 +44,17 @@
 
 推荐默认参数：
 
-- `WORKER_TASK_CONCURRENCY=2`
-- `WORKER_MAX_ACTIVE_TASKS_PER_USER=1`
-- `WORKER_TASK_HEARTBEAT_INTERVAL_SECONDS=15`
-- `WORKER_RUN_LEASE_TTL_SECONDS=120`
+- `worker_task_concurrency = 2`
+- `worker_max_active_tasks_per_user = 1`
+- `worker_task_heartbeat_interval_seconds = 15`
+- `worker_run_lease_ttl_seconds = 120`
 
 建议解释：
 
 - 先用 **1 个 worker + 每 worker 2 个并发任务**
 - 如果排队明显增长，再加第 2 个 worker
 - 优先“增加 worker 实例数”，其次再考虑继续提高单 worker 并发
-- 如果上游网关或向量库开始变慢，可把 `WORKER_TASK_CONCURRENCY` 降回 `1`
+- 如果上游网关或向量库开始变慢，可把 `worker_task_concurrency` 降回 `1`
 
 ## 3. 启动脚本
 
@@ -64,19 +64,18 @@
 
 作用：
 
-- 自动加载根目录的 `knowledge.toml`；为兼容旧部署，也会加载 `.env`
-- 为每个实例生成唯一 `WORKER_NAME`
-- 以 `python -m knowledge.workers.runner` 启动 worker
+- 自动加载根目录的 `knowledge.toml`
+- 为每个实例生成唯一 worker 标识
+- 以 `python -m knowledge.workers.runner --worker-name <name>` 启动 worker
 
 注意：
 
-- 即使 `.env` 中存在固定的 `WORKER_NAME=knowledge-worker-1`
-- 脚本仍会按实例号覆盖为：
+- `scripts/run_worker.sh` 按实例号设置 worker 标识：
   - `knowledge-worker-1`
   - `knowledge-worker-2`
   - `knowledge-worker-3`
   - `knowledge-worker-4`
-- 如确实需要自定义单个实例名，可显式传入 `WORKER_NAME_OVERRIDE`
+- 直接运行 Worker 时会按主机名生成标识
 
 示例：
 
@@ -104,7 +103,6 @@ sudo systemctl daemon-reload
 - 工作目录：`/srv/knowledge/backend`
 - 启动脚本：`/srv/knowledge/scripts/run_worker.sh`
 - 主机配置：`/srv/knowledge/knowledge.toml`
-- 旧版环境文件：`/srv/knowledge/.env`（仅升级兼容）
 
 如果你的部署路径不同，请先修改模板中的路径。
 
@@ -156,7 +154,7 @@ sudo systemctl disable --now knowledge-worker@2
 
 `/ops/overview` 同时返回导入队列指标和 CSV/Excel 分析 Run 的排队、运行中、完成、失败与取消数量。分析 Run 在此处使用 `analysis_runs_queued`、`analysis_runs_running`、`analysis_runs_completed`、`analysis_runs_failed` 和 `analysis_runs_cancelled` 字段；导入任务的等待与执行时间统计仍按 `avg_task_wait_ms`、`avg_task_run_ms` 返回。
 
-分析 Run 查询结果包含 `claimed_by` 与 `heartbeat_at`。分析执行期间后台线程持续续租，并更新对应 Worker 的在线时间。其他存活 Worker 或重启后的 Worker 在下一轮开始时，将超过 `WORKER_RUN_LEASE_TTL_SECONDS` 的分析 Run 置为 `failed`，同步运行清单，并在事件中标记可重试。用户可从控制台点击“重试分析”创建新的 Run。
+分析 Run 查询结果包含 `claimed_by` 与 `heartbeat_at`。分析执行期间后台线程持续续租，并更新对应 Worker 的在线时间。其他存活 Worker 或重启后的 Worker 在下一轮开始时，将超过 `worker_run_lease_ttl_seconds` 的分析 Run 置为 `failed`，同步运行清单，并在事件中标记可重试。用户可从控制台点击“重试分析”创建新的 Run。
 
 本次数据库迁移增加 nullable 的领取者和心跳字段。部署时先执行 Alembic 升级，再重启 API 和全部 Worker，使运行实例统一使用续租机制。升级前遗留的运行以 `started_at` 计算过期时间。
 

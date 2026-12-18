@@ -55,11 +55,10 @@ class Wallet:
 @pytest.fixture()
 def kdg_chain(monkeypatch):
     chain = reset_mock_chain()
-    monkeypatch.setenv("KDG_MODE", "mock")
     from knowledge.core import settings as settings_module
 
     settings_module.get_settings.cache_clear()
-    monkeypatch.setenv("KNOWLEDGE_ENV_FILE", "/nonexistent")
+    monkeypatch.setattr(settings_module.get_settings(), "kdg_mode", "mock")
     yield chain
     settings_module.get_settings.cache_clear()
 

@@ -17,7 +17,6 @@ __pycache__/
 *.worker.lock
 .env
 knowledge.toml
-config/local.toml
 *.swp
 *.swo
 /logs/

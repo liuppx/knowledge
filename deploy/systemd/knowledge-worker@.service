@@ -9,7 +9,6 @@ User=knowledge
 Group=knowledge
 WorkingDirectory=/srv/knowledge
 Environment=PYTHONUNBUFFERED=1
-Environment=WORKER_NAME_PREFIX=knowledge-worker
 ExecStart=/srv/knowledge/scripts/run_worker.sh %i
 Restart=always
 RestartSec=5

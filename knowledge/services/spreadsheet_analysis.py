@@ -33,7 +33,7 @@ class SpreadsheetAnalysisCancelled(Exception):
 
 class SpreadsheetAnalysisQueue:
     @staticmethod
-    def claim_next(db: Session, worker_name: str = "") -> str | None:
+    def claim_next(db: Session, worker_name: str) -> str | None:
         candidate = db.scalar(
             select(AgentRun.id)
             .where(AgentRun.run_type == "spreadsheet_analysis")
@@ -53,7 +53,7 @@ class SpreadsheetAnalysisQueue:
                 status="running",
                 started_at=now,
                 heartbeat_at=now,
-                claimed_by=worker_name or get_settings().worker_name,
+                claimed_by=worker_name,
                 manifest_sync_status="pending",
             )
         )

@@ -14,9 +14,18 @@ from sqlalchemy import select, text, update
 from knowledge.core.settings import get_settings
 from knowledge.db.session import session_scope
 from knowledge.main import app
-from knowledge.models import AgentRun, AgentRunArtifact, AgentRunEvent, AgentRunStep, WorkerStatus
+from knowledge.models import (
+    AgentRun,
+    AgentRunArtifact,
+    AgentRunEvent,
+    AgentRunStep,
+    WorkerStatus,
+)
 from knowledge.services.agent_run_progress import AgentRunProgressService
-from knowledge.services.spreadsheet_analysis import SpreadsheetAnalysisQueue, SpreadsheetAnalysisService
+from knowledge.services.spreadsheet_analysis import (
+    SpreadsheetAnalysisQueue,
+    SpreadsheetAnalysisService,
+)
 from knowledge.utils.time import utc_now
 from knowledge.workers.runner import Worker, WorkerHeartbeat
 from tests.helpers import configure_warehouse_credentials
@@ -225,8 +234,7 @@ def test_worker_renews_heartbeat_while_analysis_is_blocked(analysis_run, monkeyp
     monkeypatch.setattr(WorkerHeartbeat, "__init__", fast_heartbeat)
     monkeypatch.setattr(SpreadsheetAnalysisQueue, "touch_heartbeat", staticmethod(record_heartbeat))
     monkeypatch.setattr(SpreadsheetAnalysisService, "_profile", blocked_profile)
-    worker = Worker()
-    worker.settings = worker.settings.model_copy(update={"worker_name": "analysis-test-worker"})
+    worker = Worker(worker_name="analysis-test-worker")
     worker._process_spreadsheet_run(run_id)
     with session_scope() as db:
         assert db.get(AgentRun, run_id).status == "completed"

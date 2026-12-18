@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import logging
+import socket
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import timedelta
 from functools import partial
-import logging
 from threading import Event, Thread
-import time
 
 from sqlalchemy.orm import Session
 
@@ -17,10 +18,12 @@ from knowledge.services.agent_run_manifests import AgentRunManifestService
 from knowledge.services.agent_run_progress import AgentRunProgressService
 from knowledge.services.ingestion import IngestionService
 from knowledge.services.memory import MemoryService
-from knowledge.services.spreadsheet_analysis import SpreadsheetAnalysisQueue, SpreadsheetAnalysisService
+from knowledge.services.spreadsheet_analysis import (
+    SpreadsheetAnalysisQueue,
+    SpreadsheetAnalysisService,
+)
 from knowledge.services.task_queue import TaskQueueService
 from knowledge.utils.time import utc_now
-
 
 logger = logging.getLogger(__name__)
 
@@ -54,8 +57,9 @@ class WorkerHeartbeat:
 class Worker:
     RUN_LEASE_NAME = "__knowledge-task-runner__"
 
-    def __init__(self) -> None:
+    def __init__(self, worker_name: str | None = None) -> None:
         self.settings = get_settings()
+        self.worker_name = worker_name or f"knowledge-worker-{socket.gethostname()}"
         self.memory_service = MemoryService()
         self.task_queue = TaskQueueService()
         self._last_housekeeping_at = None
@@ -88,7 +92,7 @@ class Worker:
         run_ids: list[str] = []
         with session_scope() as db:
             for _ in range(limit):
-                run_id = SpreadsheetAnalysisQueue.claim_next(db, self.settings.worker_name)
+                run_id = SpreadsheetAnalysisQueue.claim_next(db, self.worker_name)
                 if run_id is None:
                     break
                 run_ids.append(run_id)
@@ -112,7 +116,7 @@ class Worker:
         heartbeat = None
         if self._use_background_heartbeat():
             heartbeat = WorkerHeartbeat(
-                partial(SpreadsheetAnalysisQueue.touch_heartbeat, run_id=run_id, worker_name=self.settings.worker_name),
+                partial(SpreadsheetAnalysisQueue.touch_heartbeat, run_id=run_id, worker_name=self.worker_name),
                 interval_seconds=min(
                     self.settings.worker_task_heartbeat_interval_seconds,
                     max(15, int(self.settings.worker_run_lease_ttl_seconds)) // 3,
@@ -153,7 +157,7 @@ class Worker:
         claimed: list[int] = []
         with session_scope() as db:
             for _ in range(limit):
-                task = self.task_queue.claim_next_task(db, self.settings.worker_name)
+                task = self.task_queue.claim_next_task(db, self.worker_name)
                 if task is None:
                     break
                 claimed.append(task.id)
@@ -163,7 +167,7 @@ class Worker:
         heartbeat = None
         if self._use_background_heartbeat():
             heartbeat = WorkerHeartbeat(
-                partial(self.task_queue.touch_task_heartbeat, task_id=task_id, worker_name=self.settings.worker_name),
+                partial(self.task_queue.touch_task_heartbeat, task_id=task_id, worker_name=self.worker_name),
                 interval_seconds=self.settings.worker_task_heartbeat_interval_seconds,
             )
             heartbeat.start()
@@ -190,9 +194,9 @@ class Worker:
 
     def _heartbeat(self, status: str, processed_count: int = 0, last_error: str = "") -> None:
         with session_scope() as db:
-            record = db.get(WorkerStatus, self.settings.worker_name)
+            record = db.get(WorkerStatus, self.worker_name)
             if record is None:
-                record = WorkerStatus(worker_name=self.settings.worker_name)
+                record = WorkerStatus(worker_name=self.worker_name)
                 db.add(record)
             record.status = status
             record.last_seen_at = utc_now()
@@ -219,12 +223,10 @@ class Worker:
 
 
 if __name__ == "__main__":
-    import socket
+    import argparse
 
-    from knowledge.core.settings import get_settings
+    parser = argparse.ArgumentParser(description="Run the Knowledge background worker.")
+    parser.add_argument("--worker-name", help="unique worker identity for task leases and health reporting")
+    arguments = parser.parse_args()
 
-    _settings = get_settings()
-    if not _settings.worker_name:
-        # Scaled replicas (docker compose --scale worker=N) must not share a lease identity.
-        _settings.worker_name = f"knowledge-worker-{socket.gethostname()}"
-    Worker().run_forever()
+    Worker(worker_name=arguments.worker_name).run_forever()

@@ -8,7 +8,7 @@ from knowledge.ports import SourceConnectorPort
 def build_source_connector() -> SourceConnectorPort | None:
     settings = get_settings()
     mode = settings.source_connector_mode.lower()
-    return build_source_connector_for_type(mode, settings=settings, label="SOURCE_CONNECTOR_MODE")
+    return build_source_connector_for_type(mode, settings=settings, label="source_connector_mode")
 
 
 def build_source_connector_for_type(

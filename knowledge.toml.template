@@ -6,8 +6,7 @@
 # Defaults are maintained in knowledge/core/settings.py. This template is the
 # deployment configuration and is shipped with the service package.
 # Tables group fields for readability. Each leaf key must match a Settings field.
-# Process environment variables and a legacy .env file override values here.
-# Upgrades preserve a legacy .env unchanged. Move its values here before removing it.
+# Configure runtime values in this file. Process environment variables and dotenv files are ignored.
 # Unknown keys and invalid TOML stop startup. Production startup also rejects
 # placeholder secrets, DEBUG=true, and mock providers.
 
@@ -15,7 +14,7 @@
 app_name = "knowledge"
 app_env = "development"              # deploy hosts: "production"
 debug = true                         # must be false outside development
-host = "0.0.0.0"
+host = "127.0.0.1"
 port = 8002
 database_url = "postgresql://knowledge:knowledge@127.0.0.1:5432/knowledge?gssencmode=disable"  # replace with the target database
 jwt_secret = "replace-with-a-random-secret"   # replace before production
@@ -120,4 +119,3 @@ worker_run_lease_ttl_seconds = 120
 worker_task_concurrency = 2
 worker_max_active_tasks_per_user = 1
 worker_task_heartbeat_interval_seconds = 15
-worker_name = "knowledge-worker-1"
