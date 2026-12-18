@@ -27,7 +27,7 @@ load_pyenv() {
 }
 
 ensure_python_version() {
-  pyenv versions --bare 2>/dev/null | grep -Fxq "$python_version" || runtime_error \
+  pyenv prefix "$python_version" >/dev/null 2>&1 || runtime_error \
     "pyenv Python ${python_version} is missing. Install it with: PYENV_ROOT=${PYENV_ROOT} pyenv install ${python_version}"
 }
 
@@ -66,16 +66,13 @@ ensure_venv() {
 
   [[ -x "${venv_dir}/bin/python" ]] || runtime_error "failed to create virtualenv: ${venv_dir}"
 
-  if command -v uv >/dev/null 2>&1; then
-    (
-      cd "$root_dir"
-      UV_PROJECT_ENVIRONMENT="$venv_dir" uv sync --locked --no-dev --no-install-project \
-        --python "${venv_dir}/bin/python"
-    )
-  else
-    "${venv_dir}/bin/python" -m pip install --disable-pip-version-check \
-      --requirement "${root_dir}/requirements.txt"
-  fi
+  command -v uv >/dev/null 2>&1 || runtime_error \
+    "uv is required to install the locked runtime dependencies. Add uv to PATH and retry."
+  (
+    cd "$root_dir"
+    UV_PROJECT_ENVIRONMENT="$venv_dir" uv sync --locked --no-dev --no-install-project \
+      --python "${venv_dir}/bin/python"
+  )
 
   (cd "$root_dir" && "${venv_dir}/bin/python" -c 'import knowledge, uvicorn') || runtime_error \
     "runtime dependency verification failed in ${venv_dir}"
