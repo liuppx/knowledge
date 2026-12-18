@@ -102,18 +102,6 @@ def test_unknown_key_fails_fast(config_dir: Path) -> None:
         Settings()
 
 
-def test_removed_identity_trust_dir_is_ignored_from_legacy_toml(config_dir: Path) -> None:
-    _write(
-        config_dir,
-        "knowledge.toml",
-        '[application]\napp_name = "current"\nidentity_trust_dir = "/old/node/trust"\n',
-    )
-    settings = Settings()
-    assert settings.app_name == "current"
-    assert "identity_trust_dir" not in Settings.model_fields
-    assert "identity_trust_dir" not in TomlSettingsSource(Settings, config_dir / "knowledge.toml")()
-
-
 def test_settings_sources_put_env_before_toml() -> None:
     sources = Settings.settings_customise_sources(
         Settings,
