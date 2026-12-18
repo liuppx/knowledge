@@ -21,6 +21,9 @@ INSECURE_JWT_SECRETS = frozenset(
 )
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
+# Settings removed from the application that can remain in host TOML files
+# copied between releases. Their values are ignored during config loading.
+DEPRECATED_TOML_SETTINGS = frozenset({"identity_trust_dir"})
 
 
 class ProductionConfigError(RuntimeError):
@@ -56,8 +59,8 @@ class TomlSettingsSource(PydanticBaseSettingsSource):
     purely for readability; every leaf key must be a ``Settings`` field name and
     the tables are flattened. Only keys present in the file are contributed, so
     pydantic-settings' usual precedence applies to everything else. A missing
-    file is fine; a malformed file or an unknown key fails startup with a
-    message naming the file, so typos never silently fall back to defaults.
+    file is fine; malformed TOML and unknown keys fail startup with a message
+    naming the file. Known deprecated fields are ignored for upgrade compatibility.
     """
 
     def __init__(self, settings_cls: type[BaseSettings], file_path: Path) -> None:
@@ -84,6 +87,9 @@ class TomlSettingsSource(PydanticBaseSettingsSource):
                 flat.update(value)
             else:
                 flat[key] = value
+        deprecated = flat.keys() & DEPRECATED_TOML_SETTINGS
+        for key in deprecated:
+            flat.pop(key)
         unknown = sorted(key for key in flat if key not in self.settings_cls.model_fields)
         if unknown:
             raise SettingsError(f"unknown settings in {self.file_path}: {', '.join(unknown)}")
