@@ -5,11 +5,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 INSTANCE_ID="${1:-${WORKER_INSTANCE_ID:-1}}"
-PYTHON_BIN="${WORKER_PYTHON_BIN:-${PROJECT_DIR}/.venv/bin/python}"
+RUNTIME_SCRIPT="${PROJECT_DIR}/scripts/runtime.sh"
+PYTHON_BIN="${WORKER_PYTHON_BIN:-}"
 WORKER_NAME_PREFIX="${WORKER_NAME_PREFIX:-knowledge-worker}"
 WORKER_NAME_OVERRIDE="${WORKER_NAME_OVERRIDE:-}"
 
-if [[ ! -x "${PYTHON_BIN}" ]]; then
+if [[ -z "${PYTHON_BIN}" ]]; then
+  [[ -x "${RUNTIME_SCRIPT}" ]] || { echo "runtime bootstrap script not found: ${RUNTIME_SCRIPT}" >&2; exit 1; }
+  PYTHON_BIN="$(bash "${RUNTIME_SCRIPT}" path)"
+elif [[ ! -x "${PYTHON_BIN}" ]]; then
   echo "worker python interpreter not found: ${PYTHON_BIN}" >&2
   exit 1
 fi

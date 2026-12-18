@@ -6,7 +6,7 @@ Knowledge 是知识运营与发布服务。后端在 `knowledge/`，前端工程
 
 需要本机已安装：
 
-- Python 3.10+，命令使用 `python3`
+- Python 3.11+，命令使用 `python3`
 - [uv](https://docs.astral.sh/uv/)
 - Node.js 与 npm
 - PostgreSQL（本机服务或远程实例）
@@ -110,13 +110,15 @@ npm run dev -- --port 5184
 
 ### 5. 生产部署
 
-生产部署使用 `scripts/starter.sh` 和 `scripts/package.sh`，不要把它们当成本地开发入口：
+生产部署使用 `scripts/starter.sh` 和 `scripts/package.sh`，不要把它们当成本地开发入口。发布包不携带构建机的 `.venv`，服务启动时由 `pyenv` 选择主机兼容的 Python，再在当前发布目录生成独立 `.venv`：
 
 ```bash
 scripts/starter.sh start
 scripts/starter.sh status
 scripts/starter.sh stop
 ```
+
+生产主机需要预先安装 `pyenv` 和 Knowledge 要求的 Python 版本。默认使用 `PYENV_ROOT=/opt/deploy/.pyenv` 与 Python `3.12.13`，可以通过 `KNOWLEDGE_PYENV_ROOT`、`KNOWLEDGE_PYTHON_VERSION` 和 `KNOWLEDGE_VENV_DIR` 覆盖。首次启动会使用 `uv.lock` 安装依赖，过程不会调用或改写 `/usr/bin/python3`。
 
 长期运行和扩展后台处理能力建议使用 systemd，参见 `docs/operations/Worker部署与扩缩容建议.md`。
 
@@ -131,7 +133,7 @@ scripts/package.sh
 ## 常见问题
 
 - `Address already in use`：端口被占用。后端可改 `--port 8003`；前端可用 `npm run dev -- --port 5184`。
-- `unsupported operand type(s)` 或 `datetime | None` 类型注解错误：当前 `.venv` 使用了过低的 Python 版本，请用 Python 3.10+ 重建 `.venv`。
+- `tomllib` 或 `datetime | None` 导入错误：当前 `.venv` 使用了过低的 Python 版本，请用 Python 3.11+ 重建 `.venv`。
 - `password authentication failed for user "knowledge"`：确认本机 PostgreSQL 已启动，或在 `.env` 中填写实际可用的 `DATABASE_URL`。
 
 ## 更多文档

@@ -3,30 +3,62 @@ set -euo pipefail
 
 cmd="${1:-status}"
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-python_bin="${PYTHON_BIN:-$root_dir/.venv/bin/python}"
+runtime_script="$root_dir/scripts/runtime.sh"
+python_bin="${PYTHON_BIN:-}"
 api_host="${KNOWLEDGE_HOST:-127.0.0.1}"
 api_port="${KNOWLEDGE_PORT:-8002}"
 log_dir="${KNOWLEDGE_LOG_DIR:-$root_dir/logs}"
 run_dir="${KNOWLEDGE_RUN_DIR:-$root_dir/run}"
+startup_grace_seconds="${KNOWLEDGE_STARTUP_GRACE_SECONDS:-2}"
 api_pid_file="$run_dir/knowledge-api.pid"
 worker_pid_file="$run_dir/knowledge-worker.pid"
 
 ensure_dirs() { mkdir -p "$log_dir" "$run_dir"; }
 
+resolve_python() {
+  if [[ -n "$python_bin" ]]; then
+    [[ -x "$python_bin" ]] || { echo "Python not found: $python_bin" >&2; exit 1; }
+    return
+  fi
+  [[ -x "$runtime_script" ]] || { echo "Runtime bootstrap script not found: $runtime_script" >&2; exit 1; }
+  python_bin="$(bash "$runtime_script" path)"
+}
+
 pid_running() {
   local file="$1" pid
   [[ -f "$file" ]] || return 1
   pid="$(cat "$file")"
-  [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+  kill -0 "$pid" 2>/dev/null || return 1
+  local state
+  state="$(ps -o stat= -p "$pid" 2>/dev/null | tr -d '[:space:]')"
+  [[ -n "$state" && "$state" != Z* ]]
+}
+
+wait_for_startup() {
+  local label="$1" file="$2" pid
+  [[ "$startup_grace_seconds" =~ ^[0-9]+([.][0-9]+)?$ ]] || {
+    echo "Invalid KNOWLEDGE_STARTUP_GRACE_SECONDS: $startup_grace_seconds" >&2
+    return 1
+  }
+  sleep "$startup_grace_seconds"
+  if pid_running "$file"; then
+    return 0
+  fi
+  pid="$(cat "$file" 2>/dev/null || true)"
+  rm -f "$file"
+  echo "Knowledge $label exited during startup${pid:+ (pid $pid)}. See the service log." >&2
+  return 1
 }
 
 start_api() {
   if pid_running "$api_pid_file"; then echo "Knowledge API already running (pid $(cat "$api_pid_file"))."; return; fi
-  [[ -x "$python_bin" ]] || { echo "Python not found: $python_bin" >&2; exit 1; }
+  resolve_python
   cd "$root_dir"
   nohup env PYTHONUNBUFFERED=1 "$python_bin" -m uvicorn knowledge.main:app --host "$api_host" --port "$api_port" \
     >>"$log_dir/api.log" 2>&1 &
   echo $! >"$api_pid_file"
+  wait_for_startup API "$api_pid_file"
   echo "Knowledge API started (pid $(cat "$api_pid_file"), http://$api_host:$api_port)."
 }
 
@@ -36,6 +68,7 @@ start_worker() {
   cd "$root_dir"
   nohup "$root_dir/scripts/run_worker.sh" 1 >>"$log_dir/worker.log" 2>&1 &
   echo $! >"$worker_pid_file"
+  wait_for_startup worker "$worker_pid_file"
   echo "Knowledge worker started (pid $(cat "$worker_pid_file"))."
 }
 
