@@ -1,8 +1,13 @@
 from __future__ import annotations
 
 import os
+import io
+import shutil
 import subprocess
+import tarfile
 from pathlib import Path
+
+import pytest
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,6 +56,7 @@ def _backup_fixture(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     fake_gpg.chmod(0o755)
     env = os.environ.copy()
     env["PATH"] = f"{gpg_dir}:{env['PATH']}"
+    env["COPYFILE_DISABLE"] = "1"
 
     data_dir = tmp_path / "data/knowledge"
     data_dir.mkdir(parents=True)
@@ -81,6 +87,37 @@ def test_config_backup_creates_private_archive_with_runtime_config(tmp_path: Pat
     ).stdout.splitlines()
     assert "knowledge.toml" in listing
     assert "knowledge.conf" in listing
+
+
+def test_config_backup_round_trips_with_gpg(tmp_path: Path):
+    real_gpg = shutil.which("gpg")
+    if real_gpg is None:
+        pytest.skip("gpg is unavailable")
+    script, env = _backup_fixture(tmp_path)
+    (tmp_path / "bin/gpg").unlink()
+
+    result = subprocess.run(["bash", str(script)], capture_output=True, text=True, env=env)
+
+    assert result.returncode == 0, result.stderr
+    archive = tmp_path / "backup/knowledge-service-v0.1.0-abcdef0.conf.tar.gz.gpg"
+    decrypted = subprocess.run(
+        [
+            real_gpg,
+            "--batch",
+            "--yes",
+            "--pinentry-mode",
+            "loopback",
+            "--passphrase",
+            "test-only-secret",
+            "--decrypt",
+            str(archive),
+        ],
+        capture_output=True,
+        check=False,
+    )
+    assert decrypted.returncode == 0, decrypted.stderr.decode(errors="replace")
+    with tarfile.open(fileobj=io.BytesIO(decrypted.stdout), mode="r:gz") as tar:
+        assert {Path(name).name for name in tar.getnames()} == {"knowledge.toml", "knowledge.conf"}
 
 
 def test_config_backup_skips_when_disabled_without_passphrase(tmp_path: Path):
