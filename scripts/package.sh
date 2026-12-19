@@ -11,6 +11,9 @@ package_make_root knowledge-service
 for directory in knowledge docs migrations; do [[ ! -d "$PACKAGE_ROOT_DIR/$directory" ]] || cp -R "$PACKAGE_ROOT_DIR/$directory" "$PACKAGE_DIR/$directory"; done
 for file in alembic.ini pyproject.toml uv.lock requirements.txt knowledge.toml.template; do [[ ! -f "$PACKAGE_ROOT_DIR/$file" ]] || cp "$PACKAGE_ROOT_DIR/$file" "$PACKAGE_DIR/"; done
 package_copy_scripts "$PACKAGE_DIR/scripts"
+for file in config_backup.sh backup.conf.template .passphrase-file.template; do
+  [[ -f "$PACKAGE_DIR/scripts/$file" ]] || package_fail "service package is missing scripts/$file"
+done
 package_strip_build_files "$PACKAGE_DIR"
 find "$PACKAGE_DIR" -type d -name __pycache__ -prune -exec rm -rf {} +
 package_finish_artifact service knowledge

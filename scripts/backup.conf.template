@@ -1,0 +1,9 @@
+# Whether to create and upload an encrypted backup after a successful upgrade.
+# Valid values are True or False.
+BACKUP_CONF_FLAG="True"
+
+# Optional filename prefix. Leave empty for the production environment.
+BACKUP_CONF_PREFIX=""
+
+# Encrypted configuration backup suffix.
+BACKUP_CONF_SUFFIX=".conf.tar.gz.gpg"
