@@ -37,6 +37,14 @@ def test_schema_repair_restores_missing_tables_and_additive_columns() -> None:
         connection.execute(text("CREATE TABLE passport_login_sessions (id INTEGER PRIMARY KEY)"))
         connection.execute(text("CREATE TABLE memories_long_term (id INTEGER PRIMARY KEY)"))
         connection.execute(text("CREATE TABLE wallet_users (wallet_address VARCHAR(64) PRIMARY KEY)"))
+        # Adopted databases can be stamped at head while missing the composite
+        # key needed by ontology tables that were introduced later.
+        connection.execute(
+            text(
+                "CREATE TABLE knowledge_bases ("
+                "id INTEGER PRIMARY KEY, owner_wallet_address VARCHAR(64) NOT NULL)"
+            )
+        )
 
     with engine.begin() as connection:
         repair_adopted_schema(connection)
@@ -74,6 +82,10 @@ def test_schema_repair_restores_missing_tables_and_additive_columns() -> None:
     assert any(
         index["unique"] and index["column_names"] == ["identity_did"]
         for index in inspector.get_indexes("wallet_users")
+    )
+    assert any(
+        index["unique"] and index["column_names"] == ["id", "owner_wallet_address"]
+        for index in inspector.get_indexes("knowledge_bases")
     )
 
     attempt_column = next(

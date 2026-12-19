@@ -14,7 +14,9 @@ from knowledge.db.base import Base
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Keep application loggers such as ``uvicorn.error`` enabled so a failed
+    # migration during application startup retains its original traceback.
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # Single source of truth for the connection string.
 database_url = config.attributes.get("database_url") or get_settings().database_url

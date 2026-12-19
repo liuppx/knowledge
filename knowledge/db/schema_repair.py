@@ -72,6 +72,14 @@ _MISSING_INDEXES: tuple[tuple[str, str, tuple[str, ...], bool], ...] = (
     ("memories_long_term", "ix_memories_long_term_status", ("status",), False),
 )
 
+_REQUIRED_UNIQUE_KEYS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    (
+        "knowledge_bases",
+        "uq_knowledge_bases_id_owner_wallet",
+        ("id", "owner_wallet_address"),
+    ),
+)
+
 
 def repair_adopted_schema(connection: Connection) -> None:
     """Create model tables absent from an adopted database and add known columns.
@@ -80,8 +88,35 @@ def repair_adopted_schema(connection: Connection) -> None:
     are never dropped or rewritten. Columns are explicitly enumerated so a
     legacy schema is not marked current while known model fields are missing.
     """
-    Base.metadata.create_all(bind=connection, checkfirst=True)
     operations = Operations(MigrationContext.configure(connection))
+    inspector = sa.inspect(connection)
+
+    # ``create_all(checkfirst=True)`` does not add constraints to existing
+    # tables. Add the composite key before creating ontology tables whose
+    # foreign keys reference it.
+    for table_name, key_name, columns in _REQUIRED_UNIQUE_KEYS:
+        if not inspector.has_table(table_name):
+            continue
+        table_columns = {item["name"] for item in inspector.get_columns(table_name)}
+        if not set(columns) <= table_columns:
+            continue
+        has_unique_key = any(
+            tuple(item.get("column_names") or ()) == columns
+            for item in inspector.get_unique_constraints(table_name)
+        ) or any(
+            tuple(item.get("column_names") or ()) == columns and item.get("unique")
+            for item in inspector.get_indexes(table_name)
+        )
+        if not has_unique_key:
+            if connection.dialect.name == "postgresql":
+                operations.create_unique_constraint(key_name, table_name, list(columns))
+            else:
+                # SQLite cannot ALTER TABLE to add a constraint. A unique
+                # index provides the same referenced-key guarantee for tests.
+                operations.create_index(key_name, table_name, list(columns), unique=True)
+            inspector = sa.inspect(connection)
+
+    Base.metadata.create_all(bind=connection, checkfirst=True)
     inspector = sa.inspect(connection)
 
     for table_name, column in _MISSING_COLUMNS:
