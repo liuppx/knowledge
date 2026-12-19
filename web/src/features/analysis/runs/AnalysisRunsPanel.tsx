@@ -34,7 +34,7 @@ type Upload = {
 
 async function downloadArtifact(runId: string, artifact: Artifact) {
   const accessToken = localStorage.getItem("knowledge:access-token");
-  const response = await fetch(`/analysis-runs/${runId}/artifacts/${artifact.id}/download`, {
+  const response = await fetch(`/api/v1/public/analyses/${runId}/artifacts/${artifact.id}:download`, {
     headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
   });
   if (!response.ok) throw new Error(`下载产物失败: ${response.status} ${response.statusText}`);
@@ -69,7 +69,7 @@ export function AnalysisRunsPanel() {
 
   const refresh = async () => {
     try {
-      const nextRuns = await request<Run[]>("/analysis-runs");
+      const nextRuns = await request<Run[]>("/api/v1/public/analyses");
       setRuns(nextRuns);
       setSelected((current) => current ? nextRuns.find((run) => run.id === current.id) ?? null : null);
     } catch (cause) {
@@ -78,7 +78,7 @@ export function AnalysisRunsPanel() {
   };
 
   const loadArtifacts = async (runId: string) => {
-    const nextArtifacts = await request<Artifact[]>(`/analysis-runs/${runId}/artifacts`);
+    const nextArtifacts = await request<Artifact[]>(`/api/v1/public/analyses/${runId}/artifacts`);
     setArtifacts(nextArtifacts);
   };
 
@@ -114,7 +114,7 @@ export function AnalysisRunsPanel() {
     const stream = async () => {
       try {
         await loadArtifacts(runId);
-        const response = await fetch(`/analysis-runs/${runId}/events/stream`, {
+        const response = await fetch(`/api/v1/public/analyses/${runId}/events:stream`, {
           headers: { Authorization: `Bearer ${token}`, Accept: "text/event-stream" },
           signal: controller.signal,
         });
@@ -159,7 +159,7 @@ export function AnalysisRunsPanel() {
     try {
       setError("");
       const normalizedMaxRows = Number(maxRows);
-      const run = await request<Run>("/analysis-runs", {
+      const run = await request<Run>("/api/v1/public/analyses", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

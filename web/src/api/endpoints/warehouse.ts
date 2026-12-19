@@ -35,9 +35,9 @@ function accessQuery(path: string, access: BrowseAccess) {
 export const warehouseApi = {
   status: () => request<WarehouseStatus>("/warehouse/status"),
   toolCredential: {
-    get: () => request<WarehouseToolCredential | null>("/warehouse/tool-credential"),
-    connect: (warehouse_jwt: string) => request<WarehouseToolCredential>("/warehouse/tool-credential/connect", { method: "POST", json: { warehouse_jwt } }),
-    disconnect: (warehouse_jwt: string) => request<unknown>("/warehouse/tool-credential", { method: "DELETE", json: { warehouse_jwt } }),
+    get: () => request<WarehouseToolCredential | null>("/api/v1/public/warehouse/tool/credentials"),
+    connect: (warehouse_jwt: string) => request<WarehouseToolCredential>("/api/v1/public/warehouse/tool/credentials:connect", { method: "POST", json: { warehouse_jwt } }),
+    disconnect: (warehouse_jwt: string) => request<unknown>("/api/v1/public/warehouse/tool/credentials", { method: "DELETE", json: { warehouse_jwt } }),
   },
   readCredentials: {
     list: () => request<Credential[]>("/warehouse/credentials/read"),

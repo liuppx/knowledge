@@ -1,31 +1,6 @@
 {
-  "description": "Pre-API.md path and method surface retained as compatibility routes.",
+  "description": "Remaining pre-API.md paths retained temporarily during consumer migration.",
   "paths": {
-    "/analysis-runs": [
-      "get",
-      "post"
-    ],
-    "/analysis-runs/{run_id}": [
-      "get"
-    ],
-    "/analysis-runs/{run_id}/artifacts": [
-      "get"
-    ],
-    "/analysis-runs/{run_id}/artifacts/{artifact_id}/download": [
-      "get"
-    ],
-    "/analysis-runs/{run_id}/cancel": [
-      "post"
-    ],
-    "/analysis-runs/{run_id}/events": [
-      "get"
-    ],
-    "/analysis-runs/{run_id}/events/stream": [
-      "get"
-    ],
-    "/analysis-runs/{run_id}/retry": [
-      "post"
-    ],
     "/auth/challenge": [
       "post"
     ],
@@ -443,13 +418,6 @@
     ],
     "/warehouse/status": [
       "get"
-    ],
-    "/warehouse/tool-credential": [
-      "delete",
-      "get"
-    ],
-    "/warehouse/tool-credential/connect": [
-      "post"
     ],
     "/warehouse/upload": [
       "post"

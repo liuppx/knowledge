@@ -21,7 +21,6 @@ from knowledge.services.service_principals import ServicePrincipalService
 from knowledge.services.warehouse_access import WarehouseAccessService
 
 
-router = APIRouter(prefix="/analysis-runs", tags=["analysis_runs"])
 v1_router = APIRouter(tags=["analysis_runs"])
 agent_run_service = AgentRunService()
 manifest_service = AgentRunManifestService()
@@ -53,7 +52,7 @@ def _analysis_principal(db: Session, wallet_address: str) -> ServicePrincipal:
     return principal
 
 
-@router.post("", response_model=AgentRunRead)
+@v1_router.post("/api/v1/public/analyses", response_model=AgentRunRead)
 def create_my_analysis_run(
     payload: AnalysisRunCreateRequest,
     wallet_address: str = Depends(get_current_wallet),
@@ -65,14 +64,14 @@ def create_my_analysis_run(
             _analysis_principal(db, wallet_address),
             run_type="spreadsheet_analysis",
             inputs=[{"kind": "warehouse_asset", "warehousePath": payload.warehouse_path, "role": "source"}],
-            metadata={"intent": payload.intent, "constraints": payload.constraints.model_dump(exclude_none=True), "created_via": "analysis-runs"},
+            metadata={"intent": payload.intent, "constraints": payload.constraints.model_dump(exclude_none=True), "created_via": "analyses"},
         )
         return manifest_service.sync(db, run)
     except (LookupError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.get("", response_model=list[AgentRunRead])
+@v1_router.get("/api/v1/public/analyses", response_model=list[AgentRunRead])
 def list_my_analysis_runs(
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -87,25 +86,25 @@ def list_my_analysis_runs(
     )
 
 
-@router.get("/{run_id}", response_model=AgentRunRead)
+@v1_router.get("/api/v1/public/analyses/{runid}", response_model=AgentRunRead)
 def get_my_analysis_run(
-    run_id: str,
+    runid: str,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> AgentRunRead:
-    run = db.get(AgentRun, run_id)
+    run = db.get(AgentRun, runid)
     if run is None or run.owner_wallet_address != wallet_address or run.run_type != "spreadsheet_analysis":
         raise HTTPException(status_code=404, detail="analysis run not found")
     return run
 
 
-@router.post("/{run_id}/cancel", response_model=AgentRunRead, deprecated=True)
+@v1_router.post("/api/v1/public/analyses/{runid}:cancel", response_model=AgentRunRead)
 def cancel_my_analysis_run(
-    run_id: str,
+    runid: str,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> AgentRunRead:
-    run = _owned_run_or_404(db, wallet_address, run_id)
+    run = _owned_run_or_404(db, wallet_address, runid)
     principal = db.get(ServicePrincipal, run.service_principal_id)
     if principal is None:
         raise HTTPException(status_code=404, detail="analysis run not found")
@@ -116,13 +115,13 @@ def cancel_my_analysis_run(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
-@router.post("/{run_id}/retry", response_model=AgentRunRead, deprecated=True)
+@v1_router.post("/api/v1/public/analyses/{runid}:retry", response_model=AgentRunRead)
 def retry_my_analysis_run(
-    run_id: str,
+    runid: str,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> AgentRunRead:
-    run = _owned_run_or_404(db, wallet_address, run_id)
+    run = _owned_run_or_404(db, wallet_address, runid)
     principal = db.get(ServicePrincipal, run.service_principal_id)
     if principal is None:
         raise HTTPException(status_code=404, detail="analysis run not found")
@@ -137,49 +136,31 @@ def retry_my_analysis_run(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-def _owned_run_or_404(db: Session, wallet_address: str, run_id: str) -> AgentRun:
-    run = db.get(AgentRun, run_id)
+def _owned_run_or_404(db: Session, wallet_address: str, runid: str) -> AgentRun:
+    run = db.get(AgentRun, runid)
     if run is None or run.owner_wallet_address != wallet_address or run.run_type != "spreadsheet_analysis":
         raise HTTPException(status_code=404, detail="analysis run not found")
     return run
 
 
-@v1_router.post("/api/v1/public/analyses/{runid}:cancel", response_model=AgentRunRead)
-def cancel_my_analysis_run_v1(
-    runid: str,
-    wallet_address: str = Depends(get_current_wallet),
-    db: Session = Depends(get_db),
-) -> AgentRunRead:
-    return cancel_my_analysis_run(runid, wallet_address, db)
+@v1_router.get("/api/v1/public/analyses/{runid}/events", response_model=list[AgentRunEventRead])
+def list_my_analysis_events(runid: str, after: int = 0, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> list[AgentRunEventRead]:
+    _owned_run_or_404(db, wallet_address, runid)
+    return list(db.scalars(select(AgentRunEvent).where(AgentRunEvent.run_id == runid).where(AgentRunEvent.sequence > max(0, after)).order_by(AgentRunEvent.sequence.asc())).all())
 
 
-@v1_router.post("/api/v1/public/analyses/{runid}:retry", response_model=AgentRunRead)
-def retry_my_analysis_run_v1(
-    runid: str,
-    wallet_address: str = Depends(get_current_wallet),
-    db: Session = Depends(get_db),
-) -> AgentRunRead:
-    return retry_my_analysis_run(runid, wallet_address, db)
-
-
-@router.get("/{run_id}/events", response_model=list[AgentRunEventRead])
-def list_my_analysis_events(run_id: str, after: int = 0, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> list[AgentRunEventRead]:
-    _owned_run_or_404(db, wallet_address, run_id)
-    return list(db.scalars(select(AgentRunEvent).where(AgentRunEvent.run_id == run_id).where(AgentRunEvent.sequence > max(0, after)).order_by(AgentRunEvent.sequence.asc())).all())
-
-
-@router.get("/{run_id}/events/stream")
-def stream_my_analysis_events(run_id: str, after: int = 0, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> StreamingResponse:
-    _owned_run_or_404(db, wallet_address, run_id)
+@v1_router.get("/api/v1/public/analyses/{runid}/events:stream")
+def stream_my_analysis_events(runid: str, after: int = 0, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> StreamingResponse:
+    _owned_run_or_404(db, wallet_address, runid)
     def generate():
         cursor = max(0, after)
         while True:
             session = SessionLocal()
             try:
-                run = session.get(AgentRun, run_id)
+                run = session.get(AgentRun, runid)
                 if run is None or run.owner_wallet_address != wallet_address:
                     return
-                events = list(session.scalars(select(AgentRunEvent).where(AgentRunEvent.run_id == run_id).where(AgentRunEvent.sequence > cursor).order_by(AgentRunEvent.sequence.asc())).all())
+                events = list(session.scalars(select(AgentRunEvent).where(AgentRunEvent.run_id == runid).where(AgentRunEvent.sequence > cursor).order_by(AgentRunEvent.sequence.asc())).all())
                 for event in events:
                     cursor = event.sequence
                     payload = AgentRunEventRead.model_validate(event).model_dump(mode="json")
@@ -193,21 +174,21 @@ def stream_my_analysis_events(run_id: str, after: int = 0, wallet_address: str =
     return StreamingResponse(generate(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-@router.get("/{run_id}/artifacts", response_model=list[AgentRunArtifactRead])
-def list_my_analysis_artifacts(run_id: str, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> list[AgentRunArtifactRead]:
-    _owned_run_or_404(db, wallet_address, run_id)
-    return list(db.scalars(select(AgentRunArtifact).where(AgentRunArtifact.run_id == run_id).order_by(AgentRunArtifact.created_at.asc(), AgentRunArtifact.id.asc())).all())
+@v1_router.get("/api/v1/public/analyses/{runid}/artifacts", response_model=list[AgentRunArtifactRead])
+def list_my_analysis_artifacts(runid: str, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> list[AgentRunArtifactRead]:
+    _owned_run_or_404(db, wallet_address, runid)
+    return list(db.scalars(select(AgentRunArtifact).where(AgentRunArtifact.run_id == runid).order_by(AgentRunArtifact.created_at.asc(), AgentRunArtifact.id.asc())).all())
 
 
-@router.get("/{run_id}/artifacts/{artifact_id}/download")
+@v1_router.get("/api/v1/public/analyses/{runid}/artifacts/{artifactid}:download")
 def download_my_analysis_artifact(
-    run_id: str,
-    artifact_id: int,
+    runid: str,
+    artifactid: int,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> Response:
-    run = _owned_run_or_404(db, wallet_address, run_id)
-    artifact = db.get(AgentRunArtifact, artifact_id)
+    run = _owned_run_or_404(db, wallet_address, runid)
+    artifact = db.get(AgentRunArtifact, artifactid)
     if artifact is None or artifact.run_id != run.id:
         raise HTTPException(status_code=404, detail="analysis artifact not found")
     try:

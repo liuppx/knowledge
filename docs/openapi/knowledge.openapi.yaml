@@ -1826,12 +1826,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-  /analysis-runs:
+  /api/v1/public/analyses:
     get:
       tags:
       - analysis_runs
       summary: List My Analysis Runs
-      operationId: list_my_analysis_runs_analysis_runs_get
+      operationId: list_my_analysis_runs_api_v1_public_analyses_get
       responses:
         '200':
           description: Successful Response
@@ -1841,14 +1841,106 @@ paths:
                 items:
                   $ref: '#/components/schemas/AgentRunRead'
                 type: array
-                title: Response List My Analysis Runs Analysis Runs Get
+                title: Response List My Analysis Runs Api V1 Public Analyses Get
+        '400':
+          description: Invalid argument
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '410':
+          description: Gone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Payload too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Request validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
       security:
       - HTTPBearer: []
+      x-api-category: public
+      x-authentication:
+        type: bearer
+        description: A Knowledge access token for the current wallet is required.
+      x-rate-limit:
+        requests: 120
+        window_seconds: 60
+        scope: wallet address when authenticated, client IP otherwise
     post:
       tags:
       - analysis_runs
       summary: Create My Analysis Run
-      operationId: create_my_analysis_run_analysis_runs_post
+      operationId: create_my_analysis_run_api_v1_public_analyses_post
       requestBody:
         content:
           application/json:
@@ -1863,28 +1955,114 @@ paths:
               schema:
                 $ref: '#/components/schemas/AgentRunRead'
         '422':
-          description: Validation Error
+          description: Request validation failed
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Invalid argument
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '410':
+          description: Gone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Payload too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
       security:
       - HTTPBearer: []
-  /analysis-runs/{run_id}:
+      x-api-category: public
+      x-authentication:
+        type: bearer
+        description: A Knowledge access token for the current wallet is required.
+      x-rate-limit:
+        requests: 120
+        window_seconds: 60
+        scope: wallet address when authenticated, client IP otherwise
+  /api/v1/public/analyses/{runid}:
     get:
       tags:
       - analysis_runs
       summary: Get My Analysis Run
-      operationId: get_my_analysis_run_analysis_runs__run_id__get
+      operationId: get_my_analysis_run_api_v1_public_analyses__runid__get
       security:
       - HTTPBearer: []
       parameters:
-      - name: run_id
+      - name: runid
         in: path
         required: true
         schema:
           type: string
-          title: Run Id
+          title: Runid
       responses:
         '200':
           description: Successful Response
@@ -1893,211 +2071,103 @@ paths:
               schema:
                 $ref: '#/components/schemas/AgentRunRead'
         '422':
-          description: Validation Error
+          description: Request validation failed
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /analysis-runs/{run_id}/cancel:
-    post:
-      tags:
-      - analysis_runs
-      summary: Cancel My Analysis Run
-      operationId: cancel_my_analysis_run_analysis_runs__run_id__cancel_post
-      deprecated: true
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: run_id
-        in: path
-        required: true
-        schema:
-          type: string
-          title: Run Id
-      responses:
-        '200':
-          description: Successful Response
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Invalid argument
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentRunRead'
-        '422':
-          description: Validation Error
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /analysis-runs/{run_id}/retry:
-    post:
-      tags:
-      - analysis_runs
-      summary: Retry My Analysis Run
-      operationId: retry_my_analysis_run_analysis_runs__run_id__retry_post
-      deprecated: true
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: run_id
-        in: path
-        required: true
-        schema:
-          type: string
-          title: Run Id
-      responses:
-        '200':
-          description: Successful Response
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentRunRead'
-        '422':
-          description: Validation Error
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /analysis-runs/{run_id}/events:
-    get:
-      tags:
-      - analysis_runs
-      summary: List My Analysis Events
-      operationId: list_my_analysis_events_analysis_runs__run_id__events_get
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: run_id
-        in: path
-        required: true
-        schema:
-          type: string
-          title: Run Id
-      - name: after
-        in: query
-        required: false
-        schema:
-          type: integer
-          default: 0
-          title: After
-      responses:
-        '200':
-          description: Successful Response
+                $ref: '#/components/schemas/ErrorResponse'
+        '405':
+          description: Method not allowed
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/AgentRunEventRead'
-                title: Response List My Analysis Events Analysis Runs  Run Id  Events Get
-        '422':
-          description: Validation Error
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /analysis-runs/{run_id}/events/stream:
-    get:
-      tags:
-      - analysis_runs
-      summary: Stream My Analysis Events
-      operationId: stream_my_analysis_events_analysis_runs__run_id__events_stream_get
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: run_id
-        in: path
-        required: true
-        schema:
-          type: string
-          title: Run Id
-      - name: after
-        in: query
-        required: false
-        schema:
-          type: integer
-          default: 0
-          title: After
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema: {}
-        '422':
-          description: Validation Error
+                $ref: '#/components/schemas/ErrorResponse'
+        '410':
+          description: Gone
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /analysis-runs/{run_id}/artifacts:
-    get:
-      tags:
-      - analysis_runs
-      summary: List My Analysis Artifacts
-      operationId: list_my_analysis_artifacts_analysis_runs__run_id__artifacts_get
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: run_id
-        in: path
-        required: true
-        schema:
-          type: string
-          title: Run Id
-      responses:
-        '200':
-          description: Successful Response
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Payload too large
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/AgentRunArtifactRead'
-                title: Response List My Analysis Artifacts Analysis Runs  Run Id  Artifacts Get
-        '422':
-          description: Validation Error
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /analysis-runs/{run_id}/artifacts/{artifact_id}/download:
-    get:
-      tags:
-      - analysis_runs
-      summary: Download My Analysis Artifact
-      operationId: download_my_analysis_artifact_analysis_runs__run_id__artifacts__artifact_id__download_get
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: run_id
-        in: path
-        required: true
-        schema:
-          type: string
-          title: Run Id
-      - name: artifact_id
-        in: path
-        required: true
-        schema:
-          type: integer
-          title: Artifact Id
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema: {}
-        '422':
-          description: Validation Error
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal error
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-api-category: public
+      x-authentication:
+        type: bearer
+        description: A Knowledge access token for the current wallet is required.
+      x-rate-limit:
+        requests: 120
+        window_seconds: 60
+        scope: wallet address when authenticated, client IP otherwise
   /api/v1/public/analyses/{runid}:cancel:
     post:
       tags:
       - analysis_runs
-      summary: Cancel My Analysis Run V1
-      operationId: cancel_my_analysis_run_v1_api_v1_public_analyses__runid__cancel_post
+      summary: Cancel My Analysis Run
+      operationId: cancel_my_analysis_run_api_v1_public_analyses__runid__cancel_post
       security:
       - HTTPBearer: []
       parameters:
@@ -2210,8 +2280,8 @@ paths:
     post:
       tags:
       - analysis_runs
-      summary: Retry My Analysis Run V1
-      operationId: retry_my_analysis_run_v1_api_v1_public_analyses__runid__retry_post
+      summary: Retry My Analysis Run
+      operationId: retry_my_analysis_run_api_v1_public_analyses__runid__retry_post
       security:
       - HTTPBearer: []
       parameters:
@@ -2320,78 +2390,486 @@ paths:
         requests: 120
         window_seconds: 60
         scope: wallet address when authenticated, client IP otherwise
-  /warehouse/tool-credential:
+  /api/v1/public/analyses/{runid}/events:
     get:
       tags:
-      - warehouse_sources
-      summary: Get Tool Credential
-      operationId: get_tool_credential_warehouse_tool_credential_get
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                anyOf:
-                - $ref: '#/components/schemas/WarehouseToolCredentialSummary'
-                - type: 'null'
-                title: Response Get Tool Credential Warehouse Tool Credential Get
+      - analysis_runs
+      summary: List My Analysis Events
+      operationId: list_my_analysis_events_api_v1_public_analyses__runid__events_get
       security:
       - HTTPBearer: []
-    delete:
-      tags:
-      - warehouse_sources
-      summary: Disconnect Tool Credential
-      operationId: disconnect_tool_credential_warehouse_tool_credential_delete
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/WarehouseToolCredentialConnectRequest'
+      parameters:
+      - name: runid
+        in: path
         required: true
+        schema:
+          type: string
+          title: Runid
+      - name: after
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 0
+          title: After
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema:
-                type: object
-                title: Response Disconnect Tool Credential Warehouse Tool Credential Delete
+                type: array
+                items:
+                  $ref: '#/components/schemas/AgentRunEventRead'
+                title: Response List My Analysis Events Api V1 Public Analyses  Runid  Events Get
         '422':
-          description: Validation Error
+          description: Request validation failed
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-      security:
-      - HTTPBearer: []
-  /warehouse/tool-credential/connect:
-    post:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Invalid argument
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '410':
+          description: Gone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Payload too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-api-category: public
+      x-authentication:
+        type: bearer
+        description: A Knowledge access token for the current wallet is required.
+      x-rate-limit:
+        requests: 120
+        window_seconds: 60
+        scope: wallet address when authenticated, client IP otherwise
+  /api/v1/public/analyses/{runid}/events:stream:
+    get:
       tags:
-      - warehouse_sources
-      summary: Connect Tool Credential
-      operationId: connect_tool_credential_warehouse_tool_credential_connect_post
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/WarehouseToolCredentialConnectRequest'
+      - analysis_runs
+      summary: Stream My Analysis Events
+      operationId: stream_my_analysis_events_api_v1_public_analyses__runid__events_stream_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: runid
+        in: path
         required: true
+        schema:
+          type: string
+          title: Runid
+      - name: after
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 0
+          title: After
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Request validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Invalid argument
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '410':
+          description: Gone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Payload too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-api-category: public
+      x-authentication:
+        type: bearer
+        description: A Knowledge access token for the current wallet is required.
+      x-rate-limit:
+        requests: 120
+        window_seconds: 60
+        scope: wallet address when authenticated, client IP otherwise
+  /api/v1/public/analyses/{runid}/artifacts:
+    get:
+      tags:
+      - analysis_runs
+      summary: List My Analysis Artifacts
+      operationId: list_my_analysis_artifacts_api_v1_public_analyses__runid__artifacts_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: runid
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Runid
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/WarehouseToolCredentialSummary'
+                type: array
+                items:
+                  $ref: '#/components/schemas/AgentRunArtifactRead'
+                title: Response List My Analysis Artifacts Api V1 Public Analyses  Runid  Artifacts Get
         '422':
-          description: Validation Error
+          description: Request validation failed
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Invalid argument
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '410':
+          description: Gone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Payload too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-api-category: public
+      x-authentication:
+        type: bearer
+        description: A Knowledge access token for the current wallet is required.
+      x-rate-limit:
+        requests: 120
+        window_seconds: 60
+        scope: wallet address when authenticated, client IP otherwise
+  /api/v1/public/analyses/{runid}/artifacts/{artifactid}:download:
+    get:
+      tags:
+      - analysis_runs
+      summary: Download My Analysis Artifact
+      operationId: download_my_analysis_artifact_api_v1_public_analyses__runid__artifacts__artifactid__download_get
       security:
       - HTTPBearer: []
+      parameters:
+      - name: runid
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Runid
+      - name: artifactid
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Artifactid
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Request validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Invalid argument
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '410':
+          description: Gone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Payload too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-api-category: public
+      x-authentication:
+        type: bearer
+        description: A Knowledge access token for the current wallet is required.
+      x-rate-limit:
+        requests: 120
+        window_seconds: 60
+        scope: wallet address when authenticated, client IP otherwise
   /warehouse/status:
     get:
       tags:
@@ -2891,6 +3369,342 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/public/warehouse/tool/credentials:
+    get:
+      tags:
+      - warehouse_tool_credentials
+      summary: Get Tool Credential
+      operationId: get_tool_credential_api_v1_public_warehouse_tool_credentials_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                anyOf:
+                - $ref: '#/components/schemas/WarehouseToolCredentialSummary'
+                - type: 'null'
+                title: Response Get Tool Credential Api V1 Public Warehouse Tool Credentials Get
+        '400':
+          description: Invalid argument
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '410':
+          description: Gone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Payload too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Request validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - HTTPBearer: []
+      x-api-category: public
+      x-authentication:
+        type: bearer
+        description: A Knowledge access token for the current wallet is required.
+      x-rate-limit:
+        requests: 120
+        window_seconds: 60
+        scope: wallet address when authenticated, client IP otherwise
+    delete:
+      tags:
+      - warehouse_tool_credentials
+      summary: Disconnect Tool Credential
+      operationId: disconnect_tool_credential_api_v1_public_warehouse_tool_credentials_delete
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WarehouseToolCredentialConnectRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                title: Response Disconnect Tool Credential Api V1 Public Warehouse Tool Credentials Delete
+        '422':
+          description: Request validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Invalid argument
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '410':
+          description: Gone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Payload too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - HTTPBearer: []
+      x-api-category: public
+      x-authentication:
+        type: bearer
+        description: A Knowledge access token for the current wallet is required.
+      x-rate-limit:
+        requests: 120
+        window_seconds: 60
+        scope: wallet address when authenticated, client IP otherwise
+  /api/v1/public/warehouse/tool/credentials:connect:
+    post:
+      tags:
+      - warehouse_tool_credentials
+      summary: Connect Tool Credential
+      operationId: connect_tool_credential_api_v1_public_warehouse_tool_credentials_connect_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WarehouseToolCredentialConnectRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WarehouseToolCredentialSummary'
+        '422':
+          description: Request validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Invalid argument
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '410':
+          description: Gone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Payload too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - HTTPBearer: []
+      x-api-category: public
+      x-authentication:
+        type: bearer
+        description: A Knowledge access token for the current wallet is required.
+      x-rate-limit:
+        requests: 120
+        window_seconds: 60
+        scope: wallet address when authenticated, client IP otherwise
   /kbs/{kb_id}/tasks/import:
     post:
       tags:

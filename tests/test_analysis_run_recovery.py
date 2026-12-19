@@ -46,7 +46,7 @@ def analysis_run():
         )
         upload.raise_for_status()
         created = client.post(
-            "/analysis-runs", headers=headers,
+            "/api/v1/public/analyses", headers=headers,
             json={"warehouse_path": upload.json()["warehouse_path"], "intent": "检查表格结构"},
         )
         created.raise_for_status()
@@ -82,7 +82,7 @@ def test_worker_recovers_expired_analysis_and_preserves_retry_lineage(analysis_r
     monkeypatch.setattr(worker, "_process_spreadsheet_runs", lambda limit: 0)
 
     assert worker.process_once() == 0
-    failed = client.get(f"/analysis-runs/{run_id}", headers=headers).json()
+    failed = client.get(f"/api/v1/public/analyses/{run_id}", headers=headers).json()
     assert failed["status"] == "failed"
     assert "心跳已过期" in failed["error_summary"]
     assert failed["finished_at"]
@@ -92,13 +92,13 @@ def test_worker_recovers_expired_analysis_and_preserves_retry_lineage(analysis_r
         assert [step.status for step in steps] == ["completed", "failed"]
         assert steps[1].finished_at is not None
         assert SpreadsheetAnalysisQueue.recover_stale_runs(db) == []
-    events = client.get(f"/analysis-runs/{run_id}/events", headers=headers).json()
+    events = client.get(f"/api/v1/public/analyses/{run_id}/events", headers=headers).json()
     assert [event["event_type"] for event in events] == ["run.queued", "run.failed"]
     assert events[-1]["retryable"] is True
     manifest_path = Path(get_settings().warehouse_mock_root) / owner / failed["warehouse_run_path"].lstrip("/") / "manifest.json"
     assert json.loads(manifest_path.read_text())["status"] == "failed"
 
-    retried = client.post(f"/analysis-runs/{run_id}/retry", headers=headers)
+    retried = client.post(f"/api/v1/public/analyses/{run_id}:retry", headers=headers)
     assert retried.status_code == 200
     child = retried.json()
     assert child["status"] == "queued"
@@ -120,7 +120,7 @@ def test_analysis_heartbeat_checks_claim_owner_and_terminal_status(analysis_run)
         assert db.get(AgentRun, run_id).heartbeat_at > old_heartbeat
         assert db.get(WorkerStatus, "analysis-test-worker").last_seen_at > old_heartbeat
         assert SpreadsheetAnalysisQueue.recover_stale_runs(db) == []
-    assert client.post(f"/analysis-runs/{run_id}/cancel", headers=headers).status_code == 200
+    assert client.post(f"/api/v1/public/analyses/{run_id}:cancel", headers=headers).status_code == 200
     with session_scope() as db:
         assert SpreadsheetAnalysisQueue.touch_heartbeat(db, run_id, "analysis-test-worker") is False
 
@@ -179,7 +179,7 @@ def test_analysis_claim_skips_locked_queued_run(analysis_run):
         original.status = "queued"
         source_path = original.input_manifest_json[0]["warehousePath"]
     created = client.post(
-        "/analysis-runs", headers=headers,
+        "/api/v1/public/analyses", headers=headers,
         json={"warehouse_path": source_path, "intent": "检查另一个表格"},
     )
     created.raise_for_status()

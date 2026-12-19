@@ -325,7 +325,7 @@ def test_spreadsheet_worker_stops_after_cancellation_at_stage_boundary(monkeypat
         )
         assert upload.status_code == 200
         created = client.post(
-            "/analysis-runs",
+            "/api/v1/public/analyses",
             headers=owner_headers,
             json={"warehouse_path": upload.json()["warehouse_path"], "intent": "检查销售数据结构"},
         )
@@ -340,26 +340,26 @@ def test_spreadsheet_worker_stops_after_cancellation_at_stage_boundary(monkeypat
             if candidate_run_id == run_id:
                 matching_run_checks += 1
                 if matching_run_checks == 2:
-                    response = client.post(f"/analysis-runs/{run_id}/cancel", headers=owner_headers)
+                    response = client.post(f"/api/v1/public/analyses/{run_id}:cancel", headers=owner_headers)
                     assert response.status_code == 200
             return ensure_active(db, candidate_run_id)
 
         monkeypatch.setattr(SpreadsheetAnalysisService, "_ensure_run_active", staticmethod(ensure_active_after_cancel))
         for _ in range(10):
-            if client.get(f"/analysis-runs/{run_id}", headers=owner_headers).json()["status"] == "cancelled":
+            if client.get(f"/api/v1/public/analyses/{run_id}", headers=owner_headers).json()["status"] == "cancelled":
                 break
             Worker().process_once()
 
-        run = client.get(f"/analysis-runs/{run_id}", headers=owner_headers).json()
+        run = client.get(f"/api/v1/public/analyses/{run_id}", headers=owner_headers).json()
         assert run["status"] == "cancelled"
-        events = client.get(f"/analysis-runs/{run_id}/events", headers=owner_headers).json()
+        events = client.get(f"/api/v1/public/analyses/{run_id}/events", headers=owner_headers).json()
         event_types = [event["event_type"] for event in events]
         assert event_types.count("run.cancelled") == 1
         assert "run.completed" not in event_types
         assert "run.failed" not in event_types
         progress_stages = [event["stage"] for event in events if event["event_type"] == "run.progress"]
         assert progress_stages == ["profile"]
-        assert client.get(f"/analysis-runs/{run_id}/artifacts", headers=owner_headers).json() == []
+        assert client.get(f"/api/v1/public/analyses/{run_id}/artifacts", headers=owner_headers).json() == []
         with session_scope() as db:
             steps = list(db.scalars(select(AgentRunStep).where(AgentRunStep.run_id == run_id).order_by(AgentRunStep.sequence)))
             step_statuses = [step.status for step in steps]

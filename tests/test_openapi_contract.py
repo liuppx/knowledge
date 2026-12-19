@@ -96,3 +96,37 @@ def test_versioned_api_paths_follow_category_naming_and_contract_rules() -> None
                 assert {"HTTPBearer": []} in operation.get("security", []), path
             elif category == "internal":
                 assert {"ServiceApiKey": []} in operation.get("security", []), path
+
+
+def test_analysis_and_warehouse_tool_apis_use_versioned_public_paths() -> None:
+    paths = build_openapi_schema().get("paths", {})
+    expected = {
+        "/api/v1/public/analyses": {"get", "post"},
+        "/api/v1/public/analyses/{runid}": {"get"},
+        "/api/v1/public/analyses/{runid}:cancel": {"post"},
+        "/api/v1/public/analyses/{runid}:retry": {"post"},
+        "/api/v1/public/analyses/{runid}/events": {"get"},
+        "/api/v1/public/analyses/{runid}/events:stream": {"get"},
+        "/api/v1/public/analyses/{runid}/artifacts": {"get"},
+        "/api/v1/public/analyses/{runid}/artifacts/{artifactid}:download": {"get"},
+        "/api/v1/public/warehouse/tool/credentials:connect": {"post"},
+        "/api/v1/public/warehouse/tool/credentials": {"get", "delete"},
+    }
+    for path, methods in expected.items():
+        assert path in paths, f"missing versioned public API: {path}"
+        present = {method.lower() for method in paths[path]} & {"get", "post", "put", "patch", "delete"}
+        assert methods <= present, f"{path} is missing methods {sorted(methods - present)}"
+
+    legacy_paths = {
+        "/analysis-runs",
+        "/analysis-runs/{run_id}",
+        "/analysis-runs/{run_id}/events",
+        "/analysis-runs/{run_id}/events/stream",
+        "/analysis-runs/{run_id}/artifacts",
+        "/analysis-runs/{run_id}/artifacts/{artifact_id}/download",
+        "/analysis-runs/{run_id}/cancel",
+        "/analysis-runs/{run_id}/retry",
+        "/warehouse/tool-credential",
+        "/warehouse/tool-credential/connect",
+    }
+    assert not (legacy_paths & paths.keys())

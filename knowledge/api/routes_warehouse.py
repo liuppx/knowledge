@@ -43,6 +43,7 @@ from knowledge.services.warehouse_tool_credentials import WarehouseToolCredentia
 
 
 router = APIRouter(tags=["warehouse_sources"])
+v1_router = APIRouter(tags=["warehouse_tool_credentials"])
 logger = logging.getLogger(__name__)
 gateway = build_warehouse_gateway()
 warehouse_access_service = WarehouseAccessService(warehouse_gateway=gateway)
@@ -53,7 +54,7 @@ binding_service = BindingService()
 settings = get_settings()
 
 
-@router.get("/warehouse/tool-credential", response_model=WarehouseToolCredentialSummary | None)
+@v1_router.get("/api/v1/public/warehouse/tool/credentials", response_model=WarehouseToolCredentialSummary | None)
 def get_tool_credential(
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -62,7 +63,7 @@ def get_tool_credential(
     return WarehouseToolCredentialSummary.model_validate(summary) if summary is not None else None
 
 
-@router.post("/warehouse/tool-credential/connect", response_model=WarehouseToolCredentialSummary)
+@v1_router.post("/api/v1/public/warehouse/tool/credentials:connect", response_model=WarehouseToolCredentialSummary)
 def connect_tool_credential(
     payload: WarehouseToolCredentialConnectRequest,
     wallet_address: str = Depends(get_current_wallet),
@@ -75,7 +76,7 @@ def connect_tool_credential(
     return WarehouseToolCredentialSummary.model_validate(summary)
 
 
-@router.delete("/warehouse/tool-credential")
+@v1_router.delete("/api/v1/public/warehouse/tool/credentials")
 def disconnect_tool_credential(
     payload: WarehouseToolCredentialConnectRequest,
     wallet_address: str = Depends(get_current_wallet),

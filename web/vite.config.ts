@@ -15,7 +15,6 @@ const API_PREFIXES = [
   "/warehouse",
   "/ops",
   "/memory",
-  "/analysis-runs",
   "/docs",
   "/openapi.json",
 ];

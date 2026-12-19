@@ -33,7 +33,7 @@ describe("analysis runs", () => {
     loginAs();
     let status = "running";
     const calls = mockFetch([
-      ({ path, method }) => path === "/analysis-runs" && method === "GET"
+      ({ path, method }) => path === "/api/v1/public/analyses" && method === "GET"
         ? [{ ...activeRun, status }]
         : undefined,
       ({ path, method }) => {
@@ -56,14 +56,14 @@ describe("analysis runs", () => {
     loginAs();
     let listedRuns: MockRun[] = [failedRun];
     const calls = mockFetch([
-      ({ path, method }) => path === "/analysis-runs" && method === "GET" ? listedRuns : undefined,
+      ({ path, method }) => path === "/api/v1/public/analyses" && method === "GET" ? listedRuns : undefined,
       ({ path, method }) => {
         if (path !== "/api/v1/public/analyses/run_123:retry" || method !== "POST") return undefined;
         listedRuns = [retryRun, failedRun];
         return retryRun;
       },
-      ({ path }) => path === "/analysis-runs/run_retry/artifacts" ? [] : undefined,
-      ({ path }) => path === "/analysis-runs/run_retry/events/stream"
+      ({ path }) => path === "/api/v1/public/analyses/run_retry/artifacts" ? [] : undefined,
+      ({ path }) => path === "/api/v1/public/analyses/run_retry/events:stream"
         ? new Response("", { status: 200, headers: { "Content-Type": "text/event-stream" } })
         : undefined,
     ]);
