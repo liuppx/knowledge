@@ -198,7 +198,6 @@ def list_service_grants_for_principal(
     for grant in grants:
         try:
             resolved.append(_resolved_grant_read(db, grant))
-            service_grant_service.mark_grant_used(db, grant)
         except (LookupError, ValueError):
             resolved.append(
                 ServiceGrantResolvedRead(
@@ -222,7 +221,6 @@ def list_service_kbs(
             resolved_grant = _resolved_grant_read(db, grant)
         except (LookupError, ValueError):
             continue
-        service_grant_service.mark_grant_used(db, grant)
         result.append(
             ServiceKnowledgeBaseRead(
                 kb_id=grant.kb_id,
@@ -249,7 +247,6 @@ def get_service_current_release(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
-    service_grant_service.mark_grant_used(db, grant)
     return ServiceCurrentReleaseResponse(
         kb_id=kb_id,
         release=resolved_grant.resolved_release,

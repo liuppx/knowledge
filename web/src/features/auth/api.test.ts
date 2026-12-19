@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { tokenFromLogin } from "./api";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { passportApi, tokenFromLogin } from "./api";
 
 describe("tokenFromLogin", () => {
   it("requires the complete wallet identity token pair", () => {
@@ -16,5 +16,33 @@ describe("tokenFromLogin", () => {
 
   it("rejects incomplete login responses", () => {
     expect(() => tokenFromLogin({ token: "access" })).toThrow("钱包登录未返回会话信息");
+  });
+});
+
+describe("passportApi", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("uses the versioned public endpoints and explicit completion action", async () => {
+    const calls: Array<[string, string | undefined]> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) => {
+      calls.push([String(input), options?.method]);
+      return {
+        ok: true,
+        status: 200,
+        statusText: "OK",
+        text: async () => JSON.stringify({ session_id: "session-1", verify_url: "https://passport.example", status: "pending", expires_at: "2026-12-19T00:00:00Z" }),
+      } as Response;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await passportApi.createSession();
+    await passportApi.getSession("session-1");
+    await passportApi.completeSession("session-1");
+
+    expect(calls).toEqual([
+      ["/api/v1/public/passports/sessions", "POST"],
+      ["/api/v1/public/passports/sessions/session-1", undefined],
+      ["/api/v1/public/passports/sessions/session-1:complete", "POST"],
+    ]);
   });
 });

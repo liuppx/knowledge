@@ -12,7 +12,19 @@
 
 ## 1. 登录
 
-### `POST /auth/challenge`
+### `POST /api/v1/public/auth/identity/login/sessions`
+
+创建钱包身份登录会话，由夜莺钱包或兼容钱包扩展完成身份授权。
+
+### `POST /api/v1/public/auth/identity/login/sessions:verify`
+
+验证钱包返回的身份呈现并签发 Knowledge JWT。
+
+Passkey 登录的版本化接口包括 `POST /api/v1/public/passports/sessions`、只读状态查询 `GET /api/v1/public/passports/sessions/{sessionid}`，以及获取登录令牌的 `POST /api/v1/public/passports/sessions/{sessionid}:complete`。旧 GET 状态路径会执行完成动作，现仅用于兼容并标记为 deprecated。
+
+旧 `/auth/challenge` 与 `/auth/verify` 钱包签名接口仍供现有集成使用。
+
+### `POST /auth/challenge` 兼容路径
 
 输入：
 
@@ -26,7 +38,7 @@
 
 - 获取钱包签名 challenge
 
-### `POST /auth/verify`
+### `POST /auth/verify` 兼容路径
 
 输入：
 
@@ -287,14 +299,16 @@ GET /warehouse/browse?path=/apps/knowledge.yeying.pub/uploads&use_write_credenti
 
 常用接口：
 
-- `GET /ops/overview`
-- `GET /ops/stores/health`
-- `GET /ops/workers`
-- `GET /ops/tasks/failures`
+- `GET /api/v1/admin/ops/overview`
+- `GET /api/v1/admin/ops/stores/health`
+- `GET /api/v1/admin/ops/workers`
+- `GET /api/v1/admin/ops/tasks/failures`
 
 说明：
 
-- 都要求先登录并携带 `knowledge JWT`
+- 都要求先登录并携带 `knowledge JWT`，且钱包地址必须列在 `knowledge.toml` 的 `[security].admin_wallet_addresses` 中
+- 每次成功访问和已登录但未获准的访问都会记录钱包地址、请求 ID、方法与路径
+- 旧 `/ops/...` 路径保留兼容，并执行同一管理员钱包白名单校验
 
 ## 8. 当前状态字段说明
 

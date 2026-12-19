@@ -51,11 +51,19 @@ def test_passkey_login_exchanges_identity_code_only_on_the_server(monkeypatch, t
         callback = client.get(f"/auth/passport/callback?state={callback_state}&code=single-use-code")
         assert callback.status_code == 200
         assert "window.close" in callback.text
-        completed = client.get(f"/auth/passport/sessions/{session['session_id']}")
+        versioned_status = client.get(f"/api/v1/public/passports/sessions/{session['session_id']}")
+        assert versioned_status.status_code == 200
+        assert versioned_status.json() == {"status": "approved", "token": None}
+
+        completed = client.post(f"/api/v1/public/passports/sessions/{session['session_id']}:complete")
         assert completed.status_code == 200
         assert completed.json()["status"] == "completed"
         assert completed.json()["token"]["wallet_address"] == "0x1111111111111111111111111111111111111111"
         assert completed.json()["token"]["did"] == "did:yeying:wid_12345678901234567890123456789012"
+
+        legacy_completed = client.get(f"/auth/passport/sessions/{session['session_id']}")
+        assert legacy_completed.status_code == 200
+        assert legacy_completed.json()["status"] == "completed"
 
     assert [path for _, path, _ in calls] == [
         "/api/v1/public/identity/authorize/request",

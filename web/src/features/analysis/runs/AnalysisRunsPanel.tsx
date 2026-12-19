@@ -187,7 +187,7 @@ export function AnalysisRunsPanel() {
     setCancellingRunId(runId);
     setError("");
     try {
-      const updated = await request<Run>(`/analysis-runs/${runId}/cancel`, { method: "POST" });
+      const updated = await request<Run>(`/api/v1/public/analyses/${encodeURIComponent(runId)}:cancel`, { method: "POST" });
       setSelected(updated);
       await refresh();
     } catch (cause) {
@@ -201,7 +201,7 @@ export function AnalysisRunsPanel() {
     setRetryingRunId(runId);
     setError("");
     try {
-      const updated = await request<Run>(`/analysis-runs/${runId}/retry`, { method: "POST" });
+      const updated = await request<Run>(`/api/v1/public/analyses/${encodeURIComponent(runId)}:retry`, { method: "POST" });
       await refresh();
       setEvents([]);
       setArtifacts([]);

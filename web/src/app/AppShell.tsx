@@ -1,7 +1,6 @@
 import { Activity, Boxes, Database, FlaskConical, Hammer, LayoutDashboard, LogOut, Network, Rocket, Search, Warehouse } from "lucide-react";
 import { NavLink, Outlet, matchPath, useLocation, useNavigate } from "react-router-dom";
 
-import { passportApi } from "../features/auth/api";
 import { clearSession, readSession } from "../features/auth/session";
 import { shortenMiddle } from "../ui";
 import { KbSwitcher } from "./KbSwitcher";
@@ -30,8 +29,7 @@ export function AppShell() {
   const section = (match?.params as { section?: string } | undefined)?.section ?? "overview";
   const session = readSession();
 
-  async function logout() {
-    await passportApi.logout();
+  function logout() {
     clearSession();
     navigate("/login", { replace: true });
   }

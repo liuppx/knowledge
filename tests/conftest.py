@@ -47,3 +47,12 @@ def pytest_sessionstart(session: pytest.Session) -> None:
     # Build the schema directly from the models for speed, then mark it at head so
     # the app lifespan's upgrade_to_head() is a no-op during tests.
     stamp_head()
+
+
+@pytest.fixture(autouse=True)
+def reset_api_rate_limiter():
+    from knowledge.api.rate_limit import rate_limiter
+
+    rate_limiter.clear()
+    yield
+    rate_limiter.clear()

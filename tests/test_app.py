@@ -9,6 +9,7 @@ import httpx
 from tests.helpers import configure_warehouse_credentials
 
 from knowledge.db.session import engine, session_scope
+from knowledge.core.settings import get_settings
 from knowledge.main import app
 from knowledge.models import ImportTask
 from knowledge.services.warehouse import BoundTokenWarehouseGateway, WarehouseFileEntry, WarehouseGateway, WarehouseRequestAuth
@@ -177,11 +178,12 @@ def test_bound_token_gateway_bootstrap_for_upload_scope_skips_unrelated_dirs(mon
     ]
 
 
-def test_end_to_end_auth_upload_import_search():
+def test_end_to_end_auth_upload_import_search(monkeypatch):
     account = Account.create()
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
+        monkeypatch.setattr(get_settings(), "admin_wallet_addresses", [account.address.lower()])
         configure_warehouse_credentials(client, headers)
 
         kb = client.post("/kbs", headers=headers, json={"name": "Personal KB", "description": "demo"}).json()
@@ -494,6 +496,10 @@ def test_memory_crud():
         assert listed.status_code == 200
         assert any(item["id"] == memory_id for item in listed.json())
 
+        versioned_listed = client.get("/api/v1/public/memories/durable", headers=headers, params={"limit": 10, "offset": 0})
+        assert versioned_listed.status_code == 200
+        assert any(item["id"] == memory_id for item in versioned_listed.json())
+
         deleted = client.delete(f"/memory/long-term/{memory_id}", headers=headers)
         assert deleted.status_code == 200
 
@@ -520,11 +526,12 @@ def test_memory_crud():
         )
 
 
-def test_memory_ingestion_and_failure_ops():
+def test_memory_ingestion_and_failure_ops(monkeypatch):
     account = Account.create()
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
+        monkeypatch.setattr(get_settings(), "admin_wallet_addresses", [account.address.lower()])
         configure_warehouse_credentials(client, headers)
 
         kb = client.post("/kbs", headers=headers, json={"name": "Ops KB", "description": "ops"}).json()
@@ -993,19 +1000,28 @@ def test_kb_config_update_rebuilds_existing_source_evidence_with_latest_chunking
         assert all(item["vector_status"] == "indexed" for item in after_payload)
 
 
-def test_ops_endpoints_require_auth():
+def test_ops_endpoints_require_admin_wallet(monkeypatch):
     with TestClient(app) as client:
         overview = client.get("/ops/overview")
         assert overview.status_code == 401
+        versioned_overview = client.get("/api/v1/admin/ops/overview")
+        assert versioned_overview.status_code == 401
+        assert versioned_overview.json()["code"] == "UNAUTHORIZED"
 
         account = Account.create()
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
+        denied = client.get("/api/v1/admin/ops/overview", headers=headers)
+        assert denied.status_code == 403
+        assert denied.json()["code"] == "FORBIDDEN"
+
+        monkeypatch.setattr(get_settings(), "admin_wallet_addresses", [account.address.lower()])
 
         authed_overview = client.get("/ops/overview", headers=headers)
         assert authed_overview.status_code == 200
         assert "knowledge_bases" in authed_overview.json()
+        versioned_authed_overview = client.get("/api/v1/admin/ops/overview", headers=headers)
+        assert versioned_authed_overview.status_code == 200
 
 
 def test_delete_document_route_cleans_vector_store(monkeypatch):

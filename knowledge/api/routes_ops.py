@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from knowledge.api.deps import get_current_wallet
+from knowledge.api.deps import require_admin_wallet
 from knowledge.db.session import get_db
 from knowledge.models import (
     AgentRun,
@@ -29,11 +29,13 @@ from knowledge.services.task_queue import TaskQueueService
 from knowledge.utils.time import utc_now
 
 
-router = APIRouter(prefix="/ops", tags=["ops"], dependencies=[Depends(get_current_wallet)])
+router = APIRouter(prefix="/ops", tags=["ops"], dependencies=[Depends(require_admin_wallet)])
+v1_router = APIRouter(tags=["ops"], dependencies=[Depends(require_admin_wallet)])
 task_queue_service = TaskQueueService()
 
 
-@router.get("/overview", response_model=OpsOverviewResponse)
+@v1_router.get("/api/v1/admin/ops/overview", response_model=OpsOverviewResponse)
+@router.get("/overview", response_model=OpsOverviewResponse, deprecated=True)
 def overview(db: Session = Depends(get_db)) -> dict:
     settings = get_settings()
     stale_before = utc_now() - timedelta(seconds=max(15, int(settings.worker_run_lease_ttl_seconds)))
@@ -105,7 +107,8 @@ def overview(db: Session = Depends(get_db)) -> dict:
     }
 
 
-@router.get("/stores/health", response_model=StoresHealthResponse)
+@v1_router.get("/api/v1/admin/ops/stores/health", response_model=StoresHealthResponse)
+@router.get("/stores/health", response_model=StoresHealthResponse, deprecated=True)
 def stores_health(db: Session = Depends(get_db)) -> dict:
     settings = get_settings()
     try:
@@ -133,7 +136,8 @@ def stores_health(db: Session = Depends(get_db)) -> dict:
     }
 
 
-@router.get("/workers", response_model=list[WorkerStatusRead])
+@v1_router.get("/api/v1/admin/ops/workers", response_model=list[WorkerStatusRead])
+@router.get("/workers", response_model=list[WorkerStatusRead], deprecated=True)
 def workers(db: Session = Depends(get_db)) -> list[dict]:
     rows = list(db.scalars(select(WorkerStatus).order_by(WorkerStatus.worker_name.asc())).all())
     now = utc_now()
@@ -156,17 +160,23 @@ def workers(db: Session = Depends(get_db)) -> list[dict]:
     return results
 
 
-@router.get("/tasks/failures", response_model=list[TaskFailureRead])
-def recent_task_failures(trace_id: str | None = None, limit: int = 10, db: Session = Depends(get_db)) -> list[dict]:
-    query_limit = max(limit, 100) if trace_id else limit
-    rows = list(
-        db.scalars(
-            select(ImportTask)
-            .where(ImportTask.status.in_(["failed", "partial_success"]))
-            .order_by(ImportTask.finished_at.desc(), ImportTask.created_at.desc())
-            .limit(query_limit)
-        ).all()
+@v1_router.get("/api/v1/admin/ops/tasks/failures", response_model=list[TaskFailureRead])
+@router.get("/tasks/failures", response_model=list[TaskFailureRead], deprecated=True)
+def recent_task_failures(
+    trace_id: str | None = None,
+    limit: int = Query(default=10, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    query = (
+        select(ImportTask)
+        .where(ImportTask.status.in_(["failed", "partial_success"]))
+        .order_by(ImportTask.finished_at.desc(), ImportTask.created_at.desc(), ImportTask.id.desc())
     )
+    if trace_id:
+        rows = list(db.scalars(query.limit(500)).all())
+    else:
+        rows = list(db.scalars(query.limit(limit).offset(offset)).all())
     if trace_id:
         rows = [
             row
@@ -174,7 +184,7 @@ def recent_task_failures(trace_id: str | None = None, limit: int = 10, db: Sessi
             if (row.stats_json or {}).get("trace_id") == trace_id
             or trace_id in ((row.stats_json or {}).get("related_trace_ids") or [])
         ]
-        rows = rows[:limit]
+        rows = rows[offset : offset + limit]
     return [
         {
             "id": row.id,

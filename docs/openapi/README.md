@@ -20,6 +20,10 @@
 
 不要手工编辑生成文件。接口字段、请求体和响应结构应在 FastAPI 路由或 Pydantic schema 中修改，然后重新导出。
 
+新增接口遵守社区 `specification/API.md`，路径使用 `/api/v1/<category>/...`，分类为 `public`、`admin` 或 `internal`。版本化接口统一声明 `ErrorResponse`，包含 `code`、`message` 和 `request_id`。接口分类和鉴权要求记录在 `x-api-category` 与 `x-authentication` 扩展中。公开接口的限流规则记录在 `x-rate-limit` 扩展中，管理员接口通过 `[security].admin_wallet_addresses` 授权。
+
+现有未版本化接口按兼容策略保留。已有版本化替代路径的旧接口会标记为 deprecated。`tests/contracts/legacy_api_surface.json` 固定了本次迁移前的路径与方法，避免迁移期间意外删除调用方依赖。
+
 ## 契约冻结与防漂移
 
 `tests/test_openapi_contract.py` 提供两道门禁：

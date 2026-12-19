@@ -35,6 +35,10 @@ export function buildUrl(path: string, query?: QueryParams): string {
 
 /** FastAPI puts errors in `detail`: a string, or a list of validation errors. */
 export function errorMessageFrom(data: unknown, fallback: string): string {
+  if (data && typeof data === "object" && "message" in data) {
+    const message = (data as { message: unknown }).message;
+    if (typeof message === "string" && message) return message;
+  }
   if (data && typeof data === "object" && "detail" in data) {
     const detail = (data as { detail: unknown }).detail;
     if (typeof detail === "string" && detail) return detail;
@@ -55,7 +59,7 @@ async function refreshAccessToken(): Promise<boolean> {
   const session = readSession();
   if (!session?.refreshToken) return false;
   if (!refreshing) {
-    refreshing = fetch("/auth/refresh", {
+    refreshing = fetch("/api/v1/public/auth/tokens:refresh", {
       method: "POST",
       headers: { Accept: "application/json", "Content-Type": "application/json" },
       body: JSON.stringify({ refresh_token: session.refreshToken }),

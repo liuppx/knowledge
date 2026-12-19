@@ -7,9 +7,9 @@ export type PassportSession = Schema<"PassportSessionResponse">;
 export type PassportSessionStatus = Schema<"PassportStatusResponse">;
 
 export const passportApi = {
-  createSession: () => request<PassportSession>("/auth/passport/sessions", { method: "POST" }),
-  getSession: (sessionId: string) => request<PassportSessionStatus>(`/auth/passport/sessions/${encodeURIComponent(sessionId)}`),
-  logout: () => request<unknown>("/auth/logout", { method: "POST" }).catch(() => undefined),
+  createSession: () => request<PassportSession>("/api/v1/public/passports/sessions", { method: "POST" }),
+  getSession: (sessionId: string) => request<PassportSessionStatus>(`/api/v1/public/passports/sessions/${encodeURIComponent(sessionId)}`),
+  completeSession: (sessionId: string) => request<PassportSessionStatus>(`/api/v1/public/passports/sessions/${encodeURIComponent(sessionId)}:complete`, { method: "POST" }),
 };
 
 export function tokenFromLogin(response: unknown): Schema<"TokenResponse"> {

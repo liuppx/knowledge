@@ -30,12 +30,14 @@ class MemoryIngestionService:
         session_id: str | None = None,
         trace_id: str | None = None,
         limit: int = 20,
+        offset: int = 0,
     ) -> list[MemoryIngestionEvent]:
         stmt = (
             select(MemoryIngestionEvent)
             .where(MemoryIngestionEvent.owner_wallet_address == wallet_address)
-            .order_by(MemoryIngestionEvent.created_at.desc())
+            .order_by(MemoryIngestionEvent.created_at.desc(), MemoryIngestionEvent.id.desc())
             .limit(limit)
+            .offset(offset)
         )
         if session_id:
             stmt = stmt.where(MemoryIngestionEvent.session_id == session_id)

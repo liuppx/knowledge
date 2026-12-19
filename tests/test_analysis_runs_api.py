@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import update
 
 from knowledge.db.session import session_scope
+from knowledge.core.settings import get_settings
 from knowledge.main import app
 from knowledge.models import AgentRun, AgentRunArtifact, AgentRunEvent, ServicePrincipal
 from knowledge.services.agent_runs import AgentRunService
@@ -92,10 +93,11 @@ def test_analysis_events_and_artifacts_are_limited_to_run_owner() -> None:
         assert client.get(f"/analysis-runs/{run_id}/artifacts/{artifacts.json()[0]['id']}/download", headers=other_headers).status_code == 404
 
 
-def test_analysis_run_owner_can_cancel_queued_run() -> None:
+def test_analysis_run_owner_can_cancel_queued_run(monkeypatch) -> None:
     with TestClient(app) as client:
-        _, owner_headers = _login(client)
+        owner_address, owner_headers = _login(client)
         _, other_headers = _login(client)
+        monkeypatch.setattr(get_settings(), "admin_wallet_addresses", [owner_address.lower()])
         created = client.post(
             "/analysis-runs",
             headers=owner_headers,
@@ -106,7 +108,7 @@ def test_analysis_run_owner_can_cancel_queued_run() -> None:
         queued_before = client.get("/ops/overview", headers=owner_headers).json()
         assert queued_before["analysis_runs_queued"] >= 1
 
-        cancelled = client.post(f"/analysis-runs/{run_id}/cancel", headers=owner_headers)
+        cancelled = client.post(f"/api/v1/public/analyses/{run_id}:cancel", headers=owner_headers)
         assert cancelled.status_code == 200
         assert cancelled.json()["status"] == "cancelled"
         assert client.get(f"/analysis-runs/{run_id}", headers=owner_headers).json()["status"] == "cancelled"
@@ -115,7 +117,7 @@ def test_analysis_run_owner_can_cancel_queued_run() -> None:
 
         events = client.get(f"/analysis-runs/{run_id}/events", headers=owner_headers)
         assert [event["event_type"] for event in events.json()] == ["run.queued", "run.cancelled"]
-        assert client.post(f"/analysis-runs/{run_id}/cancel", headers=other_headers).status_code == 404
+        assert client.post(f"/api/v1/public/analyses/{run_id}:cancel", headers=other_headers).status_code == 404
 
 
 def test_analysis_run_owner_can_retry_cancelled_run() -> None:
@@ -130,22 +132,22 @@ def test_analysis_run_owner_can_retry_cancelled_run() -> None:
         assert created.status_code == 200
         run_id = created.json()["id"]
 
-        active_retry = client.post(f"/analysis-runs/{run_id}/retry", headers=owner_headers)
+        active_retry = client.post(f"/api/v1/public/analyses/{run_id}:retry", headers=owner_headers)
         assert active_retry.status_code == 409
 
-        cancelled = client.post(f"/analysis-runs/{run_id}/cancel", headers=owner_headers)
+        cancelled = client.post(f"/api/v1/public/analyses/{run_id}:cancel", headers=owner_headers)
         assert cancelled.status_code == 200
-        retried = client.post(f"/analysis-runs/{run_id}/retry", headers=owner_headers)
+        retried = client.post(f"/api/v1/public/analyses/{run_id}:retry", headers=owner_headers)
         assert retried.status_code == 200
         assert retried.json()["id"] != run_id
         assert retried.json()["status"] == "queued"
         assert retried.json()["retry_of_run_id"] == run_id
         assert retried.json()["attempt"] == 2
 
-        again = client.post(f"/analysis-runs/{run_id}/retry", headers=owner_headers)
+        again = client.post(f"/api/v1/public/analyses/{run_id}:retry", headers=owner_headers)
         assert again.status_code == 200
         assert again.json()["id"] == retried.json()["id"]
-        assert client.post(f"/analysis-runs/{run_id}/retry", headers=other_headers).status_code == 404
+        assert client.post(f"/api/v1/public/analyses/{run_id}:retry", headers=other_headers).status_code == 404
 
 
 def test_cancellation_retries_if_worker_claims_queued_run_concurrently() -> None:

@@ -162,7 +162,7 @@ def test_wallet_identity_login_verifies_from_node_and_consumes_session(monkeypat
 
     monkeypatch.setattr(routes_auth.passport_service, "_node_request", unexpected_node_request)
     with TestClient(app) as client:
-        created_response = client.post("/auth/identity/login/session")
+        created_response = client.post("/api/v1/public/auth/identity/login/sessions")
         assert created_response.status_code == 200
         envelope = created_response.json()
         assert envelope["code"] == 0
@@ -171,7 +171,7 @@ def test_wallet_identity_login_verifies_from_node_and_consumes_session(monkeypat
         assert created["audience"] == "http://testserver"
         assert "request_id" not in created
 
-        result = client.post("/auth/identity/login/verify", json={
+        result = client.post("/api/v1/public/auth/identity/login/sessions:verify", json={
             "session_id": created["session_id"],
             "presentation": identity["presentation"](created["audience"], created["nonce"]),
         })
@@ -185,11 +185,13 @@ def test_wallet_identity_login_verifies_from_node_and_consumes_session(monkeypat
         wallet_identity.verify_credentials(identity["credentials"], DID, ["identity.email"], "https://node.example")
         assert issuer_calls == {"metadata": 1, "jwks": 1, "status": 1}
 
-        replay = client.post("/auth/identity/login/verify", json={
+        replay = client.post("/api/v1/public/auth/identity/login/sessions:verify", json={
             "session_id": created["session_id"],
             "presentation": identity["presentation"](created["audience"], created["nonce"]),
         })
         assert replay.status_code == 400
+        assert replay.json()["code"] == "INVALID_ARGUMENT"
+        assert replay.json()["request_id"]
 
 
 def test_wallet_identity_login_rejects_wrong_audience_before_authentication(monkeypatch) -> None:

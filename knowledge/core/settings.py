@@ -7,6 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
+import re
 
 from pydantic import field_validator
 from pydantic_settings import (
@@ -99,6 +100,9 @@ class Settings(BaseSettings):
     identity_app_id: str = ""
     identity_redirect_uri: str = ""
     passport_session_ttl_seconds: int = 300
+    admin_wallet_addresses: list[str] = []
+    public_api_rate_limit_per_minute: int = 120
+    auth_api_rate_limit_per_minute: int = 20
 
     ontology_identity_enabled: bool = True
 
@@ -202,6 +206,24 @@ class Settings(BaseSettings):
     def validate_postgresql_database_url(cls, value: str) -> str:
         if not value.startswith("postgresql://"):
             raise ValueError("database_url must use the postgresql:// scheme")
+        return value
+
+    @field_validator("admin_wallet_addresses")
+    @classmethod
+    def normalize_admin_wallet_addresses(cls, value: list[str]) -> list[str]:
+        normalized = []
+        for address in value:
+            candidate = address.strip().lower()
+            if not re.fullmatch(r"0x[0-9a-f]{40}", candidate):
+                raise ValueError("admin_wallet_addresses must contain EVM wallet addresses")
+            normalized.append(candidate)
+        return sorted(set(normalized))
+
+    @field_validator("public_api_rate_limit_per_minute", "auth_api_rate_limit_per_minute")
+    @classmethod
+    def validate_api_rate_limit(cls, value: int) -> int:
+        if value < 1 or value > 100_000:
+            raise ValueError("API rate limit must be between 1 and 100000 requests per minute")
         return value
 
     @classmethod

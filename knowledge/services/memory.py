@@ -16,13 +16,17 @@ class MemoryService:
     def __init__(self, project_memory_service: ProjectMemoryService | None = None) -> None:
         self.project_memory_service = project_memory_service or ProjectMemoryService()
 
-    def list_long_term(self, db: Session, wallet_address: str) -> list[LongTermMemory]:
+    def list_long_term(
+        self, db: Session, wallet_address: str, *, limit: int = 100, offset: int = 0
+    ) -> list[LongTermMemory]:
         return list(
             db.scalars(
                 select(LongTermMemory)
                 .where(LongTermMemory.owner_wallet_address == wallet_address)
                 .where(LongTermMemory.status == "active")
-                .order_by(LongTermMemory.created_at.desc())
+                .order_by(LongTermMemory.created_at.desc(), LongTermMemory.id.desc())
+                .limit(limit)
+                .offset(offset)
             ).all()
         )
 
@@ -116,15 +120,24 @@ class MemoryService:
         )
         db.commit()
 
-    def list_short_term(self, db: Session, wallet_address: str, session_id: str | None = None) -> list[ShortTermMemory]:
+    def list_short_term(
+        self,
+        db: Session,
+        wallet_address: str,
+        session_id: str | None = None,
+        *,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[ShortTermMemory]:
         stmt = (
             select(ShortTermMemory)
             .where(ShortTermMemory.owner_wallet_address == wallet_address)
             .where(or_(ShortTermMemory.ttl_or_expire_at.is_(None), ShortTermMemory.ttl_or_expire_at >= utc_now()))
-            .order_by(ShortTermMemory.created_at.desc())
+            .order_by(ShortTermMemory.created_at.desc(), ShortTermMemory.id.desc())
         )
         if session_id:
             stmt = stmt.where(ShortTermMemory.session_id == session_id)
+        stmt = stmt.limit(limit).offset(offset)
         return list(db.scalars(stmt).all())
 
     def create_short_term(self, db: Session, wallet_address: str, payload: dict) -> ShortTermMemory:

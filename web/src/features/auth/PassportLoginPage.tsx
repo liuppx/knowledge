@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -36,6 +36,7 @@ export function PassportLoginPage({ onAuthenticated }: Props) {
   const [isWalletLogin, setIsWalletLogin] = useState(false);
   const [isPassportLogin, setIsPassportLogin] = useState(false);
   const [mode, setMode] = useState<LoginMode>("wallet");
+  const completingSession = useRef(false);
 
   useEffect(() => {
     if (!session) return;
@@ -49,12 +50,25 @@ export function PassportLoginPage({ onAuthenticated }: Props) {
           setStatus("登录未完成。");
           return;
         }
-        if (result.status !== "completed" || !result.token) return;
-        saveSession(result.token);
-        onAuthenticated(result.token.wallet_address);
+        if (result.status !== "approved" && result.status !== "completed") return;
+        if (completingSession.current) return;
+        completingSession.current = true;
+        window.clearInterval(timer);
+        setStatus("验证已确认，正在完成登录...");
+        const completed = await passportApi.completeSession(session.session_id);
+        if (completed.status !== "completed" || !completed.token) {
+          setSession(null);
+          setError("夜莺身份验证已确认，但登录令牌未能签发，请重新发起登录。");
+          setStatus("登录未完成。");
+          return;
+        }
+        saveSession(completed.token);
+        onAuthenticated(completed.token.wallet_address);
       } catch (cause) {
         setError(messageFor(cause));
         window.clearInterval(timer);
+      } finally {
+        completingSession.current = false;
       }
     }, 1500);
     return () => window.clearInterval(timer);
@@ -104,7 +118,9 @@ export function PassportLoginPage({ onAuthenticated }: Props) {
       if (!provider) throw new Error("未检测到可用钱包，请安装并解锁夜莺钱包或兼容钱包扩展。");
       setStatus("请在钱包中确认钱包身份授权...");
       const result = await loginWithWalletIdentity({
-        baseUrl: "/auth",
+        baseUrl: "/api/v1/public/auth",
+        sessionPath: "identity/login/sessions",
+        verifyPath: "identity/login/sessions:verify",
         scopes: ["identity.basic", "identity.wallet", "identity.username", "identity.email"],
         provider,
         storeToken: false,

@@ -22,6 +22,7 @@ from knowledge.services.warehouse_access import WarehouseAccessService
 
 
 router = APIRouter(prefix="/analysis-runs", tags=["analysis_runs"])
+v1_router = APIRouter(tags=["analysis_runs"])
 agent_run_service = AgentRunService()
 manifest_service = AgentRunManifestService()
 principal_service = ServicePrincipalService()
@@ -98,7 +99,7 @@ def get_my_analysis_run(
     return run
 
 
-@router.post("/{run_id}/cancel", response_model=AgentRunRead)
+@router.post("/{run_id}/cancel", response_model=AgentRunRead, deprecated=True)
 def cancel_my_analysis_run(
     run_id: str,
     wallet_address: str = Depends(get_current_wallet),
@@ -115,7 +116,7 @@ def cancel_my_analysis_run(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
-@router.post("/{run_id}/retry", response_model=AgentRunRead)
+@router.post("/{run_id}/retry", response_model=AgentRunRead, deprecated=True)
 def retry_my_analysis_run(
     run_id: str,
     wallet_address: str = Depends(get_current_wallet),
@@ -141,6 +142,24 @@ def _owned_run_or_404(db: Session, wallet_address: str, run_id: str) -> AgentRun
     if run is None or run.owner_wallet_address != wallet_address or run.run_type != "spreadsheet_analysis":
         raise HTTPException(status_code=404, detail="analysis run not found")
     return run
+
+
+@v1_router.post("/api/v1/public/analyses/{runid}:cancel", response_model=AgentRunRead)
+def cancel_my_analysis_run_v1(
+    runid: str,
+    wallet_address: str = Depends(get_current_wallet),
+    db: Session = Depends(get_db),
+) -> AgentRunRead:
+    return cancel_my_analysis_run(runid, wallet_address, db)
+
+
+@v1_router.post("/api/v1/public/analyses/{runid}:retry", response_model=AgentRunRead)
+def retry_my_analysis_run_v1(
+    runid: str,
+    wallet_address: str = Depends(get_current_wallet),
+    db: Session = Depends(get_db),
+) -> AgentRunRead:
+    return retry_my_analysis_run(runid, wallet_address, db)
 
 
 @router.get("/{run_id}/events", response_model=list[AgentRunEventRead])

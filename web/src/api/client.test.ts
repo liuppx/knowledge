@@ -33,7 +33,7 @@ describe("request", () => {
     await expect(request("/kbs/1")).resolves.toEqual({ ok: true });
 
     expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(fetchMock.mock.calls[1][0]).toBe("/auth/refresh");
+    expect(fetchMock.mock.calls[1][0]).toBe("/api/v1/public/auth/tokens:refresh");
     expect((fetchMock.mock.calls[2][1]?.headers as Record<string, string>).Authorization).toBe("Bearer new");
     expect(readSession()?.accessToken).toBe("new");
   });
@@ -60,6 +60,7 @@ describe("request", () => {
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).message).toBe("field required；too short");
     expect(errorMessageFrom({ detail: "nope" }, "x")).toBe("nope");
+    expect(errorMessageFrom({ code: "FORBIDDEN", message: "Administrator access required", request_id: "r-1" }, "x")).toBe("Administrator access required");
     expect(errorMessageFrom({}, "fallback")).toBe("fallback");
   });
 

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+import re
+
 import pytest
 
 from knowledge.api.openapi import SPEC_PATH, dump_openapi_yaml, build_openapi_schema
@@ -52,3 +55,44 @@ def test_service_contract_surface_present(path: str, methods: set[str]) -> None:
     present = {method.lower() for method in paths[path]} & {"get", "post", "put", "patch", "delete"}
     missing = methods - present
     assert not missing, f"{path} is missing frozen methods: {sorted(missing)}"
+
+
+def test_legacy_api_paths_remain_available_during_migration() -> None:
+    baseline_path = SPEC_PATH.parents[2] / "tests" / "contracts" / "legacy_api_surface.json"
+    baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+    paths = build_openapi_schema().get("paths", {})
+    for path, methods in baseline["paths"].items():
+        assert path in paths, f"legacy compatibility route was removed: {path}"
+        present = {method.lower() for method in paths[path]} & {"get", "post", "put", "patch", "delete"}
+        assert set(methods).issubset(present), f"legacy methods were removed from {path}"
+
+
+def test_versioned_api_paths_follow_category_naming_and_contract_rules() -> None:
+    schema = build_openapi_schema()
+    paths = schema.get("paths", {})
+    categories = {"public", "admin", "internal"}
+    error_ref = {"$ref": "#/components/schemas/ErrorResponse"}
+    for path, operations in paths.items():
+        if not path.startswith("/api/v1/"):
+            continue
+        parts = path.strip("/").split("/")
+        assert parts[:2] == ["api", "v1"], path
+        assert len(parts) >= 4 and parts[2] in categories, path
+        assert re.fullmatch(r"/api/v1/[a-z]+(?:/[a-z]+|/\{[a-z]+\}|:[a-z]+)*", path), path
+        category = parts[2]
+        for method, operation in operations.items():
+            if method not in {"get", "post", "put", "patch", "delete"}:
+                continue
+            assert operation.get("x-api-category") == category, f"missing category on {method.upper()} {path}"
+            assert operation.get("x-authentication", {}).get("description"), f"missing auth policy on {method.upper()} {path}"
+            for status_code in ("400", "401", "403", "404", "405", "409", "422", "429", "500", "503"):
+                response = operation.get("responses", {}).get(status_code, {})
+                assert response.get("content", {}).get("application/json", {}).get("schema") == error_ref, (
+                    f"{method.upper()} {path} does not declare standard {status_code} errors"
+                )
+            if category == "public":
+                assert operation.get("x-rate-limit", {}).get("window_seconds") == 60, path
+            elif category == "admin":
+                assert {"HTTPBearer": []} in operation.get("security", []), path
+            elif category == "internal":
+                assert {"ServiceApiKey": []} in operation.get("security", []), path

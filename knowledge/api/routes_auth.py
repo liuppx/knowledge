@@ -18,6 +18,7 @@ from knowledge.models import (
     KnowledgeItemRevision,
     Source,
     SourceAsset,
+    PassportLoginSession,
     WalletUser,
 )
 from knowledge.schemas.auth import (
@@ -38,6 +39,7 @@ from knowledge.utils.time import utc_now
 
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+v1_router = APIRouter(tags=["auth"])
 service = AuthService()
 passport_service = PassportAuthService()
 settings = get_settings()
@@ -316,7 +318,7 @@ def _ensure_demo_content(db: Session) -> None:
             )
 
 
-@router.post("/challenge", response_model=ChallengeResponse)
+@router.post("/challenge", response_model=ChallengeResponse, deprecated=True)
 def create_challenge(payload: ChallengeRequest, request: Request, db: Session = Depends(get_db)) -> ChallengeResponse:
     request_origin = f"{request.url.scheme}://{request.url.netloc}"
     try:
@@ -337,7 +339,7 @@ def create_challenge(payload: ChallengeRequest, request: Request, db: Session = 
     )
 
 
-@router.post("/verify", response_model=TokenResponse)
+@router.post("/verify", response_model=TokenResponse, deprecated=True)
 def verify_signature(payload: VerifyRequest, db: Session = Depends(get_db)) -> TokenResponse:
     try:
         user = service.verify_signature(db, payload.wallet_address, payload.signature)
@@ -354,7 +356,8 @@ def verify_signature(payload: VerifyRequest, db: Session = Depends(get_db)) -> T
     )
 
 
-@router.post("/passport/sessions", response_model=PassportSessionResponse)
+@v1_router.post("/api/v1/public/passports/sessions", response_model=PassportSessionResponse)
+@router.post("/passport/sessions", response_model=PassportSessionResponse, deprecated=True)
 def create_passport_session(db: Session = Depends(get_db)) -> PassportSessionResponse:
     try:
         session = passport_service.create_session(db)
@@ -362,30 +365,59 @@ def create_passport_session(db: Session = Depends(get_db)) -> PassportSessionRes
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return PassportSessionResponse(session_id=session.id, verify_url=session.verify_url, status=session.status, expires_at=session.expires_at)
 
-@router.post("/identity/login/session", response_model=WalletIdentityLoginSessionEnvelope)
-def create_identity_login_session(request: Request, db: Session = Depends(get_db)) -> dict:
+def _create_identity_login_session(request: Request, db: Session) -> dict:
     scheme = (request.headers.get("x-forwarded-proto") or request.url.scheme).split(",", 1)[0].strip()
     host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc).split(",", 1)[0].strip()
     audience = f"{scheme}://{host}"
+    return passport_service.create_identity_session(db, audience)
+
+
+def _verify_identity_login(payload: WalletIdentityLoginVerifyRequest, db: Session) -> TokenResponse:
+    address, did = passport_service.verify_identity(
+        db,
+        payload.session_id,
+        payload.request_id,
+        payload.presentation,
+    )
+    access, refresh = service.create_token_pair(address, did)
+    return TokenResponse(
+        access_token=access[0], token=access[0], refresh_token=refresh[0], wallet_address=address,
+        did=did, expires_at=access[1], refresh_expires_at=refresh[1],
+    )
+
+
+@router.post("/identity/login/session", response_model=WalletIdentityLoginSessionEnvelope, deprecated=True)
+def create_identity_login_session(request: Request, db: Session = Depends(get_db)) -> dict:
     try:
-        return {"code": 0, "message": "ok", "data": passport_service.create_identity_session(db, audience)}
+        return {"code": 0, "message": "ok", "data": _create_identity_login_session(request, db)}
     except ValueError as exc:
         return JSONResponse(status_code=503, content={"code": 1, "message": str(exc)})
 
-@router.post("/identity/login/verify", response_model=WalletIdentityLoginResultEnvelope)
+@v1_router.post("/api/v1/public/auth/identity/login/sessions", response_model=WalletIdentityLoginSessionEnvelope)
+def create_identity_login_session_v1(request: Request, db: Session = Depends(get_db)) -> WalletIdentityLoginSessionEnvelope:
+    try:
+        data = _create_identity_login_session(request, db)
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return WalletIdentityLoginSessionEnvelope(data=data)
+
+
+@router.post("/identity/login/verify", response_model=WalletIdentityLoginResultEnvelope, deprecated=True)
 def verify_identity_login(payload: WalletIdentityLoginVerifyRequest, db: Session = Depends(get_db)) -> dict:
     try:
-        address, did = passport_service.verify_identity(
-            db,
-            payload.session_id,
-            payload.request_id,
-            payload.presentation,
-        )
+        token_response = _verify_identity_login(payload, db)
     except ValueError as exc:
         return JSONResponse(status_code=400, content={"code": 1, "message": str(exc)})
-    access, refresh = service.create_token_pair(address, did)
-    token_response = TokenResponse(access_token=access[0], token=access[0], refresh_token=refresh[0], wallet_address=address, did=did, expires_at=access[1], refresh_expires_at=refresh[1])
     return {"code": 0, "message": "ok", "data": token_response.model_dump(mode="json")}
+
+
+@v1_router.post("/api/v1/public/auth/identity/login/sessions:verify", response_model=WalletIdentityLoginResultEnvelope)
+def verify_identity_login_v1(payload: WalletIdentityLoginVerifyRequest, db: Session = Depends(get_db)) -> WalletIdentityLoginResultEnvelope:
+    try:
+        token_response = _verify_identity_login(payload, db)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return WalletIdentityLoginResultEnvelope(data=token_response)
 
 
 @router.get("/passport/callback", response_class=HTMLResponse)
@@ -397,8 +429,12 @@ def passport_callback(code: str = Query(min_length=1), state: str = Query(min_le
     return HTMLResponse("<!doctype html><html lang='zh-CN'><meta charset='utf-8'><title>登录已确认</title><body><p>夜莺身份已确认，请返回 Knowledge。</p><script>setTimeout(function(){window.close()},300)</script></body></html>")
 
 
-@router.get("/passport/sessions/{session_id}", response_model=PassportStatusResponse)
+@router.get("/passport/sessions/{session_id}", response_model=PassportStatusResponse, deprecated=True)
 def get_passport_session(session_id: str, db: Session = Depends(get_db)) -> PassportStatusResponse:
+    return _complete_passport_session(session_id, db)
+
+
+def _complete_passport_session(session_id: str, db: Session) -> PassportStatusResponse:
     try:
         session = passport_service.complete_session(db, session_id)
     except LookupError as exc:
@@ -415,6 +451,21 @@ def get_passport_session(session_id: str, db: Session = Depends(get_db)) -> Pass
             did=session.identity_did, expires_at=access[1], refresh_expires_at=refresh[1],
         ),
     )
+
+
+@v1_router.get("/api/v1/public/passports/sessions/{sessionid}", response_model=PassportStatusResponse)
+def get_passport_session_status_v1(sessionid: str, db: Session = Depends(get_db)) -> PassportStatusResponse:
+    session = db.get(PassportLoginSession, sessionid)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Passport session not found")
+    if session.expires_at <= utc_now() and session.status not in {"completed", "failed"}:
+        return PassportStatusResponse(status="expired")
+    return PassportStatusResponse(status=session.status)
+
+
+@v1_router.post("/api/v1/public/passports/sessions/{sessionid}:complete", response_model=PassportStatusResponse)
+def complete_passport_session_v1(sessionid: str, db: Session = Depends(get_db)) -> PassportStatusResponse:
+    return _complete_passport_session(sessionid, db)
 
 
 @router.post("/demo", response_model=TokenResponse)
@@ -438,7 +489,8 @@ def demo_login(db: Session = Depends(get_db)) -> TokenResponse:
     )
 
 
-@router.post("/refresh", response_model=TokenResponse)
+@v1_router.post("/api/v1/public/auth/tokens:refresh", response_model=TokenResponse)
+@router.post("/refresh", response_model=TokenResponse, deprecated=True)
 def refresh_token(payload: RefreshRequest) -> TokenResponse:
     try:
         claims = service.parse_token(payload.refresh_token, expected_type="refresh")
@@ -455,6 +507,6 @@ def refresh_token(payload: RefreshRequest) -> TokenResponse:
     )
 
 
-@router.post("/logout")
+@router.post("/logout", deprecated=True)
 def logout() -> dict:
     return {"ok": True}
