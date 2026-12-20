@@ -78,6 +78,7 @@ _REQUIRED_UNIQUE_KEYS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "uq_knowledge_bases_id_owner_wallet",
         ("id", "owner_wallet_address"),
     ),
+    ("kb_releases", "uq_kb_releases_id_kb", ("id", "kb_id")),
 )
 
 
@@ -92,8 +93,8 @@ def repair_adopted_schema(connection: Connection) -> None:
     inspector = sa.inspect(connection)
 
     # ``create_all(checkfirst=True)`` does not add constraints to existing
-    # tables. Add the composite key before creating ontology tables whose
-    # foreign keys reference it.
+    # tables. Add the composite keys before creating ontology tables whose
+    # foreign keys reference them.
     for table_name, key_name, columns in _REQUIRED_UNIQUE_KEYS:
         if not inspector.has_table(table_name):
             continue
