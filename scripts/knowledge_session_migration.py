@@ -21,7 +21,7 @@ import re
 import sqlite3
 import sys
 from typing import Any, Iterable
-from urllib import error, parse, request
+from urllib import error, request
 
 
 MIGRATION_SERVICE_ID = "knowledge-session-migration"
@@ -35,7 +35,7 @@ PRIVATE_KEY_PATTERN = re.compile(
 )
 BEARER_PATTERN = re.compile(r"(?i)(\bBearer\s+)[A-Za-z0-9._~+/=-]+")
 JWT_PATTERN = re.compile(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b")
-TOKEN_PATTERN = re.compile(r"\b(?:sk|ghp|gho|github_pat|AKIA)[A-Za-z0-9_\-]{12,}\b")
+TOKEN_PATTERN = re.compile(r"\b(?:sk|ghp|gho|ghs|github_pat|AKIA|svc|xox[baprs]|npm)[A-Za-z0-9_\-]{12,}\b")
 EMAIL_PATTERN = re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b")
 SECRET_LINE_PATTERN = re.compile(
     r"(?im)^(\s*[\"']?(?:(?:[A-Za-z][A-Za-z0-9_.-]*(?:SECRET|TOKEN|PASSWORD|API[_-]?KEY|PRIVATE[_-]?KEY))|SECRET|TOKEN|PASSWORD|API[_-]?KEY|PRIVATE[_-]?KEY)[\"']?\s*[=:]\s*).+$"
@@ -231,6 +231,7 @@ def claude_documents(root: Path, include_tool_output: bool = False) -> list[Sess
         project = path.parent.name
         session_id = path.stem
         item_types: set[str] = set()
+        item_count = 0
         try:
             handle = path.open(encoding="utf-8", errors="replace")
         except OSError:
@@ -243,6 +244,7 @@ def claude_documents(root: Path, include_tool_output: bool = False) -> list[Sess
                     continue
                 item_type = str(payload.get("type") or "")
                 item_types.add(item_type)
+                item_count += 1
                 timestamp = payload.get("timestamp")
                 if isinstance(timestamp, str):
                     timestamps.append(timestamp)
@@ -284,7 +286,7 @@ def claude_documents(root: Path, include_tool_output: bool = False) -> list[Sess
             "source_file": str(path),
             "project_key": project,
             "working_directory": cwd,
-            "item_count": len(item_types),
+            "item_count": item_count,
             "included_item_types": sorted(item_types),
         }
         documents.append(

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from knowledge.api.deps import get_migration_principal
@@ -20,6 +20,7 @@ from knowledge.schemas.tasks import BindingTaskCreateRequest, TaskResponse
 from knowledge.schemas.warehouse import SourceBindingCreateRequest, SourceBindingResponse, UploadResponse
 from knowledge.services.conversation import build_memory_session_key
 from knowledge.services.memory import MemoryService
+from knowledge.services.warehouse_scope import ensure_current_app_path, warehouse_app_path
 
 
 router = APIRouter(prefix="/api/v1/internal/migrations", tags=["session_migration"])
@@ -54,6 +55,7 @@ async def upload_migration_session(
     db: Session = Depends(get_db),
 ):
     _ensure_owned_kb(db, principal.owner_wallet_address, kbid)
+    _ensure_session_path(target_dir, "target_dir")
     return await upload_to_app_dir(file, target_dir, principal.owner_wallet_address, db)
 
 
@@ -65,6 +67,7 @@ def create_migration_binding(
     db: Session = Depends(get_db),
 ):
     _ensure_owned_kb(db, principal.owner_wallet_address, kbid)
+    _ensure_session_path(payload.source_path, "source_path")
     return create_binding(kbid, payload, principal.owner_wallet_address, db)
 
 
@@ -85,6 +88,8 @@ def create_migration_durable_memory(
     principal=Depends(get_migration_principal),
     db: Session = Depends(get_db),
 ):
+    if payload.kb_id is not None:
+        _ensure_owned_kb(db, principal.owner_wallet_address, payload.kb_id)
     return memory_service.create_long_term(db, principal.owner_wallet_address, payload.model_dump())
 
 
@@ -108,6 +113,15 @@ def _ensure_owned_kb(db: Session, wallet_address: str, kb_id: int) -> None:
 
     kb = db.get(KnowledgeBase, kb_id)
     if kb is None or kb.owner_wallet_address != wallet_address:
-        from fastapi import HTTPException
-
         raise HTTPException(status_code=404, detail="knowledge base not found")
+
+
+def _ensure_session_path(path: str, label: str) -> str:
+    try:
+        normalized = ensure_current_app_path(path, label)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    session_root = warehouse_app_path("agent-sessions")
+    if normalized != session_root and not normalized.startswith(f"{session_root}/"):
+        raise HTTPException(status_code=400, detail=f"{label} must be under {session_root}")
+    return normalized

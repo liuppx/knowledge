@@ -83,6 +83,13 @@ def test_migration_api_key_can_manage_migration_owned_data():
         assert working.json()["session_id"] == "test-session"
         assert working.json()["memory_namespace"] == "codex"
 
+        blocked_path = client.post(
+            f"/api/v1/internal/migrations/kbs/{kb_id}/bindings",
+            headers=headers,
+            json={"source_path": "/apps/knowledge.yeying.pub/uploads", "scope_type": "directory"},
+        )
+        assert blocked_path.status_code == 400
+
 
 def test_general_service_api_key_cannot_use_migration_api():
     account = Account.create()
