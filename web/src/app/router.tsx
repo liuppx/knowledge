@@ -13,6 +13,7 @@ import { SearchPage } from "../features/search/SearchPage";
 import { WarehousePage } from "../features/warehouse/WarehousePage";
 import { AppShell } from "./AppShell";
 import { RequireAuth } from "./RequireAuth";
+import { RequireAdmin } from "./RequireAdmin";
 import { KbLayout, RootRedirect } from "./kbRoute";
 
 export const routes: RouteObject[] = [
@@ -40,7 +41,10 @@ export const routes: RouteObject[] = [
           },
           { path: "warehouse", element: <WarehousePage /> },
           { path: "runs", element: <RunsPage /> },
-          { path: "ops", element: <OpsPage /> },
+          {
+            element: <RequireAdmin />,
+            children: [{ path: "ops", element: <OpsPage /> }],
+          },
           { path: "*", element: <Navigate to="/" replace /> },
         ],
       },

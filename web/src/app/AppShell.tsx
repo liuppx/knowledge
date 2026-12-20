@@ -2,6 +2,7 @@ import { Activity, Boxes, Database, FlaskConical, Hammer, LayoutDashboard, LogOu
 import { NavLink, Outlet, matchPath, useLocation, useNavigate } from "react-router-dom";
 
 import { clearSession, readSession } from "../features/auth/session";
+import { useAdminAccessQuery } from "../api/endpoints/ops";
 import { shortenMiddle } from "../ui";
 import { KbSwitcher } from "./KbSwitcher";
 import { parseKbId } from "./kbRoute";
@@ -28,6 +29,7 @@ export function AppShell() {
   const kbId = parseKbId(match?.params.kbId);
   const section = (match?.params as { section?: string } | undefined)?.section ?? "overview";
   const session = readSession();
+  const adminAccess = useAdminAccessQuery();
 
   function logout() {
     clearSession();
@@ -59,7 +61,7 @@ export function AppShell() {
           ))}
         </nav>
         <nav aria-label="全局" className="nav-secondary">
-          {GLOBAL_SECTIONS.map(({ to, label, icon: Icon }) => (
+          {GLOBAL_SECTIONS.filter(({ to }) => to !== "/ops" || adminAccess.data === true).map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to} className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}>
               <Icon size={16} /> {label}
             </NavLink>

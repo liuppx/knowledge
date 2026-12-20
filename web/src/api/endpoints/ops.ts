@@ -17,8 +17,26 @@ export const opsApi = {
 
 const OPS_POLL_MS = 10_000;
 
+/**
+ * Probe the admin boundary once so the shell can hide the operations entry
+ * for ordinary wallets. The server remains the source of truth and still
+ * returns 403 for every protected operations request.
+ */
+export function useAdminAccessQuery() {
+  return useQuery({
+    queryKey: ["ops", "access"],
+    queryFn: async () => {
+      await opsApi.overview();
+      return true;
+    },
+    retry: false,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  });
+}
+
 export function useOpsOverviewQuery() {
-  return useQuery({ queryKey: ["ops", "overview"], queryFn: opsApi.overview, refetchInterval: OPS_POLL_MS });
+  return useQuery({ queryKey: ["ops", "overview"], queryFn: opsApi.overview, refetchInterval: OPS_POLL_MS, retry: false });
 }
 export function useStoresHealthQuery() {
   return useQuery({ queryKey: ["ops", "stores"], queryFn: opsApi.storesHealth, refetchInterval: 30_000 });

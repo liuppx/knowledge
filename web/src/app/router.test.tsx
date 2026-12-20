@@ -65,4 +65,40 @@ describe("app routing", () => {
     expect(router.state.location.pathname).toBe("/kbs");
     expect(screen.queryByRole("link", { name: "发布与授权" })).not.toBeInTheDocument();
   });
+
+  it("hides operations navigation for an ordinary wallet", async () => {
+    loginAs();
+    mockFetch([
+      ({ path }) => (path === "/api/v1/admin/ops/overview" ? json({ detail: "Administrator access required" }, 403) : undefined),
+      ({ method, path }) => (method === "GET" && path === "/kbs" ? [] : undefined),
+    ]);
+    renderRoutes(routes, "/kbs");
+
+    const globalNav = await screen.findByRole("navigation", { name: "全局" });
+    expect(within(globalNav).queryByRole("link", { name: /运维/ })).not.toBeInTheDocument();
+  });
+
+  it("redirects a direct operations visit for an ordinary wallet", async () => {
+    loginAs();
+    mockFetch([
+      ({ path }) => (path === "/api/v1/admin/ops/overview" ? json({ detail: "Administrator access required" }, 403) : undefined),
+      ({ method, path }) => (method === "GET" && path === "/kbs" ? [] : undefined),
+    ]);
+    const { router } = renderRoutes(routes, "/ops");
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/kbs"));
+    expect(screen.queryByRole("heading", { name: "运维" })).not.toBeInTheDocument();
+  });
+
+  it("shows operations navigation for an administrator", async () => {
+    loginAs();
+    mockFetch([
+      ({ path }) => (path === "/api/v1/admin/ops/overview" ? {} : undefined),
+      ({ method, path }) => (method === "GET" && path === "/kbs" ? [] : undefined),
+    ]);
+    renderRoutes(routes, "/kbs");
+
+    const globalNav = await screen.findByRole("navigation", { name: "全局" });
+    expect(await within(globalNav).findByRole("link", { name: /运维/ })).toBeInTheDocument();
+  });
 });
