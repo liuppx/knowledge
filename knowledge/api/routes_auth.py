@@ -482,6 +482,7 @@ def demo_login(db: Session = Depends(get_db)) -> TokenResponse:
     access, refresh = service.create_token_pair(DEMO_WALLET_ADDRESS)
     return TokenResponse(
         access_token=access[0],
+        token=access[0],
         refresh_token=refresh[0],
         wallet_address=DEMO_WALLET_ADDRESS,
         expires_at=access[1],
@@ -496,11 +497,17 @@ def refresh_token(payload: RefreshRequest) -> TokenResponse:
         claims = service.parse_token(payload.refresh_token, expected_type="refresh")
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=401, detail=str(exc)) from exc
-    access, refresh = service.create_token_pair(str(claims["wallet_address"]).lower(), str(claims.get("did") or "") or None)
+    # The signed refresh token carries the database wallet identifier. Wallet
+    # Identity addresses are checksummed and `wallet_users.wallet_address` is a
+    # case-sensitive primary key, so preserve the claim verbatim here. SIWE
+    # tokens already contain AuthService's lowercase canonical form.
+    wallet_address = str(claims["wallet_address"])
+    access, refresh = service.create_token_pair(wallet_address, str(claims.get("did") or "") or None)
     return TokenResponse(
         access_token=access[0],
+        token=access[0],
         refresh_token=refresh[0],
-        wallet_address=str(claims["wallet_address"]).lower(),
+        wallet_address=wallet_address,
         did=str(claims.get("did") or "") or None,
         expires_at=access[1],
         refresh_expires_at=refresh[1],

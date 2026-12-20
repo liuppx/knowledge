@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import httpx
+from eth_account import Account
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
@@ -18,7 +19,7 @@ from knowledge.services.wallet_identity import IDENTITY_SCOPES, _canonical
 
 
 DID = f"did:yeying:wid_{uuid4().hex}"
-WALLET = "0x52908400098527886E0F7030069857D2E4169EE7"
+WALLET = Account.create().address
 
 
 def _b64url(value: bytes) -> str:
@@ -189,9 +190,34 @@ def test_wallet_identity_login_verifies_from_node_and_consumes_session(monkeypat
         )
         assert created_kb.status_code == 200, created_kb.text
         assert created_kb.json()["name"] == "Case-sensitive wallet identity"
-        listed_kbs = client.get("/kbs", headers=wallet_headers)
+        refreshed = client.post(
+            "/api/v1/public/auth/tokens:refresh",
+            json={"refresh_token": result.json()["data"]["refresh_token"]},
+        )
+        assert refreshed.status_code == 200
+        assert refreshed.json()["wallet_address"] == WALLET
+        assert refreshed.json()["token"] == refreshed.json()["access_token"]
+        refreshed_headers = {"Authorization": f"Bearer {refreshed.json()['access_token']}"}
+        second_kb = client.post(
+            "/kbs",
+            headers=refreshed_headers,
+            json={"name": "After wallet identity token refresh", "description": "regression"},
+        )
+        assert second_kb.status_code == 200, second_kb.text
+        principal = client.post(
+            "/service-principals",
+            headers=refreshed_headers,
+            json={
+                "service_id": f"identity-test-{uuid4().hex[:8]}",
+                "display_name": "Identity casing regression",
+                "identity_type": "api_key",
+            },
+        )
+        assert principal.status_code == 200, principal.text
+        assert principal.json()["principal"]["owner_wallet_address"] == WALLET
+        listed_kbs = client.get("/kbs", headers=refreshed_headers)
         assert listed_kbs.status_code == 200
-        assert [kb["id"] for kb in listed_kbs.json()] == [created_kb.json()["id"]]
+        assert [kb["id"] for kb in listed_kbs.json()] == [second_kb.json()["id"], created_kb.json()["id"]]
         assert issuer_calls == {"metadata": 1, "jwks": 1, "status": 1}
 
         wallet_identity.verify_credentials(identity["credentials"], DID, ["identity.email"], "https://node.example")

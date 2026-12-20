@@ -29,3 +29,17 @@ def test_siwe_challenge_accepts_web3_bs_fields_and_issues_token(monkeypatch) -> 
         assert token["token"] == token["access_token"]
         assert token["wallet_address"] == account.address.lower()
 
+        refreshed = client.post("/api/v1/public/auth/tokens:refresh", json={"refresh_token": token["refresh_token"]})
+        assert refreshed.status_code == 200
+        assert refreshed.json()["token"] == refreshed.json()["access_token"]
+        assert refreshed.json()["wallet_address"] == account.address.lower()
+
+
+def test_demo_login_returns_required_token_alias(monkeypatch) -> None:
+    monkeypatch.setattr(routes_auth.settings, "app_env", "development")
+    with TestClient(app) as client:
+        response = client.post("/auth/demo")
+
+    assert response.status_code == 200
+    assert response.json()["token"] == response.json()["access_token"]
+

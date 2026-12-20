@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from uuid import uuid4
+
+from eth_account import Account
 from fastapi.testclient import TestClient
 
 from knowledge.api import routes_auth
@@ -7,6 +10,8 @@ from knowledge.main import app
 
 
 def test_passkey_login_exchanges_identity_code_only_on_the_server(monkeypatch, tmp_path) -> None:
+    did = f"did:yeying:wid_{uuid4().hex}"
+    wallet = Account.create().address
     monkeypatch.setattr(routes_auth.passport_service.settings, "identity_node_url", "https://passport.example.test")
     monkeypatch.setattr(routes_auth.passport_service.settings, "identity_app_id", "knowledge-local")
     monkeypatch.setattr(routes_auth.passport_service.settings, "identity_redirect_uri", "http://testserver/auth/passport/callback")
@@ -25,12 +30,12 @@ def test_passkey_login_exchanges_identity_code_only_on_the_server(monkeypatch, t
         assert payload["code"] == "single-use-code"
         assert payload["codeVerifier"]
         return {
-            "did": "did:yeying:wid_12345678901234567890123456789012",
-            "walletAddress": "0x1111111111111111111111111111111111111111",
+            "did": did,
+            "walletAddress": wallet,
             "state": calls[0][2]["state"],
             "scopes": ["identity.basic", "identity.wallet", "identity.username", "identity.email"],
             "credentials": [
-                {"type": "WalletAccountCredential", "subject": {"address": "0x1111111111111111111111111111111111111111", "chainKey": "eip155:1"}},
+                {"type": "WalletAccountCredential", "subject": {"address": wallet, "chainKey": "eip155:1"}},
                 {"type": "UsernameCredential", "subject": {"username": "alice"}},
                 {"type": "EmailCredential", "subject": {"email": "alice@example.test"}},
             ],
@@ -58,8 +63,15 @@ def test_passkey_login_exchanges_identity_code_only_on_the_server(monkeypatch, t
         completed = client.post(f"/api/v1/public/passports/sessions/{session['session_id']}:complete")
         assert completed.status_code == 200
         assert completed.json()["status"] == "completed"
-        assert completed.json()["token"]["wallet_address"] == "0x1111111111111111111111111111111111111111"
-        assert completed.json()["token"]["did"] == "did:yeying:wid_12345678901234567890123456789012"
+        assert completed.json()["token"]["wallet_address"] == wallet
+        assert completed.json()["token"]["did"] == did
+        authenticated = client.post(
+            "/kbs",
+            headers={"Authorization": f"Bearer {completed.json()['token']['access_token']}"},
+            json={"name": "Passkey wallet casing regression", "description": "regression"},
+        )
+        assert authenticated.status_code == 200, authenticated.text
+        assert authenticated.json()["name"] == "Passkey wallet casing regression"
 
         legacy_completed = client.get(f"/auth/passport/sessions/{session['session_id']}")
         assert legacy_completed.status_code == 200
