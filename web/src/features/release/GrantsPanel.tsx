@@ -190,7 +190,7 @@ function GrantsSection({ kbId }: { kbId: number }) {
       ) : null}
       <Drawer open={creating} title="新增授权" onClose={() => setCreating(false)}>
         <GrantForm
-          principals={(principals.data ?? []).filter((principal) => principal.principal_status === "active")}
+          principals={(principals.data ?? []).filter((principal) => principal.principal_status === "active" && principal.identity_type === "api_key")}
           releases={releases.data ?? []}
           busy={create.isPending}
           onCancel={() => setCreating(false)}

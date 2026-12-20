@@ -209,7 +209,7 @@ def _versioned_openapi_schema() -> dict:
                 operation["x-authentication"] = {
                     "type": "api_key",
                     "header": "X-Service-Api-Key",
-                    "description": "A service principal API key is required and its active Service Grant limits access to the knowledge base.",
+                    "description": "An active API key is required. Migration routes require a dedicated migration_key created by the authenticated wallet owner.",
                 }
                 operation["parameters"] = [
                     parameter

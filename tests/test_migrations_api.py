@@ -7,6 +7,8 @@ from eth_account.messages import encode_defunct
 from fastapi.testclient import TestClient
 
 from knowledge.main import app
+from knowledge.services.warehouse_scope import warehouse_app_path
+from tests.helpers import configure_warehouse_credentials
 
 
 def _login(client: TestClient, account) -> str:
@@ -26,9 +28,9 @@ def _create_migration_key(client: TestClient, wallet_headers: dict[str, str]) ->
         "/service-principals",
         headers=wallet_headers,
         json={
-            "service_id": "knowledge-session-migration",
+            "service_id": f"knowledge-session-migration-{uuid4().hex[:8]}",
             "display_name": "Knowledge Session Migration",
-            "identity_type": "api_key",
+            "identity_type": "migration_key",
         },
     )
     response.raise_for_status()
@@ -44,7 +46,7 @@ def test_migration_api_key_can_manage_migration_owned_data():
 
         whoami = client.get("/api/v1/internal/migrations/whoami", headers=headers)
         whoami.raise_for_status()
-        assert whoami.json()["service_id"] == "knowledge-session-migration"
+        assert whoami.json()["service_id"].startswith("knowledge-session-migration-")
         assert whoami.json()["owner_wallet_address"] == account.address.lower()
 
         kb = client.post(
@@ -83,12 +85,30 @@ def test_migration_api_key_can_manage_migration_owned_data():
         assert working.json()["session_id"] == "test-session"
         assert working.json()["memory_namespace"] == "codex"
 
+        missing_task = client.get(
+            "/api/v1/internal/migrations/tasks/999999",
+            headers=headers,
+        )
+        assert missing_task.status_code == 404
+
         blocked_path = client.post(
             f"/api/v1/internal/migrations/kbs/{kb_id}/bindings",
             headers=headers,
             json={"source_path": "/apps/knowledge.yeying.pub/uploads", "scope_type": "directory"},
         )
         assert blocked_path.status_code == 400
+        traversal = client.post(
+            f"/api/v1/internal/migrations/kbs/{kb_id}/bindings",
+            headers=headers,
+            json={"source_path": f"/apps/knowledge.yeying.pub/uploads/agent-sessions/{kb_id}/../other", "scope_type": "directory"},
+        )
+        assert traversal.status_code == 400
+        empty_import = client.post(
+            f"/api/v1/internal/migrations/kbs/{kb_id}/tasks/import-from-bindings",
+            headers=headers,
+            json={"binding_ids": []},
+        )
+        assert empty_import.status_code == 400
 
 
 def test_general_service_api_key_cannot_use_migration_api():
@@ -99,7 +119,7 @@ def test_general_service_api_key_cannot_use_migration_api():
             "/service-principals",
             headers=wallet_headers,
             json={
-                "service_id": f"general-{uuid4().hex[:8]}",
+                "service_id": "knowledge-session-migration",
                 "display_name": "General Service",
                 "identity_type": "api_key",
             },
@@ -109,4 +129,58 @@ def test_general_service_api_key_cannot_use_migration_api():
             "/api/v1/internal/migrations/whoami",
             headers={"X-Service-Api-Key": response.json()["api_key"]},
         )
-        assert migration.status_code == 403
+        assert migration.status_code == 404
+
+
+def test_migration_key_cannot_authenticate_as_general_service_key():
+    account = Account.create()
+    with TestClient(app) as client:
+        wallet_headers = {"Authorization": f"Bearer {_login(client, account)}"}
+        migration_key = _create_migration_key(client, wallet_headers)
+        response = client.post(
+            "/service-principals/verify",
+            json={"api_key": migration_key},
+        )
+        assert response.status_code == 404
+
+
+def test_migration_upload_binding_and_task_flow_is_scoped_to_one_kb():
+    account = Account.create()
+    with TestClient(app) as client:
+        wallet_headers = {"Authorization": f"Bearer {_login(client, account)}"}
+        configure_warehouse_credentials(client, wallet_headers)
+        api_key = _create_migration_key(client, wallet_headers)
+        migration_headers = {"X-Service-Api-Key": api_key}
+        kb = client.post(
+            "/api/v1/internal/migrations/kbs",
+            headers=migration_headers,
+            json={"name": f"Archive {uuid4().hex[:8]}", "description": "migration test"},
+        ).json()
+        kb_id = kb["id"]
+        target_dir = warehouse_app_path(f"uploads/agent-sessions/{kb_id}/codex")
+        upload = client.post(
+            f"/api/v1/internal/migrations/kbs/{kb_id}/sessions/upload",
+            headers=migration_headers,
+            data={"target_dir": target_dir},
+            files={"file": ("session-1.md", b"# Reviewed session\n", "text/markdown")},
+        )
+        assert upload.status_code == 200
+        assert upload.json()["warehouse_path"] == f"{target_dir}/session-1.md"
+
+        binding = client.post(
+            f"/api/v1/internal/migrations/kbs/{kb_id}/bindings",
+            headers=migration_headers,
+            json={"source_path": warehouse_app_path(f"uploads/agent-sessions/{kb_id}"), "scope_type": "directory"},
+        )
+        assert binding.status_code == 200
+        task = client.post(
+            f"/api/v1/internal/migrations/kbs/{kb_id}/tasks/import-from-bindings",
+            headers=migration_headers,
+            json={"binding_ids": [binding.json()["id"]]},
+        )
+        assert task.status_code == 200
+        task_id = task.json()["id"]
+        status_response = client.get(f"/api/v1/internal/migrations/tasks/{task_id}", headers=migration_headers)
+        assert status_response.status_code == 200
+        assert status_response.json()["kb_id"] == kb_id
+        assert status_response.json()["source_paths"] == [warehouse_app_path(f"uploads/agent-sessions/{kb_id}")]

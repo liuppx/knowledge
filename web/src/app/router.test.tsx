@@ -101,4 +101,42 @@ describe("app routing", () => {
     const globalNav = await screen.findByRole("navigation", { name: "全局" });
     expect(await within(globalNav).findByRole("link", { name: /运维/ })).toBeInTheDocument();
   });
+
+  it("lets an authenticated wallet create a migration API key without a knowledge base", async () => {
+    loginAs();
+    const calls = mockFetch([
+      ({ method, path }) => (method === "GET" && path === "/service-principals" ? [] : undefined),
+      ({ method, path }) => (method === "POST" && path === "/service-principals" ? {
+        principal: {
+          id: 21,
+          owner_wallet_address: "0x1234567890abcdef1234",
+          service_id: "session-migration-work-laptop-abcdef12",
+          display_name: "工作笔记本",
+          identity_type: "migration_key",
+          credential_fingerprint: "fingerprint",
+          principal_status: "active",
+        },
+        api_key: "svc_migration_key_once",
+      } : undefined),
+      ({ method, path }) => (method === "GET" && path === "/kbs" ? [] : undefined),
+      ({ path }) => (path.startsWith("/api/v1/admin/ops/") ? json({ detail: "Administrator access required" }, 403) : undefined),
+    ]);
+    const { router } = renderRoutes(routes, "/keys");
+
+    expect(await screen.findByRole("heading", { name: "API 密钥" })).toBeInTheDocument();
+    await screen.findByRole("link", { name: /API 密钥/ });
+    await screen.findByLabelText("电脑名称");
+    const input = screen.getByLabelText("电脑名称");
+    await import("@testing-library/user-event").then(async ({ default: userEvent }) => {
+      await userEvent.type(input, "工作笔记本");
+      await userEvent.click(screen.getByRole("button", { name: "创建 API 密钥" }));
+    });
+
+    expect(await screen.findByText("svc_migration_key_once")).toBeInTheDocument();
+    expect(calls.find((call) => call.method === "POST" && call.url.endsWith("/service-principals"))?.body).toMatchObject({
+      display_name: "工作笔记本",
+      identity_type: "migration_key",
+    });
+    expect(router.state.location.pathname).toBe("/keys");
+  });
 });

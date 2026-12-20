@@ -11,7 +11,7 @@ from knowledge.models.entities import SERVICE_PRINCIPAL_STATUSES
 
 
 class ServicePrincipalService:
-    SUPPORTED_IDENTITY_TYPES = {"api_key"}
+    SUPPORTED_IDENTITY_TYPES = {"api_key", "migration_key"}
 
     def create_principal(
         self,
@@ -93,11 +93,12 @@ class ServicePrincipalService:
         db.refresh(principal)
         return principal
 
-    def verify_api_key(self, db: Session, raw_api_key: str) -> ServicePrincipal:
+    def verify_api_key(self, db: Session, raw_api_key: str, *, identity_type: str = "api_key") -> ServicePrincipal:
+        normalized_identity_type = self._normalize_identity_type(identity_type)
         fingerprint = self._fingerprint_api_key(raw_api_key)
         principal = db.scalar(
             select(ServicePrincipal)
-            .where(ServicePrincipal.identity_type == "api_key")
+            .where(ServicePrincipal.identity_type == normalized_identity_type)
             .where(ServicePrincipal.credential_fingerprint == fingerprint)
         )
         if principal is None:

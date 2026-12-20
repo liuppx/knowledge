@@ -1,4 +1,4 @@
-import { Activity, Boxes, Database, FlaskConical, Hammer, LayoutDashboard, LogOut, Network, Rocket, Search, Warehouse } from "lucide-react";
+import { Activity, Boxes, Database, FlaskConical, Hammer, KeyRound, LayoutDashboard, LogOut, Network, Rocket, Search, Warehouse } from "lucide-react";
 import { NavLink, Outlet, matchPath, useLocation, useNavigate } from "react-router-dom";
 
 import { clearSession, readSession } from "../features/auth/session";
@@ -17,6 +17,7 @@ export const KB_SECTIONS = [
 ] as const;
 
 const GLOBAL_SECTIONS = [
+  { to: "/keys", label: "API 密钥", icon: KeyRound },
   { to: "/warehouse", label: "Warehouse", icon: Warehouse },
   { to: "/runs", label: "分析运行", icon: FlaskConical },
   { to: "/ops", label: "运维", icon: Activity },
@@ -76,7 +77,7 @@ export function AppShell() {
       </aside>
       <div className="content-column">
         <header className="topbar">
-          {location.pathname === "/kbs" ? <span>知识工作台</span> : <KbSwitcher kbId={kbId} section={section} />}
+          {location.pathname === "/kbs" ? <span>知识工作台</span> : location.pathname === "/keys" ? <span>API 密钥</span> : <KbSwitcher kbId={kbId} section={section} />}
           <a className="text-link" href="/docs" target="_blank" rel="noreferrer">
             API 文档
           </a>

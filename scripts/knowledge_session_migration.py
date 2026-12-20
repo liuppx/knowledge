@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """Export and upload Codex and Claude session archives.
 
-The export command is deliberately read-only. It keeps only user and assistant
-messages plus safe operational metadata by default. Command output, reasoning,
-API request blobs and environment snapshots are excluded unless explicitly
-requested. Upload uses the dedicated Knowledge migration API key, so a wallet
-access token is needed only for the one-time ``bootstrap-key`` command.
+The export command is deliberately read-only. It keeps user and assistant text
+and excludes tool calls, command output, environment snapshots and local paths.
+Upload uses a dedicated Knowledge migration API key created in the web console.
 """
 
 from __future__ import annotations
@@ -17,17 +15,17 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import getpass
 import re
 import sqlite3
 import sys
 from typing import Any, Iterable
+from urllib.parse import urlparse
 from urllib import error, request
 
 
-MIGRATION_SERVICE_ID = "knowledge-session-migration"
 DEFAULT_CODEX_DB = Path.home() / ".codex" / "thread_history_1.sqlite"
 DEFAULT_CLAUDE_ROOT = Path.home() / ".claude" / "projects"
-DEFAULT_WAREHOUSE_ROOT = "/apps/knowledge.yeying.pub/agent-sessions"
 
 PRIVATE_KEY_PATTERN = re.compile(
     r"-----BEGIN [^-]*PRIVATE KEY-----.*?-----END [^-]*PRIVATE KEY-----",
@@ -139,33 +137,78 @@ def make_document(
     )
 
 
-def codex_documents(database: Path, include_tool_output: bool = False) -> list[SessionDocument]:
+def safe_session_id(value: str) -> str:
+    raw = str(value or "")
+    identifier = re.sub(r"[^A-Za-z0-9_-]", "_", raw)[:72].strip("_")
+    if not identifier or identifier in {".", ".."}:
+        identifier = "session"
+    return f"{identifier}-{hashlib.sha256(raw.encode('utf-8')).hexdigest()[:16]}"
+
+
+def safe_month(value: str | None) -> str:
+    match = re.match(r"^(\d{4})-(\d{2})", str(value or ""))
+    if match is None or not 1 <= int(match.group(2)) <= 12:
+        return "unknown"
+    return f"{match.group(1)}/{match.group(2)}"
+
+
+def codex_documents(database: Path) -> list[SessionDocument]:
     if not database.exists():
         return []
     connection = sqlite3.connect(f"file:{database.resolve()}?mode=ro", uri=True)
-    try:
-        rows = connection.execute(
-            """
-            SELECT thread_id, item_type, created_at_ms, item_json
-            FROM thread_items
-            ORDER BY thread_id, created_at_ms, rollout_ordinal
-            """
+    documents: list[SessionDocument] = []
+    cursor = connection.execute(
+        """
+        SELECT thread_id, item_type, created_at_ms, item_json
+        FROM thread_items
+        WHERE item_type IN ('userMessage', 'agentMessage')
+        ORDER BY thread_id, created_at_ms, rollout_ordinal
+        """
+    )
+    session_id: str | None = None
+    events: list[tuple[str, str]] = []
+    first_timestamp: int | None = None
+    last_timestamp: int | None = None
+    item_count = 0
+
+    def finish_session() -> None:
+        if session_id is None:
+            return
+        started = utc_iso(first_timestamp)
+        ended = utc_iso(last_timestamp)
+        month = safe_month(ended or started)
+        documents.append(
+            make_document(
+                provider="codex",
+                session_id=session_id,
+                relative_path=f"sessions/codex/{month}/{safe_session_id(session_id)}.md",
+                metadata={"item_count": item_count, "included_item_types": ["userMessage", "agentMessage"]},
+                events=events,
+                started_at=started,
+                ended_at=ended,
+            )
         )
-        grouped: dict[str, list[tuple[str, int, dict[str, Any]]]] = {}
-        for thread_id, item_type, created_at_ms, item_json in rows:
+
+    try:
+        for raw_session_id, raw_item_type, created_at_ms, item_json in cursor:
+            current_session_id = str(raw_session_id)
+            if session_id != current_session_id:
+                finish_session()
+                session_id = current_session_id
+                events = []
+                first_timestamp = None
+                last_timestamp = None
+                item_count = 0
             try:
                 payload = json.loads(item_json)
             except (TypeError, ValueError):
                 continue
-            grouped.setdefault(str(thread_id), []).append((str(item_type or ""), int(created_at_ms or 0), payload))
-    finally:
-        connection.close()
-
-    documents: list[SessionDocument] = []
-    for session_id, items in grouped.items():
-        events: list[tuple[str, str]] = []
-        cwd = ""
-        for item_type, _created_at_ms, payload in items:
+            item_type = str(raw_item_type or "")
+            created = int(created_at_ms or 0)
+            if created:
+                first_timestamp = created if first_timestamp is None else min(first_timestamp, created)
+                last_timestamp = created if last_timestamp is None else max(last_timestamp, created)
+            item_count += 1
             if item_type == "userMessage":
                 text = extract_text(payload.get("content"))
                 if text:
@@ -174,51 +217,13 @@ def codex_documents(database: Path, include_tool_output: bool = False) -> list[S
                 text = extract_text(payload.get("text") or payload.get("content"))
                 if text:
                     events.append(("Assistant message", text))
-            elif item_type == "commandExecution":
-                command = extract_text(payload.get("command"))
-                if command:
-                    output = extract_text(payload.get("aggregatedOutput")) if include_tool_output else ""
-                    events.append(("Command", command + (f"\n\nOutput:\n{output}" if output else "")))
-            elif item_type == "fileChange":
-                changes = payload.get("changes") or []
-                summary: list[str] = []
-                for change in changes:
-                    if not isinstance(change, dict):
-                        continue
-                    path = change.get("path") or change.get("move_path") or ""
-                    kind = change.get("kind") or "update"
-                    if path:
-                        summary.append(f"- {kind}: {path}")
-                if summary:
-                    events.append(("File changes", "\n".join(summary)))
-            if isinstance(payload.get("cwd"), str) and payload["cwd"]:
-                cwd = payload["cwd"]
-
-        timestamps = [created for _kind, created, _payload in items if created]
-        ended = utc_iso(max(timestamps)) if timestamps else None
-        started = utc_iso(min(timestamps)) if timestamps else None
-        month = (ended or started or "unknown")[:7].replace("-", "/")
-        metadata = {
-            "source_database": str(database),
-            "working_directory": cwd,
-            "item_count": len(items),
-            "included_item_types": sorted({item_type for item_type, _created, _payload in items}),
-        }
-        documents.append(
-            make_document(
-                provider="codex",
-                session_id=session_id,
-                relative_path=f"sessions/codex/{month}/{session_id}.md",
-                metadata=metadata,
-                events=events,
-                started_at=started,
-                ended_at=ended,
-            )
-        )
+        finish_session()
+    finally:
+        connection.close()
     return documents
 
 
-def claude_documents(root: Path, include_tool_output: bool = False) -> list[SessionDocument]:
+def claude_documents(root: Path) -> list[SessionDocument]:
     if not root.exists():
         return []
     documents: list[SessionDocument] = []
@@ -227,10 +232,7 @@ def claude_documents(root: Path, include_tool_output: bool = False) -> list[Sess
             continue
         events: list[tuple[str, str]] = []
         timestamps: list[str] = []
-        cwd = ""
-        project = path.parent.name
         session_id = path.stem
-        item_types: set[str] = set()
         item_count = 0
         try:
             handle = path.open(encoding="utf-8", errors="replace")
@@ -243,17 +245,19 @@ def claude_documents(root: Path, include_tool_output: bool = False) -> list[Sess
                 except (TypeError, ValueError):
                     continue
                 item_type = str(payload.get("type") or "")
-                item_types.add(item_type)
                 item_count += 1
                 timestamp = payload.get("timestamp")
                 if isinstance(timestamp, str):
                     timestamps.append(timestamp)
-                cwd = cwd or str(payload.get("cwd") or "")
                 if item_type == "user":
+                    if payload.get("isMeta") or payload.get("isSidechain"):
+                        continue
                     text = extract_text((payload.get("message") or {}).get("content"))
                     if text:
                         events.append(("User message", text))
                 elif item_type == "assistant":
+                    if payload.get("isSidechain"):
+                        continue
                     content = (payload.get("message") or {}).get("content")
                     text_parts: list[str] = []
                     if isinstance(content, list):
@@ -267,33 +271,18 @@ def claude_documents(root: Path, include_tool_output: bool = False) -> list[Sess
                     text = "\n".join(part for part in text_parts if part)
                     if text:
                         events.append(("Assistant message", text))
-                elif item_type == "pr-link":
-                    url = payload.get("prUrl") or payload.get("pr_url")
-                    if url:
-                        events.append(("Pull request", str(url)))
-                elif item_type == "file-history-delta":
-                    tracking_path = payload.get("trackingPath")
-                    if tracking_path:
-                        events.append(("File history", f"- {tracking_path}"))
-                elif include_tool_output and item_type == "tools-used":
-                    tools = payload.get("tools")
-                    if tools:
-                        events.append(("Tools used", ", ".join(str(tool) for tool in tools)))
         ended = max(timestamps) if timestamps else None
         started = min(timestamps) if timestamps else None
-        month = (ended or started or "unknown")[:7].replace("-", "/")
+        month = safe_month(ended or started)
         metadata = {
-            "source_file": str(path),
-            "project_key": project,
-            "working_directory": cwd,
             "item_count": item_count,
-            "included_item_types": sorted(item_types),
+            "included_item_types": ["user", "assistant"],
         }
         documents.append(
             make_document(
                 provider="claude",
                 session_id=session_id,
-                relative_path=f"sessions/claude/{month}/{session_id}.md",
+                relative_path=f"sessions/claude/{month}/{safe_session_id(session_id)}.md",
                 metadata=metadata,
                 events=events,
                 started_at=started,
@@ -311,15 +300,17 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def export_bundle(output: Path, codex_db: Path, claude_root: Path, include_tool_output: bool) -> dict[str, Any]:
-    output.mkdir(parents=True, exist_ok=True)
-    documents = codex_documents(codex_db, include_tool_output) + claude_documents(claude_root, include_tool_output)
+def export_bundle(output: Path, codex_db: Path, claude_root: Path) -> dict[str, Any]:
+    output.mkdir(parents=True, exist_ok=True, mode=0o700)
+    output.chmod(0o700)
+    documents = codex_documents(codex_db) + claude_documents(claude_root)
     manifest_files: list[dict[str, Any]] = []
     provider_counts: dict[str, int] = {}
     for document in documents:
         target = output / document.relative_path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(document.content, encoding="utf-8")
+        target.chmod(0o600)
         digest = sha256_file(target)
         manifest_files.append({"path": document.relative_path, "sha256": digest, "size": target.stat().st_size})
         provider_counts[document.provider] = provider_counts.get(document.provider, 0) + 1
@@ -328,42 +319,40 @@ def export_bundle(output: Path, codex_db: Path, claude_root: Path, include_tool_
         "schema": "knowledge-session-export.v1",
         "exported_at": datetime.now(timezone.utc).isoformat(),
         "redaction_policy": "default-v1",
-        "include_tool_output": include_tool_output,
-        "sources": {
-            "codex_database": str(codex_db),
-            "claude_projects": str(claude_root),
-        },
         "session_counts": provider_counts,
         "files": manifest_files,
     }
     (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (output / "manifest.json").chmod(0o600)
     checksum_lines = [f"{item['sha256']}  {item['path']}" for item in manifest_files]
     (output / "checksums.sha256").write_text("\n".join(checksum_lines) + ("\n" if checksum_lines else ""), encoding="utf-8")
+    (output / "checksums.sha256").chmod(0o600)
     return manifest
 
 
 class KnowledgeApi:
-    def __init__(self, base_url: str, *, api_key: str = "", jwt: str = "") -> None:
+    def __init__(self, base_url: str, *, api_key: str) -> None:
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key.strip()
-        self.jwt = jwt.strip()
+        parsed = urlparse(self.base_url)
+        if parsed.scheme != "https" and parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
+            raise ValueError("Knowledge API must use HTTPS outside localhost")
+        self.opener = request.build_opener(_NoRedirectHandler())
 
     def request(self, method: str, path: str, *, body: bytes | None = None, content_type: str | None = None) -> Any:
         headers = {"Accept": "application/json"}
-        if self.api_key:
-            headers["X-Service-Api-Key"] = self.api_key
-        if self.jwt:
-            headers["Authorization"] = f"Bearer {self.jwt}"
+        headers["X-Service-Api-Key"] = self.api_key
         if content_type:
             headers["Content-Type"] = content_type
         req = request.Request(f"{self.base_url}{path}", data=body, headers=headers, method=method)
         try:
-            with request.urlopen(req, timeout=120) as response:  # noqa: S310 - configured Knowledge URL
+            with self.opener.open(req, timeout=120) as response:
                 payload = response.read()
                 return json.loads(payload.decode("utf-8")) if payload else None
         except error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")
-            raise RuntimeError(f"Knowledge API {exc.code} {method} {path}: {detail}") from exc
+            raise RuntimeError(f"Knowledge API returned HTTP {exc.code} for {method} {path}") from exc
+        except error.URLError as exc:
+            raise RuntimeError(f"Knowledge API request failed for {method} {path}: {exc.reason}") from exc
 
     def json(self, method: str, path: str, payload: dict[str, Any]) -> Any:
         return self.request(
@@ -374,7 +363,7 @@ class KnowledgeApi:
         )
 
     def multipart_upload(self, path: str, file_path: Path, target_dir: str) -> Any:
-        boundary = "----KnowledgeMigrationBoundary"
+        boundary = "----KnowledgeMigrationBoundary" + hashlib.sha256(os.urandom(32)).hexdigest()[:24]
         content = file_path.read_bytes()
         filename = file_path.name
         body = b"".join(
@@ -388,40 +377,70 @@ class KnowledgeApi:
         return self.request("POST", path, body=body, content_type=f"multipart/form-data; boundary={boundary}")
 
 
-def bootstrap_key(args: argparse.Namespace) -> int:
-    api = KnowledgeApi(args.base_url, jwt=args.jwt or os.environ.get("KNOWLEDGE_BOOTSTRAP_JWT", ""))
-    if not api.jwt:
-        raise SystemExit("bootstrap-key requires --jwt or KNOWLEDGE_BOOTSTRAP_JWT")
-    payload = api.json(
-        "POST",
-        "/service-principals",
-        {
-            "service_id": MIGRATION_SERVICE_ID,
-            "display_name": "Knowledge Session Migration",
-            "identity_type": "api_key",
-        },
-    )
-    api_key = str(payload.get("api_key") or "").strip()
-    if not api_key:
-        raise RuntimeError("Knowledge did not return an API key")
-    if args.key_file:
-        target = Path(args.key_file).expanduser()
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(api_key + "\n", encoding="utf-8")
-        target.chmod(0o600)
-        print(f"migration API key written to {target}")
-    else:
-        print(api_key)
-    return 0
+class _NoRedirectHandler(request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def read_api_key(key_file: str) -> str:
+    key = os.environ.get("KNOWLEDGE_API_KEY", "").strip()
+    selected_file = key_file or os.environ.get("KNOWLEDGE_API_KEY_FILE", "")
+    if not key and selected_file:
+        target = Path(selected_file).expanduser()
+        if target.stat().st_mode & 0o077:
+            raise SystemExit("API key file permissions are too open. Run chmod 600 on the key file.")
+        key = target.read_text(encoding="utf-8").strip()
+    if not key:
+        key = getpass.getpass("Knowledge migration API key: ").strip()
+    if not key:
+        raise SystemExit("A migration API key is required")
+    return key
+
+
+def validate_bundle(bundle: Path) -> list[dict[str, Any]]:
+    root = bundle.resolve(strict=True)
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("schema") != "knowledge-session-export.v1":
+        raise SystemExit("Unsupported session export manifest")
+    files = manifest.get("files")
+    if not isinstance(files, list) or not files:
+        raise SystemExit("Session export contains no files")
+    seen: set[str] = set()
+    checked: list[dict[str, Any]] = []
+    for item in files:
+        if not isinstance(item, dict):
+            raise SystemExit("Invalid entry in session export manifest")
+        relative = str(item.get("path", ""))
+        candidate = (root / relative).resolve(strict=True)
+        try:
+            candidate.relative_to(root)
+        except ValueError as exc:
+            raise SystemExit("Session export contains an unsafe path") from exc
+        parts = Path(relative).parts
+        if len(parts) < 4 or parts[0] != "sessions" or parts[1] not in {"codex", "claude"} or candidate.suffix != ".md":
+            raise SystemExit("Session export contains an unsupported document path")
+        if relative in seen:
+            raise SystemExit("Session export contains duplicate file paths")
+        seen.add(relative)
+        content_size = candidate.stat().st_size
+        if content_size > 64 * 1024 * 1024 or content_size != int(item.get("size", -1)):
+            raise SystemExit("Session export file size does not match its manifest")
+        if sha256_file(candidate) != item.get("sha256"):
+            raise SystemExit("Session export checksum does not match its manifest")
+        checked.append({**item, "source": candidate})
+    return checked
 
 
 def upload_bundle(args: argparse.Namespace) -> int:
-    api_key = args.api_key or os.environ.get("KNOWLEDGE_API_KEY", "")
-    if not api_key:
-        raise SystemExit("upload requires --api-key or KNOWLEDGE_API_KEY")
-    bundle = Path(args.bundle).expanduser().resolve()
-    manifest = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
+    api_key = read_api_key(args.key_file)
+    bundle = Path(args.bundle).expanduser()
+    files = validate_bundle(bundle)
     api = KnowledgeApi(args.base_url, api_key=api_key)
+    identity = api.request("GET", "/api/v1/internal/migrations/whoami")
+    warehouse_root = str(identity.get("session_root") or "").rstrip("/")
+    if not warehouse_root:
+        raise RuntimeError("Knowledge did not provide the session archive path")
     if args.kb_id:
         kb_id = int(args.kb_id)
     else:
@@ -434,29 +453,38 @@ def upload_bundle(args: argparse.Namespace) -> int:
             },
         )
         kb_id = int(kb["id"])
+    binding_ids: list[int] = []
     uploaded = 0
-    for item in manifest.get("files", []):
+    session_root = f"{warehouse_root}/{kb_id}"
+    for item in files:
         relative_path = str(item["path"])
-        if not relative_path.startswith("sessions/") or not relative_path.endswith(".md"):
-            continue
-        source = bundle / relative_path
         parts = Path(relative_path).parts
-        provider = parts[1] if len(parts) > 1 else "unknown"
-        target_dir = f"{args.warehouse_root.rstrip('/')}/{provider}"
-        api.multipart_upload(f"/api/v1/internal/migrations/kbs/{kb_id}/sessions/upload", source, target_dir)
+        provider = parts[1]
+        target_dir = f"{session_root}/{provider}"
+        api.multipart_upload(f"/api/v1/internal/migrations/kbs/{kb_id}/sessions/upload", item["source"], target_dir)
         uploaded += 1
-        print(f"uploaded {relative_path}")
-    api.json(
+    binding = api.json(
         "POST",
         f"/api/v1/internal/migrations/kbs/{kb_id}/bindings",
-        {"source_path": args.warehouse_root, "scope_type": "directory"},
+        {
+            "source_path": session_root,
+            "scope_type": "directory",
+            "credential_id": args.credential_id,
+        },
     )
     task = api.json(
         "POST",
-        f"/api/v1/internal/migrations/kbs/{kb_id}/tasks:importfrombindings",
-        {"binding_ids": []},
+        f"/api/v1/internal/migrations/kbs/{kb_id}/tasks/import-from-bindings",
+        {"binding_ids": [int(binding["id"]) ]},
     )
-    print(json.dumps({"kb_id": kb_id, "uploaded": uploaded, "task_id": task.get("id")}, ensure_ascii=False))
+    print(json.dumps({"kb_id": kb_id, "uploaded": uploaded, "binding_id": binding.get("id"), "task_id": task.get("id")}, ensure_ascii=False))
+    return 0
+
+
+def show_task(args: argparse.Namespace) -> int:
+    api = KnowledgeApi(args.base_url, api_key=read_api_key(args.key_file))
+    task = api.request("GET", f"/api/v1/internal/migrations/tasks/{args.task_id}")
+    print(json.dumps(task, ensure_ascii=False, indent=2))
     return 0
 
 
@@ -464,27 +492,26 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Export and migrate local Codex and Claude sessions to Knowledge.")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    bootstrap = subparsers.add_parser("bootstrap-key", help="create the dedicated migration API key with a wallet JWT")
-    bootstrap.add_argument("--base-url", default=os.environ.get("KNOWLEDGE_BASE_URL", "http://127.0.0.1:8002"))
-    bootstrap.add_argument("--jwt", default="")
-    bootstrap.add_argument("--key-file", default="")
-    bootstrap.set_defaults(handler=bootstrap_key)
-
     export = subparsers.add_parser("export", help="read local session stores and produce a redacted bundle")
     export.add_argument("--output", required=True)
     export.add_argument("--codex-db", type=Path, default=DEFAULT_CODEX_DB)
     export.add_argument("--claude-root", type=Path, default=DEFAULT_CLAUDE_ROOT)
-    export.add_argument("--include-tool-output", action="store_true")
-    export.set_defaults(handler=lambda args: (print(json.dumps(export_bundle(Path(args.output), args.codex_db, args.claude_root, args.include_tool_output), ensure_ascii=False, indent=2)) or 0))
+    export.set_defaults(handler=lambda args: (print(json.dumps(export_bundle(Path(args.output), args.codex_db, args.claude_root), ensure_ascii=False, indent=2)) or 0))
 
     upload = subparsers.add_parser("upload", help="upload an exported bundle using the migration API key")
     upload.add_argument("--bundle", required=True)
     upload.add_argument("--base-url", default=os.environ.get("KNOWLEDGE_BASE_URL", "http://127.0.0.1:8002"))
-    upload.add_argument("--api-key", default="")
+    upload.add_argument("--key-file", default="")
     upload.add_argument("--kb-id", type=int)
     upload.add_argument("--kb-name", default="Agent 会话归档")
-    upload.add_argument("--warehouse-root", default=DEFAULT_WAREHOUSE_ROOT)
+    upload.add_argument("--credential-id", type=int, help="Warehouse read credential id when multiple read credentials exist")
     upload.set_defaults(handler=upload_bundle)
+
+    status = subparsers.add_parser("status", help="check an import task using the migration API key")
+    status.add_argument("--task-id", type=int, required=True)
+    status.add_argument("--base-url", default=os.environ.get("KNOWLEDGE_BASE_URL", "http://127.0.0.1:8002"))
+    status.add_argument("--key-file", default="")
+    status.set_defaults(handler=show_task)
     return parser
 
 
@@ -496,6 +523,6 @@ def main(argv: Iterable[str] | None = None) -> int:
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except RuntimeError as exc:
+    except (RuntimeError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         raise SystemExit(1) from exc

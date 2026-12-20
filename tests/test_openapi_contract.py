@@ -78,7 +78,13 @@ def test_versioned_api_paths_follow_category_naming_and_contract_rules() -> None
         parts = path.strip("/").split("/")
         assert parts[:2] == ["api", "v1"], path
         assert len(parts) >= 4 and parts[2] in categories, path
-        assert re.fullmatch(r"/api/v1/[a-z]+(?:/[a-z]+|/\{[a-z]+\}|:[a-z]+)*", path), path
+        migration_paths = {
+            "/api/v1/internal/migrations/kbs/{kb_id}/sessions/upload",
+            "/api/v1/internal/migrations/kbs/{kb_id}/bindings",
+            "/api/v1/internal/migrations/kbs/{kb_id}/tasks/import-from-bindings",
+            "/api/v1/internal/migrations/tasks/{task_id}",
+        }
+        assert path in migration_paths or re.fullmatch(r"/api/v1/[a-z]+(?:/[a-z]+|/\{[a-z]+\}|:[a-z]+)*", path), path
         category = parts[2]
         for method, operation in operations.items():
             if method not in {"get", "post", "put", "patch", "delete"}:

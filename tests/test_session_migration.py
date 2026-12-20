@@ -35,6 +35,24 @@ def _create_codex_fixture(path: Path) -> None:
         (
             "codex-session",
             "turn-1",
+            "command-1",
+            3,
+            1797730002000,
+            json.dumps({"type": "commandExecution", "command": "print(secret='sk-abcdefghijklmnopqrstuvwx')", "aggregatedOutput": "private tool output"}),
+            "commandExecution",
+        ),
+        (
+            "codex-session",
+            "turn-1",
+            "file-1",
+            4,
+            1797730003000,
+            json.dumps({"type": "fileChange", "changes": [{"path": "/Users/private/repo/file.txt"}]}),
+            "fileChange",
+        ),
+        (
+            "codex-session",
+            "turn-1",
             "agent-1",
             2,
             1797730001000,
@@ -64,7 +82,7 @@ def test_export_bundle_normalizes_and_redacts_both_providers(tmp_path: Path):
     )
 
     output = tmp_path / "bundle"
-    manifest = export_bundle(output, codex_db, tmp_path / "claude" / "projects", include_tool_output=False)
+    manifest = export_bundle(output, codex_db, tmp_path / "claude" / "projects")
 
     assert manifest["session_counts"] == {"codex": 1, "claude": 1}
     documents = list((output / "sessions").glob("**/*.md"))
@@ -72,5 +90,19 @@ def test_export_bundle_normalizes_and_redacts_both_providers(tmp_path: Path):
     text = "\n".join(path.read_text(encoding="utf-8") for path in documents)
     assert "[REDACTED_SECRET]" in text or "[REDACTED_TOKEN]" in text
     assert "[REDACTED_EMAIL]" in text
+    assert "private tool output" not in text
+    assert "print(secret" not in text
+    assert "/Users/private" not in text
     assert (output / "manifest.json").exists()
     assert (output / "checksums.sha256").exists()
+
+
+def test_export_uses_safe_paths_and_private_file_permissions(tmp_path: Path):
+    codex_db = tmp_path / "thread_history.sqlite"
+    _create_codex_fixture(codex_db)
+    output = tmp_path / "bundle"
+    export_bundle(output, codex_db, tmp_path / "missing-claude-root")
+
+    assert output.stat().st_mode & 0o077 == 0
+    assert all(file.stat().st_mode & 0o077 == 0 for file in output.rglob("*" ) if file.is_file())
+    assert all(".." not in Path(item["path"]).parts for item in json.loads((output / "manifest.json").read_text())["files"])

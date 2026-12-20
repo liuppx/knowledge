@@ -36,18 +36,16 @@ def get_migration_principal(
 ):
     """Authenticate the narrowly scoped session-migration API key.
 
-    Service principals are also used by search and agent integrations. Keeping a
-    dedicated service id for migration prevents a general service key from
+    Service principals are also used by search and agent integrations. The
+    explicit migration identity type prevents a general service key from
     acquiring owner-level migration operations by accident.
     """
     try:
-        principal = service_principal_service.verify_api_key(db, x_service_api_key)
+        principal = service_principal_service.verify_api_key(db, x_service_api_key, identity_type="migration_key")
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
-    if principal.service_id != "knowledge-session-migration":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="migration service principal required")
     return principal
 
 

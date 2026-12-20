@@ -4,6 +4,7 @@ import { LoginPage } from "../features/auth/LoginPage";
 import { RunsPage } from "../features/analysis/RunsPage";
 import { AssetsPage } from "../features/assets/AssetsPage";
 import { KbIndexPage } from "../features/kbs/KbIndexPage";
+import { MigrationKeyPage } from "../features/migration/MigrationKeyPage";
 import { OverviewPage } from "../features/kbs/OverviewPage";
 import { OpsPage } from "../features/ops/OpsPage";
 import { OntologyPage } from "../features/ontology/OntologyPage";
@@ -26,6 +27,7 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <RootRedirect /> },
           { path: "kbs", element: <KbIndexPage /> },
+          { path: "keys", element: <MigrationKeyPage /> },
           {
             path: "kbs/:kbId",
             element: <KbLayout />,
