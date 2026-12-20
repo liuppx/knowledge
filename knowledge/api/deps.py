@@ -2,17 +2,19 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from knowledge.db.session import get_db
 from knowledge.core.settings import get_settings
 from knowledge.services.auth import AuthService
+from knowledge.services.service_principals import ServicePrincipalService
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
 auth_service = AuthService()
+service_principal_service = ServicePrincipalService()
 audit_logger = logging.getLogger("uvicorn.error")
 
 
@@ -26,6 +28,27 @@ def get_current_wallet(
         return str(payload["wallet_address"]).lower()
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+
+
+def get_migration_principal(
+    x_service_api_key: str = Header(alias="X-Service-Api-Key"),
+    db: Session = Depends(get_db),
+):
+    """Authenticate the narrowly scoped session-migration API key.
+
+    Service principals are also used by search and agent integrations. Keeping a
+    dedicated service id for migration prevents a general service key from
+    acquiring owner-level migration operations by accident.
+    """
+    try:
+        principal = service_principal_service.verify_api_key(db, x_service_api_key)
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    if principal.service_id != "knowledge-session-migration":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="migration service principal required")
+    return principal
 
 
 def require_admin_wallet(

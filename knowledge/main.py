@@ -23,6 +23,7 @@ from knowledge.api.routes_memory import service_router as service_memory_router
 from knowledge.api.routes_memory import owner_project_memory_router
 from knowledge.api.routes_memory import public_v1_router as v1_public_memory_router
 from knowledge.api.routes_memory import internal_v1_router as v1_internal_memory_router
+from knowledge.api.routes_migrations import router as migrations_router
 from knowledge.api.routes_ontology import router as ontology_router
 from knowledge.api.routes_ops import router as ops_router, v1_router as v1_ops_router
 from knowledge.api.routes_releases import router as releases_router
@@ -288,6 +289,7 @@ app.include_router(search_lab_router)
 app.include_router(memory_router)
 app.include_router(v1_public_memory_router)
 app.include_router(v1_internal_memory_router)
+app.include_router(migrations_router)
 app.include_router(service_memory_router)
 app.include_router(owner_project_memory_router)
 app.include_router(ontology_router)
