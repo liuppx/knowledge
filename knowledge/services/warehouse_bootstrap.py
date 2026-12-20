@@ -236,6 +236,13 @@ class WarehouseBootstrapService:
             if isinstance(payload, dict):
                 return payload
             raise WarehouseBootstrapError("warehouse 返回了无法解析的响应。", status=response.status_code, url=url, payload=payload)
+        if response.is_redirect:
+            raise WarehouseBootstrapError(
+                "Warehouse 服务将请求重定向。请把 knowledge.toml 中的 warehouse_base_url 改为最终 HTTPS 地址后重启 Knowledge。"
+                "Knowledge 不会自动转发包含钱包签名或访问令牌的请求。",
+                status=response.status_code,
+                url=url,
+            )
         message = self._extract_text(payload) or f"HTTP {response.status_code}"
         raise WarehouseBootstrapError(message, status=response.status_code, url=url, payload=payload)
 

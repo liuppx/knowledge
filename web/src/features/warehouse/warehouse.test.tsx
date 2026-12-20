@@ -70,4 +70,18 @@ describe("warehouse workbench", () => {
     await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "删除" }));
     await waitFor(() => expect(calls.some((call) => call.method === "DELETE" && call.url === "/warehouse/credentials/write")).toBe(true));
   });
+
+  it("explains the Warehouse credentials before requesting a wallet signature", async () => {
+    loginAs();
+    const calls = mockFetch(handlers());
+    renderRoutes(routes, "/warehouse");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "用钱包签名并创建凭证" }));
+    const confirmation = screen.getByRole("alertdialog");
+    expect(confirmation).toHaveTextContent("凭证不设置过期时间");
+    expect(confirmation).toHaveTextContent("Knowledge 会加密保存 Secret");
+    expect(confirmation).toHaveTextContent("不会自动吊销 Warehouse 中之前创建的凭证");
+    expect(calls.some((call) => call.method === "POST" && call.url === "/warehouse/bootstrap/challenge")).toBe(false);
+  });
 });
