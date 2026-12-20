@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import httpx
 from cryptography.hazmat.primitives import serialization
@@ -16,8 +17,8 @@ from knowledge.services.identity_issuer import IdentityIssuerResolver
 from knowledge.services.wallet_identity import IDENTITY_SCOPES, _canonical
 
 
-DID = "did:yeying:wid_12345678901234567890123456789012"
-WALLET = "0x1111111111111111111111111111111111111111"
+DID = f"did:yeying:wid_{uuid4().hex}"
+WALLET = "0x52908400098527886E0F7030069857D2E4169EE7"
 
 
 def _b64url(value: bytes) -> str:
@@ -180,6 +181,17 @@ def test_wallet_identity_login_verifies_from_node_and_consumes_session(monkeypat
         assert result.json()["data"]["did"] == DID
         assert result.json()["data"]["wallet_address"].lower() == WALLET.lower()
         assert "access_token" in result.json()["data"]
+        wallet_headers = {"Authorization": f"Bearer {result.json()['data']['access_token']}"}
+        created_kb = client.post(
+            "/kbs",
+            headers=wallet_headers,
+            json={"name": "Case-sensitive wallet identity", "description": "regression"},
+        )
+        assert created_kb.status_code == 200, created_kb.text
+        assert created_kb.json()["name"] == "Case-sensitive wallet identity"
+        listed_kbs = client.get("/kbs", headers=wallet_headers)
+        assert listed_kbs.status_code == 200
+        assert [kb["id"] for kb in listed_kbs.json()] == [created_kb.json()["id"]]
         assert issuer_calls == {"metadata": 1, "jwks": 1, "status": 1}
 
         wallet_identity.verify_credentials(identity["credentials"], DID, ["identity.email"], "https://node.example")

@@ -25,7 +25,11 @@ def get_current_wallet(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
     try:
         payload = auth_service.parse_token(credentials.credentials, expected_type="access")
-        return str(payload["wallet_address"]).lower()
+        # Wallet Identity stores the checksummed address as the wallet_users
+        # primary key. Keep the exact authenticated value so foreign-key and
+        # owner lookups use the same database identifier. SIWE addresses are
+        # already normalized to lowercase by AuthService.
+        return str(payload["wallet_address"])
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
