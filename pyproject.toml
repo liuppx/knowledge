@@ -29,6 +29,11 @@ knowledge = [
     "third_party/ragflow/deepdoc/parser/resume/entities/res/*.json",
 ]
 
+[[tool.uv.index]]
+name = "tsinghua"
+url = "https://pypi.tuna.tsinghua.edu.cn/simple/"
+default = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
