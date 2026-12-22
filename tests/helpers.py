@@ -11,7 +11,7 @@ def configure_warehouse_credentials(client: TestClient, headers: dict[str, str])
         "key_secret": "sk_test_write",
         "root_path": warehouse_app_root(),
     }
-    write_response = client.post("/warehouse/credentials/write", headers=headers, json=write_payload)
+    write_response = client.post("/api/v2/public/warehouse/credentials/write", headers=headers, json=write_payload)
     write_response.raise_for_status()
 
     read_payload = {
@@ -19,7 +19,7 @@ def configure_warehouse_credentials(client: TestClient, headers: dict[str, str])
         "key_secret": "sk_test_read",
         "root_path": warehouse_app_root(),
     }
-    read_response = client.post("/warehouse/credentials/read", headers=headers, json=read_payload)
+    read_response = client.post("/api/v2/public/warehouse/credentials/read", headers=headers, json=read_payload)
     read_response.raise_for_status()
 
     return {

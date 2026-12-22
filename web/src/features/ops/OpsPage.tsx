@@ -120,8 +120,8 @@ export function OpsPage() {
             rowKey={(task) => task.id}
             empty={<p className="muted state-row">没有失败或部分成功的任务。</p>}
             columns={[
-              { key: "id", header: "#", width: "70px", render: (task) => <Link to={`/kbs/${task.kb_id}/assets?task=${task.id}`}>{task.id}</Link> },
-              { key: "kb", header: "知识库", width: "80px", render: (task) => <Link to={`/kbs/${task.kb_id}/overview`}>#{task.kb_id}</Link> },
+              { key: "id", header: "#", width: "70px", render: (task) => <Link to={`/knowledge/${task.kb_id}/assets?task=${task.id}`}>{task.id}</Link> },
+              { key: "kb", header: "知识库", width: "80px", render: (task) => <Link to={`/knowledge/${task.kb_id}/overview`}>#{task.kb_id}</Link> },
               { key: "type", header: "类型", width: "90px", render: (task) => task.task_type },
               { key: "status", header: "状态", width: "110px", render: (task) => <Badge status={task.status} /> },
               { key: "trace", header: "trace_id", width: "150px", render: (task) => <span className="mono ellipsis" title={task.trace_id}>{task.trace_id || "—"}</span> },

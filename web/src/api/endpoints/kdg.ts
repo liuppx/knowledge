@@ -13,7 +13,7 @@ export const KDG_LAYER_LABELS: Record<string, string> = { foundation: "基础", 
 export const KDG_RELATION_LABELS: Record<KdgRelationKind, string> = { basis: "依据", "see-also": "参见", supersedes: "取代" };
 export const KDG_STATUS_LABELS: Record<string, string> = { prepared: "待签名", submitted: "等待链上确认", confirmed: "已上链", failed: "失败" };
 
-const base = (kbId: number, itemId: number) => `/kbs/${kbId}/items/${itemId}/kdg`;
+const base = (kbId: number, itemId: number) => `/api/v2/public/knowledge/${kbId}/items/${itemId}/kdg`;
 
 export const kdgApi = {
   status: (kbId: number, itemId: number) => request<KdgStatus>(base(kbId, itemId)),
@@ -24,9 +24,9 @@ export const kdgApi = {
   removeRelation: (kbId: number, itemId: number, relationId: number) =>
     request<KdgStatus>(`${base(kbId, itemId)}/relations/${relationId}`, { method: "DELETE" }),
   prepare: (kbId: number, itemId: number, pubkey: string) =>
-    request<KdgPrepareResponse>(`${base(kbId, itemId)}/prepare`, { method: "POST", json: { pubkey } }),
+    request<KdgPrepareResponse>(`${base(kbId, itemId)}:prepare`, { method: "POST", json: { pubkey } }),
   submit: (kbId: number, itemId: number, publicationId: number, signed: string, address: string) =>
-    request<KdgPublication>(`${base(kbId, itemId)}/publications/${publicationId}/submit`, { method: "POST", json: { signed, address } }),
+    request<KdgPublication>(`${base(kbId, itemId)}/publications/${publicationId}:submit`, { method: "POST", json: { signed, address } }),
   refresh: (kbId: number, itemId: number, publicationId: number) =>
-    request<KdgPublication>(`${base(kbId, itemId)}/publications/${publicationId}/refresh`, { method: "POST" }),
+    request<KdgPublication>(`${base(kbId, itemId)}/publications/${publicationId}:refresh`, { method: "POST" }),
 };

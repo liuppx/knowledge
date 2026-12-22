@@ -26,10 +26,10 @@ export const routes: RouteObject[] = [
         element: <AppShell />,
         children: [
           { index: true, element: <RootRedirect /> },
-          { path: "kbs", element: <KbIndexPage /> },
+          { path: "knowledge", element: <KbIndexPage /> },
           { path: "keys", element: <MigrationKeyPage /> },
           {
-            path: "kbs/:kbId",
+            path: "knowledge/:kbId",
             element: <KbLayout />,
             children: [
               { index: true, element: <Navigate to="overview" replace /> },

@@ -1,6 +1,7 @@
 from __future__ import annotations
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -24,7 +25,7 @@ from knowledge.services.item_contracts import ItemContractValidationError
 from knowledge.services.knowledge_items import KnowledgeItemsService, KnowledgeItemValidationService
 
 
-router = APIRouter(prefix="/kbs", tags=["items"])
+router = APIRouter(prefix="/api/v2/public/knowledge", tags=["items"])
 candidate_extraction_service = CandidateExtractionService()
 knowledge_items_service = KnowledgeItemsService()
 knowledge_item_validation_service = KnowledgeItemValidationService()
@@ -43,10 +44,10 @@ def _raise_contract_error(exc: ItemContractValidationError) -> None:
     raise HTTPException(status_code=400, detail=failure.model_dump())
 
 
-@router.post("/{kb_id}/assets/{asset_id}/generate-candidates", response_model=CandidateGenerationResponse)
+@router.post('/{kbid}/assets/{assetid}:generatecandidates', response_model=CandidateGenerationResponse)
 def generate_candidates_for_asset(
-    kb_id: int,
-    asset_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    asset_id: Annotated[int, Path(alias='assetid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> CandidateGenerationResponse:
@@ -65,10 +66,10 @@ def generate_candidates_for_asset(
     )
 
 
-@router.post("/{kb_id}/sources/{source_id}/generate-candidates", response_model=CandidateGenerationResponse)
+@router.post('/{kbid}/sources/{sourceid}:generatecandidates', response_model=CandidateGenerationResponse)
 def generate_candidates_for_source(
-    kb_id: int,
-    source_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    source_id: Annotated[int, Path(alias='sourceid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> CandidateGenerationResponse:
@@ -87,9 +88,9 @@ def generate_candidates_for_source(
     )
 
 
-@router.get("/{kb_id}/candidates", response_model=list[KnowledgeItemCandidateRead])
+@router.get('/{kbid}/candidates', response_model=list[KnowledgeItemCandidateRead])
 def list_candidates(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> list[KnowledgeItemCandidateRead]:
@@ -99,10 +100,10 @@ def list_candidates(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@router.post("/{kb_id}/candidates/{candidate_id}/accept", response_model=KnowledgeItemDetailResponse)
+@router.post('/{kbid}/candidates/{candidateid}:accept', response_model=KnowledgeItemDetailResponse)
 def accept_candidate(
-    kb_id: int,
-    candidate_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    candidate_id: Annotated[int, Path(alias='candidateid')],
     payload: CandidateAcceptRequest,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -138,10 +139,10 @@ def accept_candidate(
     )
 
 
-@router.post("/{kb_id}/candidates/{candidate_id}/reject", response_model=KnowledgeItemCandidateRead)
+@router.post('/{kbid}/candidates/{candidateid}:reject', response_model=KnowledgeItemCandidateRead)
 def reject_candidate(
-    kb_id: int,
-    candidate_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    candidate_id: Annotated[int, Path(alias='candidateid')],
     payload: CandidateRejectRequest,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -158,9 +159,9 @@ def reject_candidate(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@router.get("/{kb_id}/items", response_model=list[KnowledgeItemListRead])
+@router.get('/{kbid}/items', response_model=list[KnowledgeItemListRead])
 def list_items(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> list[KnowledgeItemListRead]:
@@ -188,9 +189,9 @@ def list_items(
     return rows
 
 
-@router.post("/{kb_id}/items/manual", response_model=KnowledgeItemDetailResponse)
+@router.post('/{kbid}/items/manual', response_model=KnowledgeItemDetailResponse)
 def create_manual_item(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     payload: ManualItemCreateRequest,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -225,10 +226,10 @@ def create_manual_item(
     )
 
 
-@router.get("/{kb_id}/items/{item_id}", response_model=KnowledgeItemDetailResponse)
+@router.get('/{kbid}/items/{itemid}', response_model=KnowledgeItemDetailResponse)
 def get_item(
-    kb_id: int,
-    item_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    item_id: Annotated[int, Path(alias='itemid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> KnowledgeItemDetailResponse:
@@ -243,10 +244,10 @@ def get_item(
     )
 
 
-@router.patch("/{kb_id}/items/{item_id}", response_model=KnowledgeItemDetailResponse)
+@router.patch('/{kbid}/items/{itemid}', response_model=KnowledgeItemDetailResponse)
 def update_item(
-    kb_id: int,
-    item_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    item_id: Annotated[int, Path(alias='itemid')],
     payload: ManualItemUpdateRequest,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),

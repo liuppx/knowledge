@@ -118,7 +118,7 @@ export function PassportLoginPage({ onAuthenticated }: Props) {
       if (!provider) throw new Error("未检测到可用钱包，请安装并解锁夜莺钱包或兼容钱包扩展。");
       setStatus("请在钱包中确认钱包身份授权...");
       const result = await loginWithWalletIdentity({
-        baseUrl: "/api/v1/public/auth",
+        baseUrl: "/api/v2/public/auth",
         sessionPath: "identity/login/sessions",
         verifyPath: "identity/login/sessions:verify",
         scopes: ["identity.basic", "identity.wallet", "identity.username", "identity.email"],

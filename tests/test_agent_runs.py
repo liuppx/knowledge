@@ -21,10 +21,10 @@ from tests.helpers import configure_warehouse_credentials
 
 
 def login(client: TestClient, account) -> dict[str, str]:
-    challenge = client.post("/auth/challenge", json={"wallet_address": account.address}).json()
+    challenge = client.post("/api/v2/public/auth:challenge", json={"wallet_address": account.address}).json()
     signed = account.sign_message(encode_defunct(text=challenge["message"]))
     response = client.post(
-        "/auth/verify",
+        "/api/v2/public/auth:verify",
         json={"wallet_address": account.address, "signature": signed.signature.hex()},
     )
     response.raise_for_status()
@@ -33,7 +33,7 @@ def login(client: TestClient, account) -> dict[str, str]:
 
 def create_principal(client: TestClient, headers: dict[str, str], service_id: str) -> tuple[dict, str]:
     response = client.post(
-        "/service-principals",
+        "/api/v2/public/service/principals",
         headers=headers,
         json={"service_id": service_id, "display_name": service_id, "identity_type": "api_key"},
     )
@@ -56,7 +56,7 @@ def test_agent_run_lifecycle_is_idempotent_and_terminal():
             "inputs": [{"kind": "warehouse_asset", "warehousePath": "/apps/knowledge.yeying.pub/uploads/source.pdf"}],
             "metadata": {"skill": "research"},
         }
-        created = client.post("/service/runs", headers=service_headers, json=create_payload)
+        created = client.post("/api/v2/internal/agents/runs", headers=service_headers, json=create_payload)
         assert created.status_code == 200
         run = created.json()
         assert run["status"] == "running"
@@ -70,18 +70,18 @@ def test_agent_run_lifecycle_is_idempotent_and_terminal():
         )
         assert manifest_path.exists()
 
-        duplicate = client.post("/service/runs", headers=service_headers, json=create_payload)
+        duplicate = client.post("/api/v2/internal/agents/runs", headers=service_headers, json=create_payload)
         assert duplicate.status_code == 200
         assert duplicate.json()["id"] == run["id"]
 
         context = [{"kind": "warehouse_asset", "warehousePath": "/apps/knowledge.yeying.pub/uploads/source.pdf", "role": "source"}]
-        updated = client.put(f"/service/runs/{run['id']}/context", headers=service_headers, json={"context": context})
+        updated = client.put(f"/api/v2/internal/agents/runs/{run['id']}/context", headers=service_headers, json={"context": context})
         assert updated.status_code == 200
         assert updated.json()["context_manifest_json"] == context
 
         artifact_content = b"# Research report\n\nVerified result.\n"
         artifact = client.post(
-            f"/service/runs/{run['id']}/artifacts",
+            f"/api/v2/internal/agents/runs/{run['id']}/artifacts",
             headers=service_headers,
             data={
                 "artifact_key": "final-report",
@@ -97,7 +97,7 @@ def test_agent_run_lifecycle_is_idempotent_and_terminal():
         assert artifact_payload["sha256"] == hashlib.sha256(artifact_content).hexdigest()
         assert artifact_payload["warehouse_path"].endswith("/artifacts/final-report.md")
 
-        completed = client.post(f"/service/runs/{run['id']}/complete", headers=service_headers, json={})
+        completed = client.post(f"/api/v2/internal/agents/runs/{run['id']}:complete", headers=service_headers, json={})
         assert completed.status_code == 200
         assert completed.json()["status"] == "completed"
         assert completed.json()["finished_at"]
@@ -105,9 +105,9 @@ def test_agent_run_lifecycle_is_idempotent_and_terminal():
         assert manifest["status"] == "completed"
         assert manifest["artifacts"][0]["key"] == "final-report"
 
-        repeated = client.post(f"/service/runs/{run['id']}/complete", headers=service_headers, json={})
+        repeated = client.post(f"/api/v2/internal/agents/runs/{run['id']}:complete", headers=service_headers, json={})
         assert repeated.status_code == 200
-        rejected = client.put(f"/service/runs/{run['id']}/context", headers=service_headers, json={"context": []})
+        rejected = client.put(f"/api/v2/internal/agents/runs/{run['id']}/context", headers=service_headers, json={"context": []})
         assert rejected.status_code == 409
 
 
@@ -117,24 +117,24 @@ def test_agent_run_is_isolated_by_principal_and_revocation():
         principal_a, key_a = create_principal(client, owner_headers, "chat-a")
         _, key_b = create_principal(client, owner_headers, "chat-b")
         created = client.post(
-            "/service/runs",
+            "/api/v2/internal/agents/runs",
             headers={"X-Service-Api-Key": key_a},
             json={"external_id": "a-1", "run_type": "research"},
         )
         assert created.status_code == 200
         run_id = created.json()["id"]
 
-        hidden = client.get(f"/service/runs/{run_id}", headers={"X-Service-Api-Key": key_b})
+        hidden = client.get(f"/api/v2/internal/agents/runs/{run_id}", headers={"X-Service-Api-Key": key_b})
         assert hidden.status_code == 404
 
         revoked = client.patch(
-            f"/service-principals/{principal_a['id']}",
+            f"/api/v2/public/service/principals/{principal_a['id']}",
             headers=owner_headers,
             json={"principal_status": "revoked"},
         )
         assert revoked.status_code == 200
         blocked = client.post(
-            "/service/runs",
+            "/api/v2/internal/agents/runs",
             headers={"X-Service-Api-Key": key_a},
             json={"external_id": "a-2", "run_type": "research"},
         )
@@ -148,7 +148,7 @@ def test_agent_run_context_rejects_ungranted_knowledge_reference_and_owner_can_r
         _, api_key = create_principal(client, owner_headers, "context-check")
         service_headers = {"X-Service-Api-Key": api_key}
         created = client.post(
-            "/service/runs",
+            "/api/v2/internal/agents/runs",
             headers=service_headers,
             json={"external_id": "context-1", "run_type": "research"},
         )
@@ -157,14 +157,14 @@ def test_agent_run_context_rejects_ungranted_knowledge_reference_and_owner_can_r
         assert run["manifest_sync_status"] == "failed"
 
         denied = client.put(
-            f"/service/runs/{run['id']}/context",
+            f"/api/v2/internal/agents/runs/{run['id']}/context",
             headers=service_headers,
             json={"context": [{"kind": "evidence", "referenceId": "999999", "role": "citation"}]},
         )
         assert denied.status_code == 409
 
         configure_warehouse_credentials(client, owner_headers)
-        retried = client.post(f"/runs/{run['id']}/manifest/retry", headers=owner_headers)
+        retried = client.post(f"/api/v2/internal/agents/runs/{run['id']}/manifest:retry", headers=owner_headers)
         assert retried.status_code == 200
         assert retried.json()["manifest_sync_status"] == "synced"
 
@@ -178,7 +178,7 @@ def test_spreadsheet_analysis_run_is_processed_by_worker():
         service_headers = {"X-Service-Api-Key": api_key}
         csv_content = b"region,amount,active\neast,42,true\nwest,18,false\neast,,true\n"
         upload = client.post(
-            "/warehouse/upload",
+            "/api/v2/public/warehouse:upload",
             headers=owner_headers,
             data={"target_dir": "/apps/knowledge.yeying.pub/uploads"},
             files={"file": ("sales.csv", csv_content, "text/csv")},
@@ -186,7 +186,7 @@ def test_spreadsheet_analysis_run_is_processed_by_worker():
         assert upload.status_code == 200
         source_path = upload.json()["warehouse_path"]
         created = client.post(
-            "/service/runs",
+            "/api/v2/internal/agents/runs",
             headers=service_headers,
             json={
                 "session_id": "chat-session-csv",
@@ -214,21 +214,21 @@ def test_spreadsheet_analysis_run_is_processed_by_worker():
         run = created.json()
         assert run["status"] == "queued"
 
-        inputs = client.get(f"/service/runs/{run['id']}/inputs", headers=service_headers)
+        inputs = client.get(f"/api/v2/internal/agents/runs/{run['id']}/inputs", headers=service_headers)
         assert inputs.status_code == 200
         assert inputs.json()[0]["sha256"] == ""
 
         for _ in range(10):
-            if client.get(f"/service/runs/{run['id']}", headers=service_headers).json()["status"] == "completed":
+            if client.get(f"/api/v2/internal/agents/runs/{run['id']}", headers=service_headers).json()["status"] == "completed":
                 break
             Worker().process_once()
 
-        completed = client.get(f"/service/runs/{run['id']}", headers=service_headers)
+        completed = client.get(f"/api/v2/internal/agents/runs/{run['id']}", headers=service_headers)
         assert completed.status_code == 200
         assert completed.json()["status"] == "completed"
-        frozen_inputs = client.get(f"/service/runs/{run['id']}/inputs", headers=service_headers).json()
+        frozen_inputs = client.get(f"/api/v2/internal/agents/runs/{run['id']}/inputs", headers=service_headers).json()
         assert frozen_inputs[0]["sha256"] == hashlib.sha256(csv_content).hexdigest()
-        events = client.get(f"/service/runs/{run['id']}/events", headers=service_headers).json()
+        events = client.get(f"/api/v2/internal/agents/runs/{run['id']}/events", headers=service_headers).json()
         assert [item["event_type"] for item in events] == [
             "run.queued",
             "run.started",
@@ -240,7 +240,7 @@ def test_spreadsheet_analysis_run_is_processed_by_worker():
         ]
         assert [item["sequence"] for item in events] == list(range(1, len(events) + 1))
         streamed = client.get(
-            f"/service/runs/{run['id']}/events",
+            f"/api/v2/internal/agents/runs/{run['id']}/events",
             headers={**service_headers, "Accept": "text/event-stream"},
         )
         assert streamed.status_code == 200
@@ -249,7 +249,7 @@ def test_spreadsheet_analysis_run_is_processed_by_worker():
             line for line in streamed.text.splitlines() if line.startswith("id: ")
         ]
         resumed = client.get(
-            f"/service/runs/{run['id']}/events",
+            f"/api/v2/internal/agents/runs/{run['id']}/events",
             headers={
                 **service_headers,
                 "Accept": "text/event-stream",
@@ -260,10 +260,10 @@ def test_spreadsheet_analysis_run_is_processed_by_worker():
         assert [f"id: {item['sequence']}" for item in events[3:]] == [
             line for line in resumed.text.splitlines() if line.startswith("id: ")
         ]
-        steps = client.get(f"/service/runs/{run['id']}/steps", headers=service_headers).json()
+        steps = client.get(f"/api/v2/internal/agents/runs/{run['id']}/steps", headers=service_headers).json()
         assert [item["step_type"] for item in steps] == ["resolve", "profile", "plan", "execute", "publish"]
         assert all(item["status"] == "completed" for item in steps)
-        artifacts = client.get(f"/service/runs/{run['id']}/artifacts", headers=service_headers).json()
+        artifacts = client.get(f"/api/v2/internal/agents/runs/{run['id']}/artifacts", headers=service_headers).json()
         assert {item["artifact_key"] for item in artifacts} == {
             "analysis-plan",
             "chart",
@@ -318,14 +318,14 @@ def test_spreadsheet_worker_stops_after_cancellation_at_stage_boundary(monkeypat
         configure_warehouse_credentials(client, owner_headers)
         csv_content = b"region,amount\neast,42\nwest,18\n"
         upload = client.post(
-            "/warehouse/upload",
+            "/api/v2/public/warehouse:upload",
             headers=owner_headers,
             data={"target_dir": "/apps/knowledge.yeying.pub/uploads"},
             files={"file": ("sales.csv", csv_content, "text/csv")},
         )
         assert upload.status_code == 200
         created = client.post(
-            "/api/v1/public/analyses",
+            "/api/v2/public/analyses",
             headers=owner_headers,
             json={"warehouse_path": upload.json()["warehouse_path"], "intent": "检查销售数据结构"},
         )
@@ -340,26 +340,26 @@ def test_spreadsheet_worker_stops_after_cancellation_at_stage_boundary(monkeypat
             if candidate_run_id == run_id:
                 matching_run_checks += 1
                 if matching_run_checks == 2:
-                    response = client.post(f"/api/v1/public/analyses/{run_id}:cancel", headers=owner_headers)
+                    response = client.post(f"/api/v2/public/analyses/{run_id}:cancel", headers=owner_headers)
                     assert response.status_code == 200
             return ensure_active(db, candidate_run_id)
 
         monkeypatch.setattr(SpreadsheetAnalysisService, "_ensure_run_active", staticmethod(ensure_active_after_cancel))
         for _ in range(10):
-            if client.get(f"/api/v1/public/analyses/{run_id}", headers=owner_headers).json()["status"] == "cancelled":
+            if client.get(f"/api/v2/public/analyses/{run_id}", headers=owner_headers).json()["status"] == "cancelled":
                 break
             Worker().process_once()
 
-        run = client.get(f"/api/v1/public/analyses/{run_id}", headers=owner_headers).json()
+        run = client.get(f"/api/v2/public/analyses/{run_id}", headers=owner_headers).json()
         assert run["status"] == "cancelled"
-        events = client.get(f"/api/v1/public/analyses/{run_id}/events", headers=owner_headers).json()
+        events = client.get(f"/api/v2/public/analyses/{run_id}/events", headers=owner_headers).json()
         event_types = [event["event_type"] for event in events]
         assert event_types.count("run.cancelled") == 1
         assert "run.completed" not in event_types
         assert "run.failed" not in event_types
         progress_stages = [event["stage"] for event in events if event["event_type"] == "run.progress"]
         assert progress_stages == ["profile"]
-        assert client.get(f"/api/v1/public/analyses/{run_id}/artifacts", headers=owner_headers).json() == []
+        assert client.get(f"/api/v2/public/analyses/{run_id}/artifacts", headers=owner_headers).json() == []
         with session_scope() as db:
             steps = list(db.scalars(select(AgentRunStep).where(AgentRunStep.run_id == run_id).order_by(AgentRunStep.sequence)))
             step_statuses = [step.status for step in steps]
@@ -371,7 +371,7 @@ def test_spreadsheet_analysis_rejects_non_spreadsheet_input():
         owner_headers = login(client, Account.create())
         _, api_key = create_principal(client, owner_headers, "spreadsheet-validation")
         response = client.post(
-            "/service/runs",
+            "/api/v2/internal/agents/runs",
             headers={"X-Service-Api-Key": api_key},
             json={
                 "run_type": "spreadsheet_analysis",
@@ -379,7 +379,7 @@ def test_spreadsheet_analysis_rejects_non_spreadsheet_input():
             },
         )
         assert response.status_code == 400
-        assert "CSV or XLSX" in response.json()["detail"]
+        assert "CSV or XLSX" in response.json()["message"]
 
 
 def test_spreadsheet_analysis_profiles_basic_xlsx_without_executing_formulas():

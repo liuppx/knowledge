@@ -12,11 +12,11 @@ from knowledge.main import app
 
 
 def _login(client: TestClient, account) -> str:
-    challenge = client.post("/auth/challenge", json={"wallet_address": account.address}).json()
+    challenge = client.post("/api/v2/public/auth:challenge", json={"wallet_address": account.address}).json()
     message = encode_defunct(text=challenge["message"])
     signed = Account.sign_message(message, account.key)
     verify = client.post(
-        "/auth/verify",
+        "/api/v2/public/auth:verify",
         json={"wallet_address": account.address, "signature": signed.signature.hex()},
     )
     verify.raise_for_status()
@@ -38,7 +38,7 @@ def _create_manual_item(
     payload: dict,
 ) -> tuple[int, int]:
     created = client.post(
-        f"/kbs/{kb_id}/items/manual",
+        f"/api/v2/public/knowledge/{kb_id}/items/manual",
         headers=headers,
         json={
             "title": title,
@@ -62,7 +62,7 @@ def _update_manual_item(
     payload: dict,
 ) -> int:
     updated = client.patch(
-        f"/kbs/{kb_id}/items/{item_id}",
+        f"/api/v2/public/knowledge/{kb_id}/items/{item_id}",
         headers=headers,
         json={
             "statement": statement,
@@ -75,7 +75,7 @@ def _update_manual_item(
 
 def _publish_release(client: TestClient, headers: dict[str, str], kb_id: int, *, version: str, release_note: str) -> dict:
     response = client.post(
-        f"/kbs/{kb_id}/releases",
+        f"/api/v2/public/knowledge/{kb_id}/releases",
         headers=headers,
         json={"version": version, "release_note": release_note},
     )
@@ -94,7 +94,7 @@ def _hotfix_release(
     knowledge_item_ids: list[int],
 ) -> dict:
     response = client.post(
-        f"/kbs/{kb_id}/releases/{base_release_id}/hotfix",
+        f"/api/v2/public/knowledge/{kb_id}/releases/{base_release_id}:hotfix",
         headers=headers,
         json={
             "version": version,
@@ -114,7 +114,7 @@ def _create_service_principal(
     display_name: str,
 ) -> tuple[dict, str]:
     response = client.post(
-        "/service-principals",
+        "/api/v2/public/service/principals",
         headers=headers,
         json={
             "service_id": service_id,
@@ -149,7 +149,7 @@ def _create_grant(
         body["pinned_release_id"] = pinned_release_id
     if expires_at is not None:
         body["expires_at"] = expires_at
-    response = client.post(f"/kbs/{kb_id}/grants", headers=headers, json=body)
+    response = client.post(f"/api/v2/public/knowledge/{kb_id}/grants", headers=headers, json=body)
     response.raise_for_status()
     return response.json()
 
@@ -170,13 +170,13 @@ def test_api_key_service_principal_is_returned_once_and_can_be_verified():
         assert principal["principal_status"] == "active"
         assert raw_api_key
 
-        listed = client.get("/service-principals", headers=headers)
+        listed = client.get("/api/v2/public/service/principals", headers=headers)
         listed.raise_for_status()
         listed_payload = listed.json()
         assert any(item["id"] == principal["id"] for item in listed_payload)
         assert all("api_key" not in item for item in listed_payload)
 
-        verified = client.post("/service-principals/verify", headers=headers, json={"api_key": raw_api_key})
+        verified = client.post("/api/v2/public/service/principals:verify", headers=headers, json={"api_key": raw_api_key})
         verified.raise_for_status()
         verified_payload = verified.json()
         assert verified_payload["principal"]["id"] == principal["id"]
@@ -184,14 +184,14 @@ def test_api_key_service_principal_is_returned_once_and_can_be_verified():
         assert "api_key" not in verified_payload["principal"]
 
         disabled = client.patch(
-            f"/service-principals/{principal['id']}",
+            f"/api/v2/public/service/principals/{principal['id']}",
             headers=headers,
             json={"principal_status": "disabled"},
         )
         disabled.raise_for_status()
         assert disabled.json()["principal_status"] == "disabled"
 
-        verify_disabled = client.post("/service-principals/verify", headers=headers, json={"api_key": raw_api_key})
+        verify_disabled = client.post("/api/v2/public/service/principals:verify", headers=headers, json={"api_key": raw_api_key})
         assert verify_disabled.status_code >= 400
 
 
@@ -200,7 +200,7 @@ def test_service_grants_support_latest_published_pinned_release_and_lifecycle_st
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        kb_id = client.post("/kbs", headers=headers, json={"name": "Grant KB", "description": "grant"}).json()["id"]
+        kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Grant KB", "description": "grant"}).json()["id"]
 
         item_id, revision_v1 = _create_manual_item(
             client,
@@ -279,7 +279,7 @@ def test_service_grants_support_latest_published_pinned_release_and_lifecycle_st
             expires_at=_iso_utc(datetime.now(timezone.utc) - timedelta(days=1)),
         )
 
-        listed = client.get(f"/kbs/{kb_id}/grants", headers=headers)
+        listed = client.get(f"/api/v2/public/knowledge/{kb_id}/grants", headers=headers)
         listed.raise_for_status()
         grants = {item["id"]: item for item in listed.json()}
         assert grants[latest_grant["id"]]["release_selection_mode"] == "latest_published"
@@ -288,7 +288,7 @@ def test_service_grants_support_latest_published_pinned_release_and_lifecycle_st
         assert grants[expired_grant["id"]]["grant_status"] == "expired"
 
         suspended = client.patch(
-            f"/kbs/{kb_id}/grants/{latest_grant['id']}",
+            f"/api/v2/public/knowledge/{kb_id}/grants/{latest_grant['id']}",
             headers=headers,
             json={"grant_status": "suspended"},
         )
@@ -296,7 +296,7 @@ def test_service_grants_support_latest_published_pinned_release_and_lifecycle_st
         assert suspended.json()["grant_status"] == "suspended"
 
         revoked = client.patch(
-            f"/kbs/{kb_id}/grants/{pinned_grant['id']}",
+            f"/api/v2/public/knowledge/{kb_id}/grants/{pinned_grant['id']}",
             headers=headers,
             json={"grant_status": "revoked", "revoked_by": account.address},
         )
@@ -306,11 +306,11 @@ def test_service_grants_support_latest_published_pinned_release_and_lifecycle_st
         assert str(revoked_payload["revoked_by"]).lower() == account.address.lower()
         assert revoked_payload["revoked_at"] is not None
 
-        verify_latest = client.post("/service-principals/verify", headers=headers, json={"api_key": latest_api_key})
+        verify_latest = client.post("/api/v2/public/service/principals:verify", headers=headers, json={"api_key": latest_api_key})
         verify_latest.raise_for_status()
         assert verify_latest.json()["principal"]["id"] == latest_principal["id"]
 
-        verify_pinned = client.post("/service-principals/verify", headers=headers, json={"api_key": pinned_api_key})
+        verify_pinned = client.post("/api/v2/public/service/principals:verify", headers=headers, json={"api_key": pinned_api_key})
         verify_pinned.raise_for_status()
         assert verify_pinned.json()["principal"]["id"] == pinned_principal["id"]
 
@@ -320,7 +320,7 @@ def test_pinned_release_remains_stable_after_current_release_changes():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        kb_id = client.post("/kbs", headers=headers, json={"name": "Pinned KB", "description": "pinned"}).json()["id"]
+        kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Pinned KB", "description": "pinned"}).json()["id"]
 
         item_id, revision_v1 = _create_manual_item(
             client,
@@ -370,14 +370,14 @@ def test_pinned_release_remains_stable_after_current_release_changes():
         assert release_2["items"][0]["knowledge_item_revision_id"] == revision_v2
         assert release_1["items"][0]["knowledge_item_revision_id"] == revision_v1
 
-        listed = client.get(f"/kbs/{kb_id}/grants", headers=headers)
+        listed = client.get(f"/api/v2/public/knowledge/{kb_id}/grants", headers=headers)
         listed.raise_for_status()
         listed_payload = {item["id"]: item for item in listed.json()}
         assert listed_payload[pinned_grant["id"]]["pinned_release_id"] == release_1_id
         assert listed_payload[pinned_grant["id"]]["release_selection_mode"] == "pinned_release"
 
-        service_grants = client.get("/service/grants", headers={"X-Service-Api-Key": pinned_api_key})
-        service_kbs = client.get("/service/kbs", headers={"X-Service-Api-Key": pinned_api_key})
+        service_grants = client.get("/api/v2/internal/grants", headers={"X-Service-Api-Key": pinned_api_key})
+        service_kbs = client.get("/api/v2/internal/knowledge", headers={"X-Service-Api-Key": pinned_api_key})
         if service_grants.status_code == 404 or service_kbs.status_code == 404:
             pytest.skip("service introspection routes not implemented")
         service_grants.raise_for_status()
@@ -393,7 +393,7 @@ def test_service_grant_rejects_invalid_default_result_mode():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        kb_id = client.post("/kbs", headers=headers, json={"name": "Invalid Grant KB", "description": "invalid-grant"}).json()["id"]
+        kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Invalid Grant KB", "description": "invalid-grant"}).json()["id"]
         principal, _raw_api_key = _create_service_principal(
             client,
             headers,
@@ -402,7 +402,7 @@ def test_service_grant_rejects_invalid_default_result_mode():
         )
 
         created = client.post(
-            f"/kbs/{kb_id}/grants",
+            f"/api/v2/public/knowledge/{kb_id}/grants",
             headers=headers,
             json={
                 "service_principal_id": principal["id"],
@@ -411,4 +411,4 @@ def test_service_grant_rejects_invalid_default_result_mode():
             },
         )
         assert created.status_code == 400
-        assert "default_result_mode" in created.json()["detail"]
+        assert "default_result_mode" in created.json()["message"]

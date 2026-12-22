@@ -16,13 +16,13 @@ export const RELEASE_SELECTION_MODES = [
 
 export const grantsApi = {
   principals: {
-    list: () => request<ServicePrincipal[]>("/service-principals"),
-    create: (payload: ServicePrincipalCreateRequest) => request<ServicePrincipalCreateResponse>("/service-principals", { method: "POST", json: payload }),
-    update: (principalId: number, payload: ServicePrincipalUpdateRequest) => request<ServicePrincipal>(`/service-principals/${principalId}`, { method: "PATCH", json: payload }),
+    list: () => request<ServicePrincipal[]>("/api/v2/public/service/principals"),
+    create: (payload: ServicePrincipalCreateRequest) => request<ServicePrincipalCreateResponse>("/api/v2/public/service/principals", { method: "POST", json: payload }),
+    update: (principalId: number, payload: ServicePrincipalUpdateRequest) => request<ServicePrincipal>(`/api/v2/public/service/principals/${principalId}`, { method: "PATCH", json: payload }),
   },
   grants: {
-    list: (kbId: number) => request<ServiceGrant[]>(`/kbs/${kbId}/grants`),
-    create: (kbId: number, payload: ServiceGrantCreateRequest) => request<ServiceGrant>(`/kbs/${kbId}/grants`, { method: "POST", json: payload }),
-    update: (kbId: number, grantId: number, payload: ServiceGrantUpdateRequest) => request<ServiceGrant>(`/kbs/${kbId}/grants/${grantId}`, { method: "PATCH", json: payload }),
+    list: (kbId: number) => request<ServiceGrant[]>(`/api/v2/public/knowledge/${kbId}/grants`),
+    create: (kbId: number, payload: ServiceGrantCreateRequest) => request<ServiceGrant>(`/api/v2/public/knowledge/${kbId}/grants`, { method: "POST", json: payload }),
+    update: (kbId: number, grantId: number, payload: ServiceGrantUpdateRequest) => request<ServiceGrant>(`/api/v2/public/knowledge/${kbId}/grants/${grantId}`, { method: "PATCH", json: payload }),
   },
 };

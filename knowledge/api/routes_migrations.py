@@ -1,8 +1,9 @@
 from __future__ import annotations
+from typing import Annotated
 
 import re
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, Path
 from sqlalchemy.orm import Session
 
 from knowledge.api.deps import get_migration_principal
@@ -26,7 +27,7 @@ from knowledge.services.memory import MemoryService
 from knowledge.services.warehouse_scope import ensure_current_app_path, warehouse_app_path
 
 
-router = APIRouter(prefix="/api/v1/internal/migrations", tags=["session_migration"])
+router = APIRouter(prefix="/api/v2/internal/migrations", tags=["session_migration"])
 memory_service = MemoryService()
 
 
@@ -41,7 +42,7 @@ def migration_whoami(principal=Depends(get_migration_principal)) -> dict:
     }
 
 
-@router.post("/kbs", response_model=KBResponse)
+@router.post("/knowledge", response_model=KBResponse)
 def create_migration_kb(
     payload: KBCreateRequest,
     principal=Depends(get_migration_principal),
@@ -50,9 +51,9 @@ def create_migration_kb(
     return create_kb(payload, principal.owner_wallet_address, db)
 
 
-@router.post("/kbs/{kb_id}/sessions/upload", response_model=UploadResponse)
+@router.post('/knowledge/{kbid}/sessions:upload', response_model=UploadResponse)
 async def upload_migration_session(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     file: UploadFile = File(...),
     target_dir: str = Form(...),
     principal=Depends(get_migration_principal),
@@ -70,9 +71,9 @@ async def upload_migration_session(
     return await upload_to_app_dir(file, target_dir, principal.owner_wallet_address, db)
 
 
-@router.post("/kbs/{kb_id}/bindings", response_model=SourceBindingResponse)
+@router.post('/knowledge/{kbid}/bindings', response_model=SourceBindingResponse)
 def create_migration_binding(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     payload: SourceBindingCreateRequest,
     principal=Depends(get_migration_principal),
     db: Session = Depends(get_db),
@@ -82,9 +83,9 @@ def create_migration_binding(
     return create_binding(kb_id, payload, principal.owner_wallet_address, db)
 
 
-@router.post("/kbs/{kb_id}/tasks/import-from-bindings", response_model=TaskResponse)
+@router.post('/knowledge/{kbid}/tasks:importfrombindings', response_model=TaskResponse)
 def create_migration_import_task(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     payload: BindingTaskCreateRequest,
     principal=Depends(get_migration_principal),
     db: Session = Depends(get_db),
@@ -105,9 +106,9 @@ def create_migration_import_task(
     return task
 
 
-@router.get("/tasks/{task_id}", response_model=TaskResponse)
+@router.get('/tasks/{taskid}', response_model=TaskResponse)
 def get_migration_task(
-    task_id: int,
+    task_id: Annotated[int, Path(alias='taskid')],
     principal=Depends(get_migration_principal),
     db: Session = Depends(get_db),
 ):

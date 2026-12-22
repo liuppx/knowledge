@@ -200,7 +200,7 @@ class UnitEmbeddingRecord(Base):
     vector per governed unit — an evidence unit (``unit_kind="evidence"``,
     ``unit_id`` = ``evidence_units.id``) or a formal knowledge item revision
     (``unit_kind="formal"``, ``unit_id`` = ``knowledge_item_revisions.id``). It
-    powers vector recall for the ``/service/search*`` endpoints, which return
+    powers vector recall for the ``/api/v2/internal/search*`` endpoints, which return
     those governed units rather than chunks. ``unit_id`` is polymorphic, so it is
     a plain integer rather than a foreign key.
     """

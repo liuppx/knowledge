@@ -8,11 +8,11 @@ export type KBStats = Schema<"KBStatsResponse">;
 export type KBWorkbench = Schema<"KBWorkbenchResponse">;
 
 export const kbsApi = {
-  list: () => request<KnowledgeBase[]>("/kbs"),
-  get: (kbId: number) => request<KnowledgeBase>(`/kbs/${kbId}`),
-  create: (payload: KBCreateRequest) => request<KnowledgeBase>("/kbs", { method: "POST", json: payload }),
-  update: (kbId: number, payload: KBUpdateRequest) => request<KnowledgeBase>(`/kbs/${kbId}`, { method: "PATCH", json: payload }),
-  remove: (kbId: number) => request<unknown>(`/kbs/${kbId}`, { method: "DELETE" }),
-  stats: (kbId: number) => request<KBStats>(`/kbs/${kbId}/stats`),
-  workbench: (kbId: number) => request<KBWorkbench>(`/kbs/${kbId}/workbench`),
+  list: () => request<KnowledgeBase[]>("/api/v2/public/knowledge"),
+  get: (kbId: number) => request<KnowledgeBase>(`/api/v2/public/knowledge/${kbId}`),
+  create: (payload: KBCreateRequest) => request<KnowledgeBase>("/api/v2/public/knowledge", { method: "POST", json: payload }),
+  update: (kbId: number, payload: KBUpdateRequest) => request<KnowledgeBase>(`/api/v2/public/knowledge/${kbId}`, { method: "PATCH", json: payload }),
+  remove: (kbId: number) => request<unknown>(`/api/v2/public/knowledge/${kbId}`, { method: "DELETE" }),
+  stats: (kbId: number) => request<KBStats>(`/api/v2/public/knowledge/${kbId}/stats`),
+  workbench: (kbId: number) => request<KBWorkbench>(`/api/v2/public/knowledge/${kbId}/workbench`),
 };

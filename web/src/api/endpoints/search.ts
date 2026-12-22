@@ -21,8 +21,8 @@ export const SEARCH_MODES = [
 ] as const;
 
 export const searchApi = {
-  compare: (kbId: number, payload: SearchLabCompareRequest) => request<SearchLabCompareResponse>(`/kbs/${kbId}/search-lab/compare`, { method: "POST", json: payload }),
-  retrievalLogs: (kbId: number, limit = 50) => request<RetrievalLog[]>(`/kbs/${kbId}/retrieval-logs`, { query: { limit } }),
-  retrievalLog: (kbId: number, logId: number) => request<RetrievalLog>(`/kbs/${kbId}/retrieval-logs/${logId}`),
-  sourceGovernance: (kbId: number) => request<SourceGovernance>(`/kbs/${kbId}/source-governance`),
+  compare: (kbId: number, payload: SearchLabCompareRequest) => request<SearchLabCompareResponse>(`/api/v2/public/knowledge/${kbId}/search:compare`, { method: "POST", json: payload }),
+  retrievalLogs: (kbId: number, limit = 50) => request<RetrievalLog[]>(`/api/v2/public/knowledge/${kbId}/retrieval/logs`, { query: { limit } }),
+  retrievalLog: (kbId: number, logId: number) => request<RetrievalLog>(`/api/v2/public/knowledge/${kbId}/retrieval/logs/${logId}`),
+  sourceGovernance: (kbId: number) => request<SourceGovernance>(`/api/v2/public/knowledge/${kbId}/governance/sources`),
 };

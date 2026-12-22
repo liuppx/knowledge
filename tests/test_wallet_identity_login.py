@@ -116,7 +116,7 @@ def _configure_identity(monkeypatch, identity: dict) -> tuple[dict[str, str], di
     settings = routes_auth.passport_service.settings
     monkeypatch.setattr(settings, "identity_node_url", "https://node.example")
     monkeypatch.setattr(settings, "identity_app_id", "knowledge-test")
-    monkeypatch.setattr(settings, "identity_redirect_uri", "http://testserver/auth/passport/callback")
+    monkeypatch.setattr(settings, "identity_redirect_uri", "http://testserver/api/v2/public/auth/passport/callback")
     status_map = {
         f"credential-{kind}": "active"
         for kind in ("WalletAccountCredential", "UsernameCredential", "EmailCredential")
@@ -129,12 +129,12 @@ def _configure_identity(monkeypatch, identity: dict) -> tuple[dict[str, str], di
             return httpx.Response(200, json={
                 "issuer": identity["issuer"],
                 "jwks_uri": "https://node.example/.well-known/jwks.json",
-                "credential_status_uri": "https://node.example/api/v1/public/identity/credentials/status",
+                "credential_status_uri": "https://node.example/api/v2/public/identity/credentials/status",
             })
         if request.url.path == "/.well-known/jwks.json":
             calls["jwks"] += 1
             return httpx.Response(200, json=identity["jwks"])
-        if request.url.path == "/api/v1/public/identity/credentials/status":
+        if request.url.path == "/api/v2/public/identity/credentials/status":
             calls["status"] += 1
             body = json.loads(request.content)
             assert body["issuer"] == identity["issuer"]
@@ -164,7 +164,7 @@ def test_wallet_identity_login_verifies_from_node_and_consumes_session(monkeypat
 
     monkeypatch.setattr(routes_auth.passport_service, "_node_request", unexpected_node_request)
     with TestClient(app) as client:
-        created_response = client.post("/api/v1/public/auth/identity/login/sessions")
+        created_response = client.post("/api/v2/public/auth/identity/login/sessions")
         assert created_response.status_code == 200
         envelope = created_response.json()
         assert envelope["code"] == 0
@@ -173,7 +173,7 @@ def test_wallet_identity_login_verifies_from_node_and_consumes_session(monkeypat
         assert created["audience"] == "http://testserver"
         assert "request_id" not in created
 
-        result = client.post("/api/v1/public/auth/identity/login/sessions:verify", json={
+        result = client.post("/api/v2/public/auth/identity/login/sessions:verify", json={
             "session_id": created["session_id"],
             "presentation": identity["presentation"](created["audience"], created["nonce"]),
         })
@@ -184,14 +184,14 @@ def test_wallet_identity_login_verifies_from_node_and_consumes_session(monkeypat
         assert "access_token" in result.json()["data"]
         wallet_headers = {"Authorization": f"Bearer {result.json()['data']['access_token']}"}
         created_kb = client.post(
-            "/kbs",
+            "/api/v2/public/knowledge",
             headers=wallet_headers,
             json={"name": "Case-sensitive wallet identity", "description": "regression"},
         )
         assert created_kb.status_code == 200, created_kb.text
         assert created_kb.json()["name"] == "Case-sensitive wallet identity"
         refreshed = client.post(
-            "/api/v1/public/auth/tokens:refresh",
+            "/api/v2/public/auth/tokens:refresh",
             json={"refresh_token": result.json()["data"]["refresh_token"]},
         )
         assert refreshed.status_code == 200
@@ -199,13 +199,13 @@ def test_wallet_identity_login_verifies_from_node_and_consumes_session(monkeypat
         assert refreshed.json()["token"] == refreshed.json()["access_token"]
         refreshed_headers = {"Authorization": f"Bearer {refreshed.json()['access_token']}"}
         second_kb = client.post(
-            "/kbs",
+            "/api/v2/public/knowledge",
             headers=refreshed_headers,
             json={"name": "After wallet identity token refresh", "description": "regression"},
         )
         assert second_kb.status_code == 200, second_kb.text
         principal = client.post(
-            "/service-principals",
+            "/api/v2/public/service/principals",
             headers=refreshed_headers,
             json={
                 "service_id": f"identity-test-{uuid4().hex[:8]}",
@@ -215,7 +215,7 @@ def test_wallet_identity_login_verifies_from_node_and_consumes_session(monkeypat
         )
         assert principal.status_code == 200, principal.text
         assert principal.json()["principal"]["owner_wallet_address"] == WALLET
-        listed_kbs = client.get("/kbs", headers=refreshed_headers)
+        listed_kbs = client.get("/api/v2/public/knowledge", headers=refreshed_headers)
         assert listed_kbs.status_code == 200
         assert [kb["id"] for kb in listed_kbs.json()] == [second_kb.json()["id"], created_kb.json()["id"]]
         assert issuer_calls == {"metadata": 1, "jwks": 1, "status": 1}
@@ -223,7 +223,7 @@ def test_wallet_identity_login_verifies_from_node_and_consumes_session(monkeypat
         wallet_identity.verify_credentials(identity["credentials"], DID, ["identity.email"], "https://node.example")
         assert issuer_calls == {"metadata": 1, "jwks": 1, "status": 1}
 
-        replay = client.post("/api/v1/public/auth/identity/login/sessions:verify", json={
+        replay = client.post("/api/v2/public/auth/identity/login/sessions:verify", json={
             "session_id": created["session_id"],
             "presentation": identity["presentation"](created["audience"], created["nonce"]),
         })
@@ -236,8 +236,8 @@ def test_wallet_identity_login_rejects_wrong_audience_before_authentication(monk
     identity = _identity_bundle()
     _, issuer_calls = _configure_identity(monkeypatch, identity)
     with TestClient(app) as client:
-        created = client.post("/auth/identity/login/session").json()["data"]
-        rejected = client.post("/auth/identity/login/verify", json={
+        created = client.post("/api/v2/public/auth/identity/login/sessions").json()["data"]
+        rejected = client.post("/api/v2/public/auth/identity/login/sessions:verify", json={
             "session_id": created["session_id"],
             "presentation": identity["presentation"]("https://attacker.example", created["nonce"]),
         })
@@ -250,15 +250,15 @@ def test_wallet_identity_login_rejects_invalid_presentation_proof(monkeypatch) -
     identity = _identity_bundle()
     _, issuer_calls = _configure_identity(monkeypatch, identity)
     with TestClient(app) as client:
-        created = client.post("/auth/identity/login/session").json()["data"]
+        created = client.post("/api/v2/public/auth/identity/login/sessions").json()["data"]
         presentation = identity["presentation"](created["audience"], created["nonce"])
         presentation["proof"]["proofValue"] = "invalid-proof"
-        rejected = client.post("/auth/identity/login/verify", json={
+        rejected = client.post("/api/v2/public/auth/identity/login/sessions:verify", json={
             "session_id": created["session_id"],
             "presentation": presentation,
         })
         assert rejected.status_code == 400
-        assert rejected.json()["code"] == 1
+        assert rejected.json()["code"] == "INVALID_ARGUMENT"
         assert rejected.json()["message"] == "IDENTITY_PRESENTATION_PROOF_INVALID"
         assert issuer_calls == {"metadata": 0, "jwks": 0, "status": 0}
 
@@ -268,8 +268,8 @@ def test_wallet_identity_login_rejects_revoked_issuer_credential(monkeypatch) ->
     statuses, _ = _configure_identity(monkeypatch, identity)
     statuses["credential-EmailCredential"] = "revoked"
     with TestClient(app) as client:
-        created = client.post("/auth/identity/login/session").json()["data"]
-        rejected = client.post("/auth/identity/login/verify", json={
+        created = client.post("/api/v2/public/auth/identity/login/sessions").json()["data"]
+        rejected = client.post("/api/v2/public/auth/identity/login/sessions:verify", json={
             "session_id": created["session_id"],
             "presentation": identity["presentation"](created["audience"], created["nonce"]),
         })

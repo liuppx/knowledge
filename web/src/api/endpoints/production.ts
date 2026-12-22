@@ -25,26 +25,26 @@ export type Scope = { kind: "source" | "asset"; id: number };
 
 export const productionApi = {
   evidence: {
-    list: (kbId: number, filters: EvidenceFilters = {}) => request<Evidence[]>(`/kbs/${kbId}/evidence`, { query: filters }),
-    get: (kbId: number, evidenceId: number) => request<Evidence>(`/kbs/${kbId}/evidence/${evidenceId}`),
+    list: (kbId: number, filters: EvidenceFilters = {}) => request<Evidence[]>(`/api/v2/public/knowledge/${kbId}/evidence`, { query: filters }),
+    get: (kbId: number, evidenceId: number) => request<Evidence>(`/api/v2/public/knowledge/${kbId}/evidence/${evidenceId}`),
     build: (kbId: number, scope: Scope) =>
-      request<EvidenceBuildResponse>(`/kbs/${kbId}/${scope.kind === "source" ? "sources" : "assets"}/${scope.id}/build-evidence`, { method: "POST" }),
-    reindexUnits: (kbId: number) => request<UnitReindexResponse>(`/kbs/${kbId}/reindex-units`, { method: "POST" }),
+      request<EvidenceBuildResponse>(`/api/v2/public/knowledge/${kbId}/${scope.kind === "source" ? "sources" : "assets"}/${scope.id}:buildevidence`, { method: "POST" }),
+    reindexUnits: (kbId: number) => request<UnitReindexResponse>(`/api/v2/public/knowledge/${kbId}/units:reindex`, { method: "POST" }),
   },
   candidates: {
-    list: (kbId: number) => request<Candidate[]>(`/kbs/${kbId}/candidates`),
+    list: (kbId: number) => request<Candidate[]>(`/api/v2/public/knowledge/${kbId}/candidates`),
     generate: (kbId: number, scope: Scope) =>
-      request<CandidateGenerationResponse>(`/kbs/${kbId}/${scope.kind === "source" ? "sources" : "assets"}/${scope.id}/generate-candidates`, { method: "POST" }),
+      request<CandidateGenerationResponse>(`/api/v2/public/knowledge/${kbId}/${scope.kind === "source" ? "sources" : "assets"}/${scope.id}:generatecandidates`, { method: "POST" }),
     accept: (kbId: number, candidateId: number, payload: CandidateAcceptRequest) =>
-      request<KnowledgeItemDetail>(`/kbs/${kbId}/candidates/${candidateId}/accept`, { method: "POST", json: payload }),
+      request<KnowledgeItemDetail>(`/api/v2/public/knowledge/${kbId}/candidates/${candidateId}:accept`, { method: "POST", json: payload }),
     reject: (kbId: number, candidateId: number, payload: CandidateRejectRequest) =>
-      request<Candidate>(`/kbs/${kbId}/candidates/${candidateId}/reject`, { method: "POST", json: payload }),
+      request<Candidate>(`/api/v2/public/knowledge/${kbId}/candidates/${candidateId}:reject`, { method: "POST", json: payload }),
   },
   items: {
-    list: (kbId: number) => request<KnowledgeItem[]>(`/kbs/${kbId}/items`),
-    get: (kbId: number, itemId: number) => request<KnowledgeItemDetail>(`/kbs/${kbId}/items/${itemId}`),
-    createManual: (kbId: number, payload: ManualItemCreateRequest) => request<KnowledgeItemDetail>(`/kbs/${kbId}/items/manual`, { method: "POST", json: payload }),
+    list: (kbId: number) => request<KnowledgeItem[]>(`/api/v2/public/knowledge/${kbId}/items`),
+    get: (kbId: number, itemId: number) => request<KnowledgeItemDetail>(`/api/v2/public/knowledge/${kbId}/items/${itemId}`),
+    createManual: (kbId: number, payload: ManualItemCreateRequest) => request<KnowledgeItemDetail>(`/api/v2/public/knowledge/${kbId}/items/manual`, { method: "POST", json: payload }),
     update: (kbId: number, itemId: number, payload: ManualItemUpdateRequest) =>
-      request<KnowledgeItemDetail>(`/kbs/${kbId}/items/${itemId}`, { method: "PATCH", json: payload }),
+      request<KnowledgeItemDetail>(`/api/v2/public/knowledge/${kbId}/items/${itemId}`, { method: "PATCH", json: payload }),
   },
 };

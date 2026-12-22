@@ -33,41 +33,41 @@ function accessQuery(path: string, access: BrowseAccess) {
 }
 
 export const warehouseApi = {
-  status: () => request<WarehouseStatus>("/warehouse/status"),
+  status: () => request<WarehouseStatus>("/api/v2/public/warehouse/status"),
   toolCredential: {
-    get: () => request<WarehouseToolCredential | null>("/api/v1/public/warehouse/tool/credentials"),
-    connect: (warehouse_jwt: string) => request<WarehouseToolCredential>("/api/v1/public/warehouse/tool/credentials:connect", { method: "POST", json: { warehouse_jwt } }),
-    disconnect: (warehouse_jwt: string) => request<unknown>("/api/v1/public/warehouse/tool/credentials", { method: "DELETE", json: { warehouse_jwt } }),
+    get: () => request<WarehouseToolCredential | null>("/api/v2/public/warehouse/tool/credentials"),
+    connect: (warehouse_jwt: string) => request<WarehouseToolCredential>("/api/v2/public/warehouse/tool/credentials:connect", { method: "POST", json: { warehouse_jwt } }),
+    disconnect: (warehouse_jwt: string) => request<unknown>("/api/v2/public/warehouse/tool/credentials", { method: "DELETE", json: { warehouse_jwt } }),
   },
   readCredentials: {
-    list: () => request<Credential[]>("/warehouse/credentials/read"),
-    create: (payload: CredentialCreateRequest) => request<Credential>("/warehouse/credentials/read", { method: "POST", json: payload }),
-    reveal: (credentialId: number) => request<CredentialReveal>(`/warehouse/credentials/read/${credentialId}/secret`),
-    remove: (credentialId: number) => request<unknown>(`/warehouse/credentials/read/${credentialId}`, { method: "DELETE" }),
+    list: () => request<Credential[]>("/api/v2/public/warehouse/credentials/read"),
+    create: (payload: CredentialCreateRequest) => request<Credential>("/api/v2/public/warehouse/credentials/read", { method: "POST", json: payload }),
+    reveal: (credentialId: number) => request<CredentialReveal>(`/api/v2/public/warehouse/credentials/read/${credentialId}/secret`),
+    remove: (credentialId: number) => request<unknown>(`/api/v2/public/warehouse/credentials/read/${credentialId}`, { method: "DELETE" }),
   },
   writeCredential: {
-    get: () => request<WriteCredentialResponse>("/warehouse/credentials/write"),
-    save: (payload: CredentialCreateRequest) => request<Credential>("/warehouse/credentials/write", { method: "POST", json: payload }),
-    reveal: () => request<CredentialReveal>("/warehouse/credentials/write/secret"),
-    remove: () => request<unknown>("/warehouse/credentials/write", { method: "DELETE" }),
+    get: () => request<WriteCredentialResponse>("/api/v2/public/warehouse/credentials/write"),
+    save: (payload: CredentialCreateRequest) => request<Credential>("/api/v2/public/warehouse/credentials/write", { method: "POST", json: payload }),
+    reveal: () => request<CredentialReveal>("/api/v2/public/warehouse/credentials/write/secret"),
+    remove: () => request<unknown>("/api/v2/public/warehouse/credentials/write", { method: "DELETE" }),
   },
-  browse: (path: string, access: BrowseAccess) => request<BrowseResponse>("/warehouse/browse", { query: accessQuery(path, access) }),
-  preview: (path: string, access: BrowseAccess) => request<WarehousePreview>("/warehouse/preview", { query: accessQuery(path, access) }),
+  browse: (path: string, access: BrowseAccess) => request<BrowseResponse>("/api/v2/public/warehouse/browse", { query: accessQuery(path, access) }),
+  preview: (path: string, access: BrowseAccess) => request<WarehousePreview>("/api/v2/public/warehouse/preview", { query: accessQuery(path, access) }),
   upload: (file: File, targetDir: string) => {
     const body = new FormData();
     body.append("file", file);
     body.append("target_dir", targetDir);
-    return request<UploadResponse>("/warehouse/upload", { method: "POST", body });
+    return request<UploadResponse>("/api/v2/public/warehouse:upload", { method: "POST", body });
   },
-  uploads: () => request<UploadRecord[]>("/warehouse/uploads"),
-  bootstrapChallenge: () => request<BootstrapChallenge>("/warehouse/bootstrap/challenge", { method: "POST" }),
+  uploads: () => request<UploadRecord[]>("/api/v2/public/warehouse/uploads"),
+  bootstrapChallenge: () => request<BootstrapChallenge>("/api/v2/public/warehouse/bootstrap:challenge", { method: "POST" }),
   bootstrapInitialize: (payload: BootstrapInitializeRequest) =>
-    request<BootstrapInitializeResponse>("/warehouse/bootstrap/initialize", { method: "POST", json: payload }),
+    request<BootstrapInitializeResponse>("/api/v2/public/warehouse/bootstrap:initialize", { method: "POST", json: payload }),
   bindings: {
-    list: (kbId: number) => request<Binding[]>(`/kbs/${kbId}/bindings`),
-    create: (kbId: number, payload: BindingCreateRequest) => request<Binding>(`/kbs/${kbId}/bindings`, { method: "POST", json: payload }),
+    list: (kbId: number) => request<Binding[]>(`/api/v2/public/knowledge/${kbId}/bindings`),
+    create: (kbId: number, payload: BindingCreateRequest) => request<Binding>(`/api/v2/public/knowledge/${kbId}/bindings`, { method: "POST", json: payload }),
     update: (kbId: number, bindingId: number, payload: BindingUpdateRequest) =>
-      request<Binding>(`/kbs/${kbId}/bindings/${bindingId}`, { method: "PATCH", json: payload }),
-    remove: (kbId: number, bindingId: number) => request<unknown>(`/kbs/${kbId}/bindings/${bindingId}`, { method: "DELETE" }),
+      request<Binding>(`/api/v2/public/knowledge/${kbId}/bindings/${bindingId}`, { method: "PATCH", json: payload }),
+    remove: (kbId: number, bindingId: number) => request<unknown>(`/api/v2/public/knowledge/${kbId}/bindings/${bindingId}`, { method: "DELETE" }),
   },
 };

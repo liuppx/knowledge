@@ -20,11 +20,11 @@ def enable_ontology_endpoints(monkeypatch):
 
 
 def _login(client: TestClient, account) -> dict[str, str]:
-    challenge = client.post("/auth/challenge", json={"wallet_address": account.address})
+    challenge = client.post("/api/v2/public/auth:challenge", json={"wallet_address": account.address})
     challenge.raise_for_status()
     signed = Account.sign_message(encode_defunct(text=challenge.json()["message"]), account.key)
     response = client.post(
-        "/auth/verify",
+        "/api/v2/public/auth:verify",
         json={"wallet_address": account.address, "signature": signed.signature.hex()},
     )
     response.raise_for_status()
@@ -33,7 +33,7 @@ def _login(client: TestClient, account) -> dict[str, str]:
 
 def _evidence(client: TestClient, headers: dict[str, str], kb_id: int, suffix: str) -> dict:
     response = client.post(
-        f"/kbs/{kb_id}/ontology/evidence",
+        f"/api/v2/public/knowledge/{kb_id}/ontology/evidence",
         headers=headers,
         json={
             "uri": f"https://example.test/contracts/{suffix}",
@@ -57,20 +57,20 @@ def _confirmed_object(
     identifier: str,
 ) -> dict:
     created = client.post(
-        f"/kbs/{kb_id}/ontology/objects",
+        f"/api/v2/public/knowledge/{kb_id}/ontology/objects",
         headers=headers,
         json={"object_type": object_type, "label": label, "evidence_id": evidence["id"]},
     )
     created.raise_for_status()
     record = created.json()
     identifier_response = client.post(
-        f"/kbs/{kb_id}/ontology/objects/{record['id']}/identifiers",
+        f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{record['id']}/identifiers",
         headers=headers,
         json={"namespace": "registry:test", "value": identifier, "evidence_id": evidence["id"]},
     )
     identifier_response.raise_for_status()
     crosswalk = client.post(
-        f"/kbs/{kb_id}/ontology/objects/{record['id']}/crosswalks",
+        f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{record['id']}/crosswalks",
         headers=headers,
         json={
             "namespace": "registry:test",
@@ -82,7 +82,7 @@ def _confirmed_object(
         },
     )
     crosswalk.raise_for_status()
-    record_response = client.get(f"/kbs/{kb_id}/ontology/objects/{record['id']}", headers=headers)
+    record_response = client.get(f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{record['id']}", headers=headers)
     record_response.raise_for_status()
     return record_response.json()
 
@@ -91,7 +91,7 @@ def test_assertions_are_typed_reviewed_released_and_grant_scoped():
     account = Account.create()
     with TestClient(app) as client:
         headers = _login(client, account)
-        kb = client.post("/kbs", headers=headers, json={"name": "Contract ontology"})
+        kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Contract ontology"})
         kb.raise_for_status()
         kb_id = kb.json()["id"]
         evidence = _evidence(client, headers, kb_id, "contract-v1")
@@ -116,7 +116,7 @@ def test_assertions_are_typed_reviewed_released_and_grant_scoped():
         )
 
         relation_response = client.post(
-            f"/kbs/{kb_id}/ontology/relations",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/relations",
             headers=headers,
             json={
                 "predicate_key": "applies_to",
@@ -129,7 +129,7 @@ def test_assertions_are_typed_reviewed_released_and_grant_scoped():
         relation = relation_response.json()
 
         invalid_type = client.post(
-            f"/kbs/{kb_id}/ontology/relations/{relation['id']}/assertions",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/relations/{relation['id']}/assertions",
             headers=headers,
             json={
                 "subject_id": product["id"],
@@ -142,7 +142,7 @@ def test_assertions_are_typed_reviewed_released_and_grant_scoped():
         valid_from = datetime.now(timezone.utc) - timedelta(days=1)
         valid_to = datetime.now(timezone.utc) + timedelta(days=10)
         assertion_response = client.post(
-            f"/kbs/{kb_id}/ontology/relations/{relation['id']}/assertions",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/relations/{relation['id']}/assertions",
             headers=headers,
             json={
                 "subject_id": contract["id"],
@@ -159,7 +159,7 @@ def test_assertions_are_typed_reviewed_released_and_grant_scoped():
         assert assertion["predicate_key"] == "applies_to"
 
         accepted = client.post(
-            f"/kbs/{kb_id}/ontology/assertions/{assertion['id']}/reviews",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/assertions/{assertion['id']}/reviews",
             headers=headers,
             json={
                 "status": "accepted",
@@ -172,14 +172,14 @@ def test_assertions_are_typed_reviewed_released_and_grant_scoped():
         assert accepted.json()["reviews"][0]["reviewed_by"] == account.address.lower()
 
         published = client.post(
-            f"/kbs/{kb_id}/releases",
+            f"/api/v2/public/knowledge/{kb_id}/releases",
             headers=headers,
             json={"version": "ontology-1", "release_note": "Initial ontology snapshot"},
         )
         assert published.status_code == 200, published.text
         release_id = published.json()["release"]["id"]
         snapshot = client.get(
-            f"/kbs/{kb_id}/ontology/releases/{release_id}", headers=headers
+            f"/api/v2/public/knowledge/{kb_id}/ontology/releases/{release_id}", headers=headers
         )
         assert snapshot.status_code == 200
         records = snapshot.json()["records"]
@@ -188,7 +188,7 @@ def test_assertions_are_typed_reviewed_released_and_grant_scoped():
         assert release_assertion["snapshot"]["status"] == "accepted"
 
         principal_response = client.post(
-            "/service-principals",
+            "/api/v2/public/service/principals",
             headers=headers,
             json={"service_id": f"ontology-test-{uuid4().hex[:8]}", "display_name": "Ontology consumer"},
         )
@@ -196,14 +196,14 @@ def test_assertions_are_typed_reviewed_released_and_grant_scoped():
         principal_id = principal_response.json()["principal"]["id"]
         api_key = principal_response.json()["api_key"]
         grant = client.post(
-            f"/kbs/{kb_id}/grants",
+            f"/api/v2/public/knowledge/{kb_id}/grants",
             headers=headers,
             json={"service_principal_id": principal_id, "release_selection_mode": "latest_published"},
         )
         grant.raise_for_status()
 
         query_response = client.post(
-            "/service/ontology/query",
+            "/api/v2/internal/ontology/query",
             headers={"X-Service-Api-Key": api_key},
             json={
                 "kb_id": kb_id,
@@ -219,7 +219,7 @@ def test_assertions_are_typed_reviewed_released_and_grant_scoped():
         assert query_response.json()["assertions"][0]["id"] == assertion["id"]
 
         outside_interval = client.post(
-            "/service/ontology/query",
+            "/api/v2/internal/ontology/query",
             headers={"X-Service-Api-Key": api_key},
             json={"kb_id": kb_id, "predicate_key": "applies_to", "valid_at": valid_to.isoformat()},
         )
@@ -227,7 +227,7 @@ def test_assertions_are_typed_reviewed_released_and_grant_scoped():
         assert outside_interval.json()["assertions"] == []
 
         disputed = client.post(
-            f"/kbs/{kb_id}/ontology/assertions/{assertion['id']}/reviews",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/assertions/{assertion['id']}/reviews",
             headers=headers,
             json={
                 "status": "disputed",
@@ -237,13 +237,13 @@ def test_assertions_are_typed_reviewed_released_and_grant_scoped():
         )
         disputed.raise_for_status()
         second_release = client.post(
-            f"/kbs/{kb_id}/releases",
+            f"/api/v2/public/knowledge/{kb_id}/releases",
             headers=headers,
             json={"version": "ontology-2", "release_note": "Disputed assertion removed from service view"},
         )
         second_release.raise_for_status()
         latest_query = client.post(
-            "/service/ontology/query",
+            "/api/v2/internal/ontology/query",
             headers={"X-Service-Api-Key": api_key},
             json={"kb_id": kb_id, "predicate_key": "applies_to"},
         )
@@ -251,13 +251,13 @@ def test_assertions_are_typed_reviewed_released_and_grant_scoped():
         assert latest_query.json()["assertions"] == []
 
         rollback = client.post(
-            f"/kbs/{kb_id}/releases/{release_id}/rollback",
+            f"/api/v2/public/knowledge/{kb_id}/releases/{release_id}:rollback",
             headers=headers,
             json={"version": "ontology-rollback", "release_note": "Restore reviewed snapshot"},
         )
         assert rollback.status_code == 200, rollback.text
         restored_query = client.post(
-            "/service/ontology/query",
+            "/api/v2/internal/ontology/query",
             headers={"X-Service-Api-Key": api_key},
             json={"kb_id": kb_id, "predicate_key": "applies_to"},
         )
@@ -269,5 +269,5 @@ def test_assertions_are_typed_reviewed_released_and_grant_scoped():
             assert len(logs) == 4
             assert all(log.release_id is not None for log in logs)
 
-        deleted_kb = client.delete(f"/kbs/{kb_id}", headers=headers)
+        deleted_kb = client.delete(f"/api/v2/public/knowledge/{kb_id}", headers=headers)
         assert deleted_kb.status_code == 200, deleted_kb.text

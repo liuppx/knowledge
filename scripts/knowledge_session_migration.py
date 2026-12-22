@@ -437,7 +437,7 @@ def upload_bundle(args: argparse.Namespace) -> int:
     bundle = Path(args.bundle).expanduser()
     files = validate_bundle(bundle)
     api = KnowledgeApi(args.base_url, api_key=api_key)
-    identity = api.request("GET", "/api/v1/internal/migrations/whoami")
+    identity = api.request("GET", "/api/v2/internal/migrations/whoami")
     warehouse_root = str(identity.get("session_root") or "").rstrip("/")
     if not warehouse_root:
         raise RuntimeError("Knowledge did not provide the session archive path")
@@ -446,7 +446,7 @@ def upload_bundle(args: argparse.Namespace) -> int:
     else:
         kb = api.json(
             "POST",
-            "/api/v1/internal/migrations/kbs",
+            "/api/v2/internal/migrations/knowledge",
             {
                 "name": args.kb_name,
                 "description": "脱敏的 Codex 和 Claude 会话归档",
@@ -461,11 +461,11 @@ def upload_bundle(args: argparse.Namespace) -> int:
         parts = Path(relative_path).parts
         provider = parts[1]
         target_dir = f"{session_root}/{provider}"
-        api.multipart_upload(f"/api/v1/internal/migrations/kbs/{kb_id}/sessions/upload", item["source"], target_dir)
+        api.multipart_upload(f"/api/v2/internal/migrations/knowledge/{kb_id}/sessions:upload", item["source"], target_dir)
         uploaded += 1
     binding = api.json(
         "POST",
-        f"/api/v1/internal/migrations/kbs/{kb_id}/bindings",
+        f"/api/v2/internal/migrations/knowledge/{kb_id}/bindings",
         {
             "source_path": session_root,
             "scope_type": "directory",
@@ -474,7 +474,7 @@ def upload_bundle(args: argparse.Namespace) -> int:
     )
     task = api.json(
         "POST",
-        f"/api/v1/internal/migrations/kbs/{kb_id}/tasks/import-from-bindings",
+        f"/api/v2/internal/migrations/knowledge/{kb_id}/tasks:importfrombindings",
         {"binding_ids": [int(binding["id"]) ]},
     )
     print(json.dumps({"kb_id": kb_id, "uploaded": uploaded, "binding_id": binding.get("id"), "task_id": task.get("id")}, ensure_ascii=False))
@@ -483,7 +483,7 @@ def upload_bundle(args: argparse.Namespace) -> int:
 
 def show_task(args: argparse.Namespace) -> int:
     api = KnowledgeApi(args.base_url, api_key=read_api_key(args.key_file))
-    task = api.request("GET", f"/api/v1/internal/migrations/tasks/{args.task_id}")
+    task = api.request("GET", f"/api/v2/internal/migrations/tasks/{args.task_id}")
     print(json.dumps(task, ensure_ascii=False, indent=2))
     return 0
 

@@ -2,7 +2,7 @@ import { FormEvent, useState } from "react";
 
 import { messageFor } from "../../api/client";
 import { RETRYABLE_TASK_STATUSES, TASK_TYPE_LABELS, describeTaskQueue, isTaskActive, type Task, type TaskType } from "../../api/endpoints/tasks";
-import { useCancelTaskMutation, useCreateTaskMutation, useKbTasks, useProcessPendingMutation, useRetryTaskMutation, useTaskItemsQuery } from "../../api/queries/tasks";
+import { useCancelTaskMutation, useCreateTaskMutation, useKbTasks, useRetryTaskMutation, useTaskItemsQuery } from "../../api/queries/tasks";
 import { useReadCredentialsQuery, useWriteCredentialQuery } from "../../api/queries/warehouse";
 import { Badge, ConfirmDialog, DataTable, Drawer, EmptyState, ErrorState, LoadingState, formatDateTime, formatDuration, useToast } from "../../ui";
 
@@ -14,7 +14,6 @@ export function TasksPanel({ kbId, selectedTaskId, onSelectTask, initialSourcePa
   const create = useCreateTaskMutation(kbId);
   const retry = useRetryTaskMutation();
   const cancel = useCancelTaskMutation();
-  const processPending = useProcessPendingMutation();
   const readCredentials = useReadCredentialsQuery();
   const writeCredential = useWriteCredentialQuery();
   const [sourcePath, setSourcePath] = useState(initialSourcePath);
@@ -43,25 +42,12 @@ export function TasksPanel({ kbId, selectedTaskId, onSelectTask, initialSourcePa
     }
   }
 
-  async function runPending() {
-    try {
-      const result = await processPending.mutateAsync();
-      const message = String(result.message || "");
-      toast.notify(message || `已处理 ${String(result.processed ?? 0)} 个任务，剩余排队 ${String(result.pending ?? 0)}`, message ? "warning" : "success");
-    } catch (cause) {
-      toast.error(messageFor(cause, "触发失败"));
-    }
-  }
-
   return (
     <section className="panel">
       <div className="panel-heading">
         <h2>任务</h2>
         <div className="actions">
           {tasks.hasActive ? <Badge status="running">有任务进行中，每 3 秒刷新</Badge> : null}
-          <button type="button" className="outline-button" onClick={() => void runPending()} disabled={processPending.isPending} title="没有常驻 worker 时手动处理一轮排队任务">
-            处理排队任务
-          </button>
         </div>
       </div>
       <form

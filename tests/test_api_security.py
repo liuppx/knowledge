@@ -12,7 +12,7 @@ def test_versioned_validation_errors_include_stable_code_and_request_id(monkeypa
     monkeypatch.setattr(audit_logger, "info", lambda message, *args: audit_messages.append(message % args))
     with TestClient(app) as client:
         response = client.post(
-            "/api/v1/public/auth/identity/login/sessions:verify",
+            "/api/v2/public/auth/identity/login/sessions:verify",
             json={},
             headers={"X-Request-ID": "test-request-123"},
         )
@@ -32,8 +32,8 @@ def test_public_auth_endpoints_are_rate_limited_with_standard_error(monkeypatch)
     rate_limiter.clear()
 
     with TestClient(app) as client:
-        first = client.post("/api/v1/public/auth/identity/login/sessions:verify", json={})
-        second = client.post("/api/v1/public/auth/identity/login/sessions:verify", json={})
+        first = client.post("/api/v2/public/auth/identity/login/sessions:verify", json={})
+        second = client.post("/api/v2/public/auth/identity/login/sessions:verify", json={})
 
     assert first.status_code == 422
     assert second.status_code == 429

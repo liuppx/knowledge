@@ -104,13 +104,13 @@ export function SearchPage() {
             }
             action={
               <div className="actions">
-                <Link className="outline-button" to={`/kbs/${kbId}/assets`}>
+                <Link className="outline-button" to={`/knowledge/${kbId}/assets`}>
                   去导入
                 </Link>
-                <Link className="outline-button" to={`/kbs/${kbId}/production`}>
+                <Link className="outline-button" to={`/knowledge/${kbId}/production`}>
                   去构建 Evidence
                 </Link>
-                <Link className="primary-button" to={`/kbs/${kbId}/release`}>
+                <Link className="primary-button" to={`/knowledge/${kbId}/release`}>
                   去发布
                 </Link>
               </div>
@@ -155,7 +155,7 @@ function RetrievalLogsPanel({ kbId, onOpen }: { kbId: number; onOpen: (logId: nu
   return (
     <section className="panel">
       <h2>检索日志</h2>
-      <p className="muted">每次 /service/search 与检索台对比都会留痕，含混合检索 / rerank 的生效与降级标记。</p>
+      <p className="muted">每次 /api/v2/internal/search 与检索台对比都会留痕，含混合检索 / rerank 的生效与降级标记。</p>
       {logs.isLoading ? <LoadingState /> : null}
       {logs.isError ? <ErrorState error={logs.error} fallback="加载检索日志失败" onRetry={() => void logs.refetch()} /> : null}
       {logs.data ? (
@@ -193,7 +193,7 @@ function SourceGovernancePanel({ kbId }: { kbId: number }) {
     <section className="panel">
       <div className="panel-heading">
         <h2>来源健康</h2>
-        <Link className="text-link" to={`/kbs/${kbId}/assets?tab=sources`}>
+        <Link className="text-link" to={`/knowledge/${kbId}/assets?tab=sources`}>
           资产与导入 →
         </Link>
       </div>

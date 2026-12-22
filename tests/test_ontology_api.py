@@ -20,11 +20,11 @@ def enable_ontology_endpoints(monkeypatch):
 
 
 def _login(client: TestClient, account) -> dict[str, str]:
-    challenge = client.post("/auth/challenge", json={"wallet_address": account.address})
+    challenge = client.post("/api/v2/public/auth:challenge", json={"wallet_address": account.address})
     challenge.raise_for_status()
     signed = Account.sign_message(encode_defunct(text=challenge.json()["message"]), account.key)
     response = client.post(
-        "/auth/verify",
+        "/api/v2/public/auth:verify",
         json={"wallet_address": account.address, "signature": signed.signature.hex()},
     )
     response.raise_for_status()
@@ -32,14 +32,14 @@ def _login(client: TestClient, account) -> dict[str, str]:
 
 
 def _create_kb(client: TestClient, headers: dict[str, str], name: str) -> int:
-    response = client.post("/kbs", headers=headers, json={"name": name})
+    response = client.post("/api/v2/public/knowledge", headers=headers, json={"name": name})
     response.raise_for_status()
     return response.json()["id"]
 
 
 def _create_evidence(client: TestClient, headers: dict[str, str], kb_id: int, suffix: str = "1") -> dict:
     response = client.post(
-        f"/kbs/{kb_id}/ontology/evidence",
+        f"/api/v2/public/knowledge/{kb_id}/ontology/evidence",
         headers=headers,
         json={
             "uri": f"https://example.test/source/{suffix}",
@@ -54,7 +54,7 @@ def _create_evidence(client: TestClient, headers: dict[str, str], kb_id: int, su
 
 def _create_object(client: TestClient, headers: dict[str, str], kb_id: int, evidence_id: int, label: str) -> dict:
     response = client.post(
-        f"/kbs/{kb_id}/ontology/objects",
+        f"/api/v2/public/knowledge/{kb_id}/ontology/objects",
         headers=headers,
         json={"object_type": "organization", "label": label, "evidence_id": evidence_id},
     )
@@ -86,13 +86,13 @@ def test_ontology_identity_workflow_is_owner_scoped_auditable_and_non_merging():
             "registered_by": stranger.address,
         }
         registered = client.post(
-            f"/kbs/{kb_id}/ontology/objects/{first['id']}/identifiers",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{first['id']}/identifiers",
             headers=owner_headers,
             json=identifier_payload,
         )
         assert registered.status_code == 201
         registered_again = client.post(
-            f"/kbs/{kb_id}/ontology/objects/{first['id']}/identifiers",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{first['id']}/identifiers",
             headers=owner_headers,
             json=identifier_payload,
         )
@@ -101,15 +101,15 @@ def test_ontology_identity_workflow_is_owner_scoped_auditable_and_non_merging():
         assert registered.json()["registered_by"] == owner.address.lower()
 
         different_evidence_claim = client.post(
-            f"/kbs/{kb_id}/ontology/objects/{first['id']}/identifiers",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{first['id']}/identifiers",
             headers=owner_headers,
             json={**identifier_payload, "evidence_id": followup_evidence["id"]},
         )
         assert different_evidence_claim.status_code == 409
-        assert "different evidence" in different_evidence_claim.json()["detail"]
+        assert "different evidence" in different_evidence_claim.json()["message"]
 
         duplicate_claim = client.post(
-            f"/kbs/{kb_id}/ontology/objects/{second['id']}/identifiers",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{second['id']}/identifiers",
             headers=owner_headers,
             json={**identifier_payload, "registered_by": owner.address},
         )
@@ -122,7 +122,7 @@ def test_ontology_identity_workflow_is_owner_scoped_auditable_and_non_merging():
             "reported_by": stranger.address,
         }
         reported = client.post(
-            f"/kbs/{kb_id}/ontology/objects/{second['id']}/conflicts",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{second['id']}/conflicts",
             headers=owner_headers,
             json=conflict_payload,
         )
@@ -132,7 +132,7 @@ def test_ontology_identity_workflow_is_owner_scoped_auditable_and_non_merging():
         assert len(conflict["reports"]) == 1
 
         duplicate_report = client.post(
-            f"/kbs/{kb_id}/ontology/objects/{second['id']}/conflicts",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{second['id']}/conflicts",
             headers=owner_headers,
             json=conflict_payload,
         )
@@ -141,7 +141,7 @@ def test_ontology_identity_workflow_is_owner_scoped_auditable_and_non_merging():
         assert len(duplicate_report.json()["reports"]) == 1
 
         blocked_confirmation = client.post(
-            f"/kbs/{kb_id}/ontology/objects/{first['id']}/crosswalks",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{first['id']}/crosswalks",
             headers=owner_headers,
             json={
                 "namespace": "registry:company",
@@ -153,7 +153,7 @@ def test_ontology_identity_workflow_is_owner_scoped_auditable_and_non_merging():
             },
         )
         assert blocked_confirmation.status_code == 422
-        assert "unresolved identifier conflicts" in blocked_confirmation.json()["detail"]
+        assert "unresolved identifier conflicts" in blocked_confirmation.json()["message"]
 
         adjudicated_payload = {
             "decision": "claim_rejected",
@@ -162,7 +162,7 @@ def test_ontology_identity_workflow_is_owner_scoped_auditable_and_non_merging():
             "adjudicated_by": stranger.address,
         }
         adjudicated = client.post(
-            f"/kbs/{kb_id}/ontology/conflicts/{conflict['id']}/adjudications",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/conflicts/{conflict['id']}/adjudications",
             headers=owner_headers,
             json=adjudicated_payload,
         )
@@ -171,7 +171,7 @@ def test_ontology_identity_workflow_is_owner_scoped_auditable_and_non_merging():
         assert adjudicated.json()["resolution"]["adjudicated_by"] == owner.address.lower()
 
         adjudicated_again = client.post(
-            f"/kbs/{kb_id}/ontology/conflicts/{conflict['id']}/adjudications",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/conflicts/{conflict['id']}/adjudications",
             headers=owner_headers,
             json=adjudicated_payload,
         )
@@ -179,7 +179,7 @@ def test_ontology_identity_workflow_is_owner_scoped_auditable_and_non_merging():
         assert adjudicated_again.json()["resolution"] == adjudicated.json()["resolution"]
 
         resolved_duplicate_report = client.post(
-            f"/kbs/{kb_id}/ontology/objects/{second['id']}/conflicts",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{second['id']}/conflicts",
             headers=owner_headers,
             json=conflict_payload,
         )
@@ -188,10 +188,10 @@ def test_ontology_identity_workflow_is_owner_scoped_auditable_and_non_merging():
         assert len(resolved_duplicate_report.json()["reports"]) == 1
 
         restored_first = client.get(
-            f"/kbs/{kb_id}/ontology/objects/{first['id']}", headers=owner_headers
+            f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{first['id']}", headers=owner_headers
         ).json()
         restored_second = client.get(
-            f"/kbs/{kb_id}/ontology/objects/{second['id']}", headers=owner_headers
+            f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{second['id']}", headers=owner_headers
         ).json()
         assert restored_first["identity_status"] == "candidate"
         assert restored_second["identity_status"] == "candidate"
@@ -201,10 +201,10 @@ def test_ontology_identity_workflow_is_owner_scoped_auditable_and_non_merging():
         assert any(review["evidence_id"] == followup_evidence["id"] for review in restored_second["reviews"])
 
         assert client.get(
-            f"/kbs/{kb_id}/ontology/objects/{first['id']}", headers=stranger_headers
+            f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{first['id']}", headers=stranger_headers
         ).status_code == 404
         assert client.get(
-            f"/kbs/{kb_id}/ontology/conflicts/{conflict['id']}", headers=stranger_headers
+            f"/api/v2/public/knowledge/{kb_id}/ontology/conflicts/{conflict['id']}", headers=stranger_headers
         ).status_code == 404
 
 
@@ -217,7 +217,7 @@ def test_ontology_confirmation_requires_registered_identifier_and_authoritative_
         record = _create_object(client, headers, kb_id, evidence["id"], "Supplier")
 
         missing_identifier = client.post(
-            f"/kbs/{kb_id}/ontology/objects/{record['id']}/crosswalks",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{record['id']}/crosswalks",
             headers=headers,
             json={
                 "namespace": "registry:company",
@@ -231,13 +231,13 @@ def test_ontology_confirmation_requires_registered_identifier_and_authoritative_
         assert missing_identifier.status_code == 422
 
         register = client.post(
-            f"/kbs/{kb_id}/ontology/objects/{record['id']}/identifiers",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{record['id']}/identifiers",
             headers=headers,
             json={"namespace": "registry:company", "value": "company-17", "evidence_id": evidence["id"]},
         )
         assert register.status_code == 201
         confirmed = client.post(
-            f"/kbs/{kb_id}/ontology/objects/{record['id']}/crosswalks",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{record['id']}/crosswalks",
             headers=headers,
             json={
                 "namespace": "registry:company",
@@ -253,7 +253,7 @@ def test_ontology_confirmation_requires_registered_identifier_and_authoritative_
         assert confirmed.json()["created_by"] == account.address.lower()
 
         confirmed_again = client.post(
-            f"/kbs/{kb_id}/ontology/objects/{record['id']}/crosswalks",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{record['id']}/crosswalks",
             headers=headers,
             json={
                 "namespace": "registry:company",
@@ -268,13 +268,13 @@ def test_ontology_confirmation_requires_registered_identifier_and_authoritative_
         assert confirmed_again.json()["id"] == confirmed.json()["id"]
 
         alias_identifier = client.post(
-            f"/kbs/{kb_id}/ontology/objects/{record['id']}/identifiers",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{record['id']}/identifiers",
             headers=headers,
             json={"namespace": "registry:alias", "value": "alias-17", "evidence_id": evidence["id"]},
         )
         assert alias_identifier.status_code == 201
         same_entity_alias = client.post(
-            f"/kbs/{kb_id}/ontology/objects/{record['id']}/crosswalks",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{record['id']}/crosswalks",
             headers=headers,
             json={
                 "namespace": "registry:alias",
@@ -289,13 +289,13 @@ def test_ontology_confirmation_requires_registered_identifier_and_authoritative_
 
         another_object = _create_object(client, headers, kb_id, evidence["id"], "Other supplier")
         other_identifier = client.post(
-            f"/kbs/{kb_id}/ontology/objects/{another_object['id']}/identifiers",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{another_object['id']}/identifiers",
             headers=headers,
             json={"namespace": "registry:other", "value": "other-17", "evidence_id": evidence["id"]},
         )
         assert other_identifier.status_code == 201
         canonical_collision = client.post(
-            f"/kbs/{kb_id}/ontology/objects/{another_object['id']}/crosswalks",
+            f"/api/v2/public/knowledge/{kb_id}/ontology/objects/{another_object['id']}/crosswalks",
             headers=headers,
             json={
                 "namespace": "registry:other",
@@ -345,7 +345,7 @@ def test_ontology_identifier_claim_is_transactionally_unique_under_concurrency()
 
         assert sum(outcome.startswith("registered:") for outcome in outcomes) == 1
         assert outcomes.count("conflict") == 1
-        listed = client.get(f"/kbs/{kb_id}/ontology/objects", headers=headers)
+        listed = client.get(f"/api/v2/public/knowledge/{kb_id}/ontology/objects", headers=headers)
         listed.raise_for_status()
         assert sum(len(record["identifiers"]) for record in listed.json()) == 1
 
@@ -356,6 +356,6 @@ def test_ontology_endpoints_are_hidden_until_explicitly_enabled(monkeypatch):
         headers = _login(client, account)
         kb_id = _create_kb(client, headers, "ontology disabled by default")
         monkeypatch.setattr(routes_ontology.settings, "ontology_identity_enabled", False)
-        response = client.get(f"/kbs/{kb_id}/ontology/objects", headers=headers)
+        response = client.get(f"/api/v2/public/knowledge/{kb_id}/ontology/objects", headers=headers)
         assert response.status_code == 404
-        assert response.json()["detail"] == "ontology identity endpoints are disabled"
+        assert response.json()["message"] == "ontology identity endpoints are disabled"

@@ -9,10 +9,10 @@ export type WorkerStatus = Schema<"WorkerStatusRead">;
 export type TaskFailure = Schema<"TaskFailureRead">;
 
 export const opsApi = {
-  overview: () => request<OpsOverview>("/api/v1/admin/ops/overview"),
-  storesHealth: () => request<StoresHealth>("/api/v1/admin/ops/stores/health"),
-  workers: () => request<WorkerStatus[]>("/api/v1/admin/ops/workers"),
-  failures: (traceId?: string, limit = 20) => request<TaskFailure[]>("/api/v1/admin/ops/tasks/failures", { query: { trace_id: traceId || undefined, limit } }),
+  overview: () => request<OpsOverview>("/api/v2/admin/ops/overview"),
+  storesHealth: () => request<StoresHealth>("/api/v2/admin/ops/stores/health"),
+  workers: () => request<WorkerStatus[]>("/api/v2/admin/ops/workers"),
+  failures: (traceId?: string, limit = 20) => request<TaskFailure[]>("/api/v2/admin/ops/tasks/failures", { query: { trace_id: traceId || undefined, limit } }),
 };
 
 const OPS_POLL_MS = 10_000;

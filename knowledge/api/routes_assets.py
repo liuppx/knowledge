@@ -1,6 +1,7 @@
 from __future__ import annotations
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -11,7 +12,7 @@ from knowledge.schemas.future_domain import SourceAssetRead
 from knowledge.services.source_registry import SourceRegistryService
 
 
-router = APIRouter(prefix="/kbs", tags=["assets"])
+router = APIRouter(prefix="/api/v2/public/knowledge", tags=["assets"])
 source_registry_service = SourceRegistryService()
 
 
@@ -39,9 +40,9 @@ def _list_assets(
     return list(db.scalars(stmt).all())
 
 
-@router.get("/{kb_id}/assets", response_model=list[SourceAssetRead])
+@router.get('/{kbid}/assets', response_model=list[SourceAssetRead])
 def list_assets(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     source_id: int | None = Query(default=None),
     availability_status: str | None = Query(default=None),
     wallet_address: str = Depends(get_current_wallet),
@@ -59,10 +60,10 @@ def list_assets(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@router.get("/{kb_id}/sources/{source_id}/assets", response_model=list[SourceAssetRead])
+@router.get('/{kbid}/sources/{sourceid}/assets', response_model=list[SourceAssetRead])
 def list_source_assets(
-    kb_id: int,
-    source_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    source_id: Annotated[int, Path(alias='sourceid')],
     availability_status: str | None = Query(default=None),
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),

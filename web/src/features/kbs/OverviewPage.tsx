@@ -58,7 +58,7 @@ export function OverviewPage() {
           <section className="panel">
             <div className="panel-heading">
               <h2>当前发布</h2>
-              <Link className="text-link" to={`/kbs/${kbId}/release`}>发布与授权</Link>
+              <Link className="text-link" to={`/knowledge/${kbId}/release`}>发布与授权</Link>
             </div>
             <dl className="detail-grid">
               <div>
@@ -86,7 +86,7 @@ export function OverviewPage() {
         <section className="panel">
           <div className="panel-heading">
             <h2>绑定状态</h2>
-            <Link className="text-link" to={`/kbs/${kbId}/assets`}>
+            <Link className="text-link" to={`/knowledge/${kbId}/assets`}>
               资产与导入 →
             </Link>
           </div>
@@ -117,7 +117,7 @@ export function OverviewPage() {
         <DataTable
           rows={data.recent_tasks}
           rowKey={(task) => task.id}
-          onRowClick={(task) => navigate(`/kbs/${kbId}/assets?task=${task.id}`)}
+          onRowClick={(task) => navigate(`/knowledge/${kbId}/assets?task=${task.id}`)}
           empty={<p className="muted state-row">还没有导入任务。</p>}
           columns={[
             { key: "id", header: "#", render: (task) => task.id, width: "70px" },
@@ -133,7 +133,7 @@ export function OverviewPage() {
         editing={dialog === "edit" ? (kb.data ?? null) : null}
         deleting={dialog === "delete" ? (kb.data ?? null) : null}
         onClose={() => setDialog(null)}
-        onDeleted={() => navigate("/kbs", { replace: true })}
+        onDeleted={() => navigate("/knowledge", { replace: true })}
       />
     </>
   );
@@ -175,7 +175,7 @@ function NextStep({ kbId, workflow, release }: {
       ? { title: "检索已发布的知识", detail: "输入一个真实问题，查看命中的知识和原文引用。", path: "search" }
       : { title: "查看发布与授权", detail: "查看当前版本的内容，管理可以读取此版本的服务。", path: "release" }
     : nextUnpublishedStep(workflow);
-  const base = `/kbs/${kbId}`;
+  const base = `/knowledge/${kbId}`;
 
   return (
     <section className="panel kb-start kb-next-step" aria-labelledby="kb-next-heading">

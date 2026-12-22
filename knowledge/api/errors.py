@@ -44,7 +44,7 @@ def request_id_for(request: Request) -> str:
 
 
 def is_versioned_api(request: Request) -> bool:
-    return request.url.path.startswith("/api/v1/")
+    return request.url.path.startswith("/api/v2/")
 
 
 def error_response(
@@ -64,18 +64,13 @@ def error_response(
     return JSONResponse(status_code=status_code, content=payload, headers=headers)
 
 
-def legacy_error_response(request: Request, status_code: int, detail, headers: dict[str, str] | None = None) -> JSONResponse:
-    # Preserve the established wallet identity login envelope for old clients.
-    if request.url.path in {"/auth/identity/login/session", "/auth/identity/login/verify"}:
-        content = {"code": 1, "message": str(detail)}
-    else:
-        content = {"detail": detail}
-    return JSONResponse(status_code=status_code, content=content, headers=headers)
+def non_api_error_response(request: Request, status_code: int, detail, headers: dict[str, str] | None = None) -> JSONResponse:
+    return JSONResponse(status_code=status_code, content={"detail": detail}, headers=headers)
 
 
 async def handle_http_exception(request: Request, exc: StarletteHTTPException) -> JSONResponse:
     if not is_versioned_api(request):
-        return legacy_error_response(request, exc.status_code, exc.detail, exc.headers)
+        return non_api_error_response(request, exc.status_code, exc.detail, exc.headers)
     if isinstance(exc.detail, str):
         message = exc.detail
         details = None
@@ -110,4 +105,4 @@ async def handle_unexpected_exception(request: Request, exc: Exception) -> JSONR
     )
     if is_versioned_api(request):
         return error_response(request, 500, "Internal server error")
-    return legacy_error_response(request, 500, "Internal Server Error")
+    return non_api_error_response(request, 500, "Internal Server Error")

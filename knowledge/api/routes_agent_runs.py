@@ -1,9 +1,10 @@
 from __future__ import annotations
+from typing import Annotated
 
 import json
 import time
 
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile, Path
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -27,7 +28,7 @@ from knowledge.services.agent_run_manifests import AgentRunManifestService
 from knowledge.services.service_principals import ServicePrincipalService
 
 
-router = APIRouter(tags=["agent_runs"])
+router = APIRouter(prefix="/api/v2/internal/agents", tags=["agent_runs"])
 agent_run_service = AgentRunService()
 principal_service = ServicePrincipalService()
 manifest_service = AgentRunManifestService()
@@ -60,7 +61,7 @@ def get_service_principal(
         raise HTTPException(status_code=403, detail=str(exc)) from exc
 
 
-@router.post("/service/runs", response_model=AgentRunRead)
+@router.post("/runs", response_model=AgentRunRead)
 def create_agent_run(
     payload: AgentRunCreateRequest,
     principal=Depends(get_service_principal),
@@ -81,9 +82,9 @@ def create_agent_run(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.get("/service/runs/{run_id}/inputs", response_model=list[AgentRunInputRead])
+@router.get('/runs/{runid}/inputs', response_model=list[AgentRunInputRead])
 def list_agent_run_inputs(
-    run_id: str,
+    run_id: Annotated[str, Path(alias='runid')],
     principal=Depends(get_service_principal),
     db: Session = Depends(get_db),
 ) -> list[AgentRunInputRead]:
@@ -91,9 +92,9 @@ def list_agent_run_inputs(
     return list(db.scalars(select(AgentRunInput).where(AgentRunInput.run_id == run_id).order_by(AgentRunInput.id.asc())).all())
 
 
-@router.get("/service/runs/{run_id}/steps", response_model=list[AgentRunStepRead])
+@router.get('/runs/{runid}/steps', response_model=list[AgentRunStepRead])
 def list_agent_run_steps(
-    run_id: str,
+    run_id: Annotated[str, Path(alias='runid')],
     principal=Depends(get_service_principal),
     db: Session = Depends(get_db),
 ) -> list[AgentRunStepRead]:
@@ -101,9 +102,9 @@ def list_agent_run_steps(
     return list(db.scalars(select(AgentRunStep).where(AgentRunStep.run_id == run_id).order_by(AgentRunStep.sequence.asc())).all())
 
 
-@router.get("/service/runs/{run_id}/events", response_model=list[AgentRunEventRead])
+@router.get('/runs/{runid}/events', response_model=list[AgentRunEventRead])
 def list_agent_run_events(
-    run_id: str,
+    run_id: Annotated[str, Path(alias='runid')],
     request: Request,
     after: int = 0,
     last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
@@ -164,9 +165,9 @@ def _stream_agent_run_events(run_id: str, principal_id: int, cursor: int):
         time.sleep(1)
 
 
-@router.get("/service/runs/{run_id}/artifacts", response_model=list[AgentRunArtifactRead])
+@router.get('/runs/{runid}/artifacts', response_model=list[AgentRunArtifactRead])
 def list_agent_run_artifacts(
-    run_id: str,
+    run_id: Annotated[str, Path(alias='runid')],
     principal=Depends(get_service_principal),
     db: Session = Depends(get_db),
 ) -> list[AgentRunArtifactRead]:
@@ -180,9 +181,9 @@ def list_agent_run_artifacts(
     )
 
 
-@router.get("/service/runs/{run_id}", response_model=AgentRunRead)
+@router.get('/runs/{runid}', response_model=AgentRunRead)
 def get_agent_run(
-    run_id: str,
+    run_id: Annotated[str, Path(alias='runid')],
     principal=Depends(get_service_principal),
     db: Session = Depends(get_db),
 ) -> AgentRunRead:
@@ -192,9 +193,9 @@ def get_agent_run(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@router.put("/service/runs/{run_id}/context", response_model=AgentRunRead)
+@router.put('/runs/{runid}/context', response_model=AgentRunRead)
 def update_agent_run_context(
-    run_id: str,
+    run_id: Annotated[str, Path(alias='runid')],
     payload: AgentRunContextUpdateRequest,
     principal=Depends(get_service_principal),
     db: Session = Depends(get_db),
@@ -224,9 +225,9 @@ def _finish(run_id: str, status: str, payload: AgentRunFinishRequest, principal,
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
-@router.post("/service/runs/{run_id}/complete", response_model=AgentRunRead)
+@router.post('/runs/{runid}:complete', response_model=AgentRunRead)
 def complete_agent_run(
-    run_id: str,
+    run_id: Annotated[str, Path(alias='runid')],
     payload: AgentRunFinishRequest,
     principal=Depends(get_service_principal),
     db: Session = Depends(get_db),
@@ -234,9 +235,9 @@ def complete_agent_run(
     return _finish(run_id, "completed", payload, principal, db)
 
 
-@router.post("/service/runs/{run_id}/artifacts", response_model=AgentRunArtifactRead)
+@router.post('/runs/{runid}/artifacts', response_model=AgentRunArtifactRead)
 async def upload_agent_run_artifact(
-    run_id: str,
+    run_id: Annotated[str, Path(alias='runid')],
     file: UploadFile = File(...),
     artifact_key: str = Form(...),
     artifact_type: str = Form("other"),
@@ -272,9 +273,9 @@ async def upload_agent_run_artifact(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.post("/service/runs/{run_id}/fail", response_model=AgentRunRead)
+@router.post('/runs/{runid}:fail', response_model=AgentRunRead)
 def fail_agent_run(
-    run_id: str,
+    run_id: Annotated[str, Path(alias='runid')],
     payload: AgentRunFinishRequest,
     principal=Depends(get_service_principal),
     db: Session = Depends(get_db),
@@ -282,9 +283,9 @@ def fail_agent_run(
     return _finish(run_id, "failed", payload, principal, db)
 
 
-@router.post("/service/runs/{run_id}/cancel", response_model=AgentRunRead)
+@router.post('/runs/{runid}:cancel', response_model=AgentRunRead)
 def cancel_agent_run(
-    run_id: str,
+    run_id: Annotated[str, Path(alias='runid')],
     payload: AgentRunFinishRequest,
     principal=Depends(get_service_principal),
     db: Session = Depends(get_db),
@@ -292,9 +293,9 @@ def cancel_agent_run(
     return _finish(run_id, "cancelled", payload, principal, db)
 
 
-@router.post("/service/runs/{run_id}/retry", response_model=AgentRunRead)
+@router.post('/runs/{runid}:retry', response_model=AgentRunRead)
 def retry_agent_run(
-    run_id: str,
+    run_id: Annotated[str, Path(alias='runid')],
     principal=Depends(get_service_principal),
     db: Session = Depends(get_db),
 ) -> AgentRunRead:
@@ -309,9 +310,9 @@ def retry_agent_run(
     return sync_manifest(db, run)
 
 
-@router.post("/runs/{run_id}/manifest/retry", response_model=AgentRunRead)
+@router.post('/runs/{runid}/manifest:retry', response_model=AgentRunRead)
 def retry_agent_run_manifest(
-    run_id: str,
+    run_id: Annotated[str, Path(alias='runid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> AgentRunRead:

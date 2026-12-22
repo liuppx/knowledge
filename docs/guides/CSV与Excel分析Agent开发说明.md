@@ -11,7 +11,7 @@
 服务调用方创建：
 
 ```http
-POST /service/runs
+POST /api/v2/internal/agents/runs
 X-Service-Api-Key: svc_...
 Content-Type: application/json
 
@@ -62,19 +62,19 @@ resolve -> profile -> publish -> completed
 查询接口：
 
 ```text
-GET /service/runs/{run_id}
-GET /service/runs/{run_id}/inputs
-GET /service/runs/{run_id}/steps
-GET /service/runs/{run_id}/events?after=<sequence>
-GET /service/runs/{run_id}/artifacts
-POST /service/runs/{run_id}/cancel
+GET /api/v2/internal/agents/runs/{run_id}
+GET /api/v2/internal/agents/runs/{run_id}/inputs
+GET /api/v2/internal/agents/runs/{run_id}/steps
+GET /api/v2/internal/agents/runs/{run_id}/events?after=<sequence>
+GET /api/v2/internal/agents/runs/{run_id}/artifacts
+POST /api/v2/internal/agents/runs/{run_id}/cancel
 ```
 
 `events` 同时支持 JSON 增量查询和 SSE。Chat 发送 `Accept: text/event-stream`，并使用 `Last-Event-ID` 传递上一个 sequence，即可在断线后续传；未启用流式连接时继续传 `?after=<sequence>` 轮询。Run 到达终态且已发送全部事件后，SSE 自动关闭。
 
-`POST /service/runs/{run_id}/cancel` 和控制台用户的 `POST /api/v1/public/analyses/{runid}:cancel` 将未终结的 Run 置为 `cancelled`。排队中的 Run 不会再被 Worker 领取。运行中的 Run 会在主要阶段边界检查取消状态并停止后续处理；正在进行的单次文件、模型或 Warehouse 操作不会被强行中断。取消事件会进入 Run 事件流，进行中的步骤会标记为 `cancelled`。
+`POST /api/v2/internal/agents/runs/{run_id}/cancel` 和控制台用户的 `POST /api/v2/public/analyses/{runid}:cancel` 将未终结的 Run 置为 `cancelled`。排队中的 Run 不会再被 Worker 领取。运行中的 Run 会在主要阶段边界检查取消状态并停止后续处理；正在进行的单次文件、模型或 Warehouse 操作不会被强行中断。取消事件会进入 Run 事件流，进行中的步骤会标记为 `cancelled`。
 
-控制台用户（钱包 JWT）使用符合社区 API 规范的 `/api/v1/public/analyses` 接口。列表与创建使用 `GET` 和 `POST /api/v1/public/analyses`，运行详情、事件和产物使用 `/api/v1/public/analyses/{runid}` 下的子资源。取消和重试分别使用 `POST /api/v1/public/analyses/{runid}:cancel` 与 `POST /api/v1/public/analyses/{runid}:retry`，事件流为 `GET /api/v1/public/analyses/{runid}/events:stream`，产物通过 `GET /api/v1/public/analyses/{runid}/artifacts/{artifactid}:download` 下载。
+控制台用户（钱包 JWT）使用符合社区 API 规范的 `/api/v2/public/analyses` 接口。列表与创建使用 `GET` 和 `POST /api/v2/public/analyses`，运行详情、事件和产物使用 `/api/v2/public/analyses/{runid}` 下的子资源。取消和重试分别使用 `POST /api/v2/public/analyses/{runid}:cancel` 与 `POST /api/v2/public/analyses/{runid}:retry`，事件流为 `GET /api/v2/public/analyses/{runid}/events:stream`，产物通过 `GET /api/v2/public/analyses/{runid}/artifacts/{artifactid}:download` 下载。
 
 ## 2. 自然语言计划生成
 
@@ -128,7 +128,7 @@ Worker 同时处理原有知识导入任务和排队的 spreadsheet analysis Run
 - 输入不是 CSV/XLSX：创建 Run 返回 `400`。
 - 输入 SHA-256 与读取内容不同：Run 进入 `failed`，防止路径覆盖导致输入替换。
 - 文件超过 M1 限制、编码无法识别、XLSX 损坏或包含宏：Run 进入 `failed`。
-- Warehouse 临时读取错误会标记为可重试事件。调用方可对 `failed` 或 `cancelled` 的 Run 调用 `POST /service/runs/{run_id}/retry`：系统新建一个 `queued` 子 Run，复用原 Run 冻结后的输入（含 sha256）、intent 与 constraints，`attempt` 加 1，`retry_of_run_id` 指向原 Run；原 Run 的状态、事件和产物不变。同一 Run 只能派生一个重试，重复调用返回同一子 Run；要再试，请对最新一次尝试调用 retry。对仍在排队/运行或已完成的 Run 调用返回 `409`。由于复用冻结 sha256，源文件被覆盖后重试会明确失败，不会静默读取新内容。
+- Warehouse 临时读取错误会标记为可重试事件。调用方可对 `failed` 或 `cancelled` 的 Run 调用 `POST /api/v2/internal/agents/runs/{run_id}/retry`：系统新建一个 `queued` 子 Run，复用原 Run 冻结后的输入（含 sha256）、intent 与 constraints，`attempt` 加 1，`retry_of_run_id` 指向原 Run；原 Run 的状态、事件和产物不变。同一 Run 只能派生一个重试，重复调用返回同一子 Run；要再试，请对最新一次尝试调用 retry。对仍在排队/运行或已完成的 Run 调用返回 `409`。由于复用冻结 sha256，源文件被覆盖后重试会明确失败，不会静默读取新内容。
 
 失败原因只写入脱敏摘要，不能包含 Warehouse 密钥或完整文件内容。
 

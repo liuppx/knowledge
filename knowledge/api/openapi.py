@@ -10,8 +10,8 @@ SPEC_PATH = REPO_ROOT / "docs" / "openapi" / "knowledge.openapi.yaml"
 
 # Bump when the published contract changes in a breaking way. Consumers
 # (Chat / Agent / Project) pin against this version.
-OPENAPI_VERSION = "1.0.0"
-OPENAPI_DESCRIPTION = "knowledge 控制面、知识生产、发布、检索与 Agent Run API。"
+OPENAPI_VERSION = "2.0.0"
+OPENAPI_DESCRIPTION = "遵循社区接口规范的 Knowledge 公共、管理和内部 API。"
 DEFAULT_SERVERS = [{"url": "http://127.0.0.1:8002", "description": "本地开发环境"}]
 
 

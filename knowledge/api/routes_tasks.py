@@ -1,8 +1,9 @@
 from __future__ import annotations
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 from sqlalchemy.exc import OperationalError
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from knowledge.api.deps import get_current_wallet
@@ -13,13 +14,11 @@ from knowledge.services.ingestion import IngestionService
 from knowledge.services.task_queue import TaskQueueService
 from knowledge.services.warehouse_scope import ensure_current_app_path
 from knowledge.utils.time import utc_now
-from knowledge.workers.runner import Worker
 
 
-router = APIRouter(tags=["ingestion_tasks"])
+router = APIRouter(prefix="/api/v2/public", tags=["ingestion_tasks"])
 ingestion_service = IngestionService()
 task_queue_service = TaskQueueService()
-worker = Worker()
 TERMINAL_TASK_STATUSES = {"succeeded", "failed", "partial_success", "canceled"}
 
 
@@ -171,9 +170,9 @@ def _resolve_binding_paths(
     return source_paths, [binding.id for binding in bindings]
 
 
-@router.post("/kbs/{kb_id}/tasks/import", response_model=TaskResponse)
+@router.post('/knowledge/{kbid}/tasks:import', response_model=TaskResponse)
 def create_import_task(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     payload: TaskCreateRequest,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -183,9 +182,9 @@ def create_import_task(
     return _create_task(db, wallet_address, kb_id, "import", payload.source_paths, stats_json=stats_json)
 
 
-@router.post("/kbs/{kb_id}/tasks/reindex", response_model=TaskResponse)
+@router.post('/knowledge/{kbid}/tasks:reindex', response_model=TaskResponse)
 def create_reindex_task(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     payload: TaskCreateRequest,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -195,9 +194,9 @@ def create_reindex_task(
     return _create_task(db, wallet_address, kb_id, "reindex", payload.source_paths, stats_json=stats_json)
 
 
-@router.post("/kbs/{kb_id}/tasks/delete", response_model=TaskResponse)
+@router.post('/knowledge/{kbid}/tasks:delete', response_model=TaskResponse)
 def create_delete_task(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     payload: TaskCreateRequest,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -207,9 +206,9 @@ def create_delete_task(
     return _create_task(db, wallet_address, kb_id, "delete", payload.source_paths, stats_json=stats_json)
 
 
-@router.post("/kbs/{kb_id}/tasks/import-from-bindings", response_model=TaskResponse)
+@router.post('/knowledge/{kbid}/tasks:importfrombindings', response_model=TaskResponse)
 def create_import_task_from_bindings(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     payload: BindingTaskCreateRequest,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -226,9 +225,9 @@ def create_import_task_from_bindings(
     )
 
 
-@router.post("/kbs/{kb_id}/tasks/reindex-from-bindings", response_model=TaskResponse)
+@router.post('/knowledge/{kbid}/tasks:reindexfrombindings', response_model=TaskResponse)
 def create_reindex_task_from_bindings(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     payload: BindingTaskCreateRequest,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -245,9 +244,9 @@ def create_reindex_task_from_bindings(
     )
 
 
-@router.post("/kbs/{kb_id}/tasks/delete-from-bindings", response_model=TaskResponse)
+@router.post('/knowledge/{kbid}/tasks:deletefrombindings', response_model=TaskResponse)
 def create_delete_task_from_bindings(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     payload: BindingTaskCreateRequest,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -277,8 +276,8 @@ def list_tasks(wallet_address: str = Depends(get_current_wallet), db: Session = 
     return [_serialize_task(task, running_task, pending_positions) for task in tasks]
 
 
-@router.get("/tasks/{task_id}", response_model=TaskResponse)
-def get_task(task_id: int, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> dict:
+@router.get('/tasks/{taskid}', response_model=TaskResponse)
+def get_task(task_id: Annotated[int, Path(alias='taskid')], wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> dict:
     task = db.get(ImportTask, task_id)
     if task is None or task.owner_wallet_address != wallet_address:
         raise HTTPException(status_code=404, detail="task not found")
@@ -286,23 +285,8 @@ def get_task(task_id: int, wallet_address: str = Depends(get_current_wallet), db
     return _serialize_task(task, running_task, pending_positions)
 
 
-@router.post("/tasks/process-pending")
-def process_pending_tasks(wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> dict:
-    _ = wallet_address
-    processed = worker.process_once()
-    pending = int(db.scalar(select(func.count(ImportTask.id)).where(ImportTask.status == "pending")) or 0)
-    worker_busy = worker.is_run_locked() and processed == 0
-    return {
-        "ok": True,
-        "processed": processed,
-        "pending": pending,
-        "worker_busy": worker_busy,
-        "message": "已有 worker 正在处理，当前任务保持排队中。" if worker_busy and pending > 0 else "",
-    }
-
-
-@router.post("/tasks/{task_id}/retry", response_model=TaskResponse)
-def retry_task(task_id: int, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> ImportTask:
+@router.post('/tasks/{taskid}:retry', response_model=TaskResponse)
+def retry_task(task_id: Annotated[int, Path(alias='taskid')], wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> ImportTask:
     task = db.get(ImportTask, task_id)
     if task is None or task.owner_wallet_address != wallet_address:
         raise HTTPException(status_code=404, detail="task not found")
@@ -316,8 +300,8 @@ def retry_task(task_id: int, wallet_address: str = Depends(get_current_wallet), 
     )
 
 
-@router.post("/tasks/{task_id}/cancel", response_model=TaskResponse)
-def cancel_task(task_id: int, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> dict:
+@router.post('/tasks/{taskid}:cancel', response_model=TaskResponse)
+def cancel_task(task_id: Annotated[int, Path(alias='taskid')], wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> dict:
     task = db.get(ImportTask, task_id)
     if task is None or task.owner_wallet_address != wallet_address:
         raise HTTPException(status_code=404, detail="task not found")
@@ -354,8 +338,8 @@ def cancel_task(task_id: int, wallet_address: str = Depends(get_current_wallet),
         return synthetic
 
 
-@router.get("/tasks/{task_id}/items", response_model=list[TaskItemRead])
-def task_items(task_id: int, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> list[dict]:
+@router.get('/tasks/{taskid}/items', response_model=list[TaskItemRead])
+def task_items(task_id: Annotated[int, Path(alias='taskid')], wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> list[dict]:
     task = db.get(ImportTask, task_id)
     if task is None or task.owner_wallet_address != wallet_address:
         raise HTTPException(status_code=404, detail="task not found")

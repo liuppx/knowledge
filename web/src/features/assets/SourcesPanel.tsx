@@ -69,7 +69,7 @@ export function SourcesPanel({ kbId }: { kbId: number }) {
       <div className="kb-alternatives">
         {type === "warehouse" ? <Link className="text-link" to={`/warehouse?kb=${kbId}`}>在 Warehouse 配置访问或上传文件</Link> : null}
         {scannedSourceId !== null && scan.data?.stats && scan.data.stats.discovered_assets + scan.data.stats.available_assets + scan.data.stats.changed_assets > 0 ? (
-          <Link className="text-link" to={`/kbs/${kbId}/production?tab=evidence&source=${scannedSourceId}`}>继续构建证据</Link>
+          <Link className="text-link" to={`/knowledge/${kbId}/production?tab=evidence&source=${scannedSourceId}`}>继续构建证据</Link>
         ) : null}
       </div>
       {sources.isLoading ? <LoadingState /> : null}

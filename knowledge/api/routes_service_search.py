@@ -10,7 +10,7 @@ from knowledge.services.service_search import ServiceSearchService
 from knowledge.services.ontology_query import OntologyQueryService
 
 
-router = APIRouter(tags=["service_search"])
+router = APIRouter(prefix="/api/v2/internal", tags=["service_search"])
 service_search_service = ServiceSearchService()
 ontology_query_service = OntologyQueryService()
 
@@ -33,7 +33,7 @@ def _search(mode: str, payload: ServiceSearchRequest, service_api_key: str, db: 
         raise HTTPException(status_code=400 if "must be one of" in str(exc) or "cannot" in str(exc) else 403, detail=str(exc)) from exc
 
 
-@router.post("/service/search", response_model=ServiceSearchResponse)
+@router.post("/search", response_model=ServiceSearchResponse)
 def service_search(
     payload: ServiceSearchRequest,
     x_service_api_key: str = Header(alias="X-Service-Api-Key"),
@@ -42,7 +42,7 @@ def service_search(
     return _search("formal_first", payload, x_service_api_key, db)
 
 
-@router.post("/service/search/formal", response_model=ServiceSearchResponse)
+@router.post("/search/formal", response_model=ServiceSearchResponse)
 def service_search_formal(
     payload: ServiceSearchRequest,
     x_service_api_key: str = Header(alias="X-Service-Api-Key"),
@@ -51,7 +51,7 @@ def service_search_formal(
     return _search("formal_only", payload, x_service_api_key, db)
 
 
-@router.post("/service/search/evidence", response_model=ServiceSearchResponse)
+@router.post("/search/evidence", response_model=ServiceSearchResponse)
 def service_search_evidence(
     payload: ServiceSearchRequest,
     x_service_api_key: str = Header(alias="X-Service-Api-Key"),
@@ -60,7 +60,7 @@ def service_search_evidence(
     return _search("evidence_only", payload, x_service_api_key, db)
 
 
-@router.post("/service/ontology/query", response_model=OntologyQueryResponse)
+@router.post("/ontology/query", response_model=OntologyQueryResponse)
 def service_ontology_query(
     payload: OntologyAssertionQuery,
     x_service_api_key: str = Header(alias="X-Service-Api-Key"),

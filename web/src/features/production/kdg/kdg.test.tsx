@@ -20,7 +20,7 @@ vi.mock("@yeying-community/web3-bs", () => ({
   requestAccounts: async () => [],
 }));
 
-const routes = [{ path: "/kbs/:kbId/production", element: <ProductionPage /> }];
+const routes = [{ path: "/knowledge/:kbId/production", element: <ProductionPage /> }];
 const ITEM = { id: 5, kb_id: 7, item_type: "fact", origin_type: "manual", lifecycle_status: "confirmed", current_revision_id: 9, is_hotfix: false, created_at: "", updated_at: "2026-01-03T00:00:00", title: "渐进超负荷", statement: "身体只会对超过它已经适应的负荷产生适应。", revision_no: 1, review_status: "accepted", visibility_status: "active", evidence_count: 0 };
 const REVISION = { id: 9, knowledge_item_id: 5, revision_no: 1, title: "渐进超负荷", statement: "身体只会对超过它已经适应的负荷产生适应。", structured_payload_json: {}, item_contract_version: "v1", review_status: "accepted", visibility_status: "active", created_by: "0xabc", reviewed_by: "", provenance_type: "manual", provenance_json: {}, source_note: "", applicability_scope_json: {}, is_workspace_head: true, created_at: "2026-01-03T00:00:00", updated_at: "2026-01-03T00:00:00", evidence_links: [] };
 const PUBLICATION = { id: 31, revision_id: 9, network: "testnet", status: "prepared", op_type: "create", chain_unit: null, chain_version: 1, body_sha256: "cd".repeat(32), body_url: "https://blockchain.yeying.pub/bodies/x", op_hash: "", actor: 2, actor_pubkey: PUBKEY, error: "", created_at: "", updated_at: "" };
@@ -33,18 +33,18 @@ const STATUS = (overrides: Record<string, unknown> = {}) => ({
 
 function base(status = STATUS()): Handler[] {
   return [
-    ({ path }) => (path === "/kbs/7/sources" ? [] : undefined),
-    ({ path }) => (path === "/kbs/7/assets" ? [] : undefined),
-    ({ path, method }) => (path === "/kbs/7/evidence" && method === "GET" ? [] : undefined),
-    ({ path, method }) => (path === "/kbs/7/candidates" && method === "GET" ? [] : undefined),
-    ({ path, method }) => (path === "/kbs/7/items" && method === "GET" ? [ITEM] : undefined),
-    ({ path }) => (path === "/kbs/7/items/5" ? { item: ITEM, current_revision: REVISION, revisions: [REVISION] } : undefined),
-    ({ path, method }) => (path === "/kbs/7/items/5/kdg" && method === "GET" ? status : undefined),
+    ({ path }) => (path === "/api/v2/public/knowledge/7/sources" ? [] : undefined),
+    ({ path }) => (path === "/api/v2/public/knowledge/7/assets" ? [] : undefined),
+    ({ path, method }) => (path === "/api/v2/public/knowledge/7/evidence" && method === "GET" ? [] : undefined),
+    ({ path, method }) => (path === "/api/v2/public/knowledge/7/candidates" && method === "GET" ? [] : undefined),
+    ({ path, method }) => (path === "/api/v2/public/knowledge/7/items" && method === "GET" ? [ITEM] : undefined),
+    ({ path }) => (path === "/api/v2/public/knowledge/7/items/5" ? { item: ITEM, current_revision: REVISION, revisions: [REVISION] } : undefined),
+    ({ path, method }) => (path === "/api/v2/public/knowledge/7/items/5/kdg" && method === "GET" ? status : undefined),
   ];
 }
 
 async function openItem() {
-  renderRoutes(routes, "/kbs/7/production?tab=items");
+  renderRoutes(routes, "/knowledge/7/production?tab=items");
   const user = userEvent.setup();
   await user.click(await screen.findByText("渐进超负荷"));
   const dialog = await screen.findByRole("dialog");
@@ -65,8 +65,8 @@ describe("上链到知行图", () => {
     };
     const calls = mockFetch([
       ...base(),
-      ({ path, method }) => (path === "/kbs/7/items/5/kdg/prepare" && method === "POST" ? { publication: PUBLICATION, intent: INTENT, body_markdown: "# 渐进超负荷\n" } : undefined),
-      ({ path, method }) => (path === "/kbs/7/items/5/kdg/publications/31/submit" && method === "POST" ? { ...PUBLICATION, status: "confirmed", chain_unit: 3, chain_version: 1 } : undefined),
+      ({ path, method }) => (path === "/api/v2/public/knowledge/7/items/5/kdg:prepare" && method === "POST" ? { publication: PUBLICATION, intent: INTENT, body_markdown: "# 渐进超负荷\n" } : undefined),
+      ({ path, method }) => (path === "/api/v2/public/knowledge/7/items/5/kdg/publications/31:submit" && method === "POST" ? { ...PUBLICATION, status: "confirmed", chain_unit: 3, chain_version: 1 } : undefined),
     ]);
     const { user, dialog } = await openItem();
 
@@ -76,8 +76,8 @@ describe("上链到知行图", () => {
     // 网页递给钱包的是后端准备好的意图(谁、第几条、做什么),不是待签字节
     const sign = wallet.calls.find((a) => a.method === "zhixing_signKnowledgeOp")!;
     expect(sign.params?.[0]).toEqual({ actor: "2", nonce: "4", action: INTENT.action });
-    expect(calls.find((c) => c.url === "/kbs/7/items/5/kdg/prepare")?.body).toEqual({ pubkey: PUBKEY });
-    expect(calls.find((c) => c.url.endsWith("/submit"))?.body).toEqual({ signed: "00".repeat(40), address: PUBKEY });
+    expect(calls.find((c) => c.url === "/api/v2/public/knowledge/7/items/5/kdg:prepare")?.body).toEqual({ pubkey: PUBKEY });
+    expect(calls.find((c) => c.url.endsWith(":submit"))?.body).toEqual({ signed: "00".repeat(40), address: PUBKEY });
   });
 
   it("在钱包里取消签名:提示取消,不提交", async () => {
@@ -89,14 +89,14 @@ describe("上链到知行图", () => {
     };
     const calls = mockFetch([
       ...base(),
-      ({ path, method }) => (path === "/kbs/7/items/5/kdg/prepare" && method === "POST" ? { publication: PUBLICATION, intent: INTENT, body_markdown: "" } : undefined),
+      ({ path, method }) => (path === "/api/v2/public/knowledge/7/items/5/kdg:prepare" && method === "POST" ? { publication: PUBLICATION, intent: INTENT, body_markdown: "" } : undefined),
     ]);
     const { user, dialog } = await openItem();
 
     await user.click(within(dialog).getByRole("button", { name: "上链到知行图" }));
 
     expect(await screen.findByText(/你在钱包里取消了/)).toBeInTheDocument();
-    expect(calls.some((c) => c.url.endsWith("/submit"))).toBe(false);
+    expect(calls.some((c) => c.url.endsWith(":submit"))).toBe(false);
   });
 
   it("钱包里没有知行图账户:给出导入指引", async () => {
@@ -123,7 +123,7 @@ describe("上链到知行图", () => {
   it("上链未开启时只给说明", async () => {
     loginAs();
     mockFetch(base(STATUS({ enabled: false })));
-    renderRoutes(routes, "/kbs/7/production?tab=items");
+    renderRoutes(routes, "/knowledge/7/production?tab=items");
     const user = userEvent.setup();
     await user.click(await screen.findByText("渐进超负荷"));
     expect(await screen.findByText(/知行图上链未开启/)).toBeInTheDocument();

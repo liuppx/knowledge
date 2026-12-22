@@ -139,7 +139,7 @@ sudo systemctl disable --now knowledge-worker@2
 
 建议在缩容前先确认：
 
-- `GET /api/v1/admin/ops/workers` 中待关闭实例的 `active_tasks_count` 为 `0`
+- `GET /api/v2/admin/ops/workers` 中待关闭实例的 `active_tasks_count` 为 `0`
 - 或至少确认当前排队任务已明显下降
 
 这样可以减少“处理中的任务被中断后等待 stale reclaim 再重跑”的情况。
@@ -148,11 +148,11 @@ sudo systemctl disable --now knowledge-worker@2
 
 优先看以下接口：
 
-- `GET /api/v1/admin/ops/overview`
-- `GET /api/v1/admin/ops/workers`
+- `GET /api/v2/admin/ops/overview`
+- `GET /api/v2/admin/ops/workers`
 - `GET /tasks`
 
-`/api/v1/admin/ops/overview` 同时返回导入队列指标和 CSV/Excel 分析 Run 的排队、运行中、完成、失败与取消数量。分析 Run 在此处使用 `analysis_runs_queued`、`analysis_runs_running`、`analysis_runs_completed`、`analysis_runs_failed` 和 `analysis_runs_cancelled` 字段；导入任务的等待与执行时间统计仍按 `avg_task_wait_ms`、`avg_task_run_ms` 返回。
+`/api/v2/admin/ops/overview` 同时返回导入队列指标和 CSV/Excel 分析 Run 的排队、运行中、完成、失败与取消数量。分析 Run 在此处使用 `analysis_runs_queued`、`analysis_runs_running`、`analysis_runs_completed`、`analysis_runs_failed` 和 `analysis_runs_cancelled` 字段；导入任务的等待与执行时间统计仍按 `avg_task_wait_ms`、`avg_task_run_ms` 返回。
 
 分析 Run 查询结果包含 `claimed_by` 与 `heartbeat_at`。分析执行期间后台线程持续续租，并更新对应 Worker 的在线时间。其他存活 Worker 或重启后的 Worker 在下一轮开始时，将超过 `worker_run_lease_ttl_seconds` 的分析 Run 置为 `failed`，同步运行清单，并在事件中标记可重试。用户可从控制台点击“重试分析”创建新的 Run。
 
@@ -163,7 +163,7 @@ sudo systemctl disable --now knowledge-worker@2
 - `tasks_pending` 是否持续增长
 - `tasks_running` 是否长期顶满
 - `avg_task_wait_ms` 是否明显升高
-- `/api/v1/admin/ops/workers` 中每个 worker 的 `active_tasks_count`
+- `/api/v2/admin/ops/workers` 中每个 worker 的 `active_tasks_count`
 
 扩容判断建议：
 

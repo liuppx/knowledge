@@ -35,12 +35,12 @@ export function HitCard({ hit, kbId, query }: { hit: SearchHit; kbId: number; qu
       </header>
       {isFormal ? (
         <h4>
-          <Link to={`/kbs/${kbId}/production?item=${hit.knowledge_item_id}`}>{hit.title || `知识项 #${hit.knowledge_item_id}`}</Link>
+          <Link to={`/knowledge/${kbId}/production?item=${hit.knowledge_item_id}`}>{hit.title || `知识项 #${hit.knowledge_item_id}`}</Link>
           {hit.item_type ? <span className="muted"> · {hit.item_type}</span> : null}
         </h4>
       ) : (
         <h4>
-          <Link to={`/kbs/${kbId}/production?evidence=${hit.evidence_id}`}>Evidence #{hit.evidence_id}</Link>
+          <Link to={`/knowledge/${kbId}/production?evidence=${hit.evidence_id}`}>Evidence #{hit.evidence_id}</Link>
           {hit.evidence_type ? <span className="muted"> · {hit.evidence_type}</span> : null}
         </h4>
       )}
@@ -49,7 +49,7 @@ export function HitCard({ hit, kbId, query }: { hit: SearchHit; kbId: number; qu
         <ul className="hit-evidence">
           {hit.evidence_summaries.map((summary) => (
             <li key={summary.evidence_id}>
-              <Link to={`/kbs/${kbId}/production?evidence=${summary.evidence_id}`}>#{summary.evidence_id}</Link> <span>{summary.text_excerpt}</span>
+              <Link to={`/knowledge/${kbId}/production?evidence=${summary.evidence_id}`}>#{summary.evidence_id}</Link> <span>{summary.text_excerpt}</span>
               <span className="muted mono"> {summary.source_ref}</span>
             </li>
           ))}
@@ -67,7 +67,7 @@ export function HitCard({ hit, kbId, query }: { hit: SearchHit; kbId: number; qu
               <Badge status={detail.availability_status} />
               <span className="mono ellipsis">{detail.asset_path}</span>
               {detail.asset_id ? (
-                <Link className="text-link" to={`/kbs/${kbId}/assets?tab=sources`}>
+                <Link className="text-link" to={`/knowledge/${kbId}/assets?tab=sources`}>
                   资产 #{detail.asset_id}
                 </Link>
               ) : null}

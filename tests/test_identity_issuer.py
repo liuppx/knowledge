@@ -24,7 +24,7 @@ def test_identity_issuer_resolver_refreshes_jwks_for_rotated_keys() -> None:
             return httpx.Response(200, json={
                 "issuer": "did:web:node.example",
                 "jwks_uri": "https://node.example/.well-known/jwks.json",
-                "credential_status_uri": "https://node.example/api/v1/public/identity/credentials/status",
+                "credential_status_uri": "https://node.example/api/v2/public/identity/credentials/status",
             })
         if request.url.path == "/.well-known/jwks.json":
             calls["jwks"] += 1
@@ -51,13 +51,13 @@ def test_unknown_credential_status_fails_closed_after_cache_expiry() -> None:
             return httpx.Response(200, json={
                 "issuer": "did:web:node.example",
                 "jwks_uri": "https://node.example/.well-known/jwks.json",
-                "credential_status_uri": "https://node.example/api/v1/public/identity/credentials/status",
+                "credential_status_uri": "https://node.example/api/v2/public/identity/credentials/status",
             })
         if request.url.path == "/.well-known/jwks.json":
             return httpx.Response(200, json={"keys": [
                 {"kty": "OKP", "crv": "Ed25519", "alg": "EdDSA", "use": "sig", "kid": "key-1", "x": "a" * 43},
             ]})
-        if request.url.path == "/api/v1/public/identity/credentials/status":
+        if request.url.path == "/api/v2/public/identity/credentials/status":
             now = datetime.now(UTC)
             return httpx.Response(200, json={"code": 0, "data": {
                 "issuer": "did:web:node.example",

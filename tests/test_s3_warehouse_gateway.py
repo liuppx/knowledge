@@ -29,7 +29,7 @@ class _S3Client:
 
 def test_s3_gateway_maps_warehouse_paths_to_bucket_and_key() -> None:
     client = _S3Client()
-    gateway = S3WarehouseGateway("http://warehouse.example.test:6066", "us-east-1")
+    gateway = S3WarehouseGateway("http://api/v2/public/warehouse.example.test:6066", "us-east-1")
     gateway._client = lambda auth: client  # type: ignore[method-assign]
     auth = WarehouseRequestAuth.basic("AKexample", "warehouse-s3-secret")
 

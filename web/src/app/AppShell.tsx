@@ -26,7 +26,7 @@ const GLOBAL_SECTIONS = [
 export function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
-  const match = matchPath({ path: "/kbs/:kbId/:section/*" }, location.pathname) ?? matchPath({ path: "/kbs/:kbId" }, location.pathname);
+  const match = matchPath({ path: "/knowledge/:kbId/:section/*" }, location.pathname) ?? matchPath({ path: "/knowledge/:kbId" }, location.pathname);
   const kbId = parseKbId(match?.params.kbId);
   const section = (match?.params as { section?: string } | undefined)?.section ?? "overview";
   const session = readSession();
@@ -48,13 +48,13 @@ export function AppShell() {
           </div>
         </div>
         <nav aria-label="知识库工作台">
-          <NavLink to="/kbs" end className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}>
+          <NavLink to="/knowledge" end className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}>
             <Database size={16} /> 知识库
           </NavLink>
           {kbId !== null && KB_SECTIONS.map(({ key, label, icon: Icon }) => (
             <NavLink
               key={key}
-              to={`/kbs/${kbId}/${key}`}
+              to={`/knowledge/${kbId}/${key}`}
               className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}
             >
               <Icon size={16} /> {label}
@@ -77,7 +77,7 @@ export function AppShell() {
       </aside>
       <div className="content-column">
         <header className="topbar">
-          {location.pathname === "/kbs" ? <span>知识工作台</span> : location.pathname === "/keys" ? <span>API 密钥</span> : <KbSwitcher kbId={kbId} section={section} />}
+          {location.pathname === "/knowledge" ? <span>知识工作台</span> : location.pathname === "/keys" ? <span>API 密钥</span> : <KbSwitcher kbId={kbId} section={section} />}
           <a className="text-link" href="/docs" target="_blank" rel="noreferrer">
             API 文档
           </a>

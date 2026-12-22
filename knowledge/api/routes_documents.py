@@ -1,6 +1,7 @@
 from __future__ import annotations
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -13,12 +14,12 @@ from knowledge.services.filetypes import infer_file_type
 from knowledge.services.ingestion import IngestionService
 
 
-router = APIRouter(tags=["documents"])
+router = APIRouter(prefix="/api/v2/public", tags=["documents"])
 document_index_service = IngestionService()
 
 
-@router.get("/kbs/{kb_id}/documents", response_model=list[DocumentRead])
-def list_documents(kb_id: int, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> list[dict]:
+@router.get('/knowledge/{kbid}/documents', response_model=list[DocumentRead])
+def list_documents(kb_id: Annotated[int, Path(alias='kbid')], wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> list[dict]:
     kb = db.get(KnowledgeBase, kb_id)
     if kb is None or kb.owner_wallet_address != wallet_address:
         raise HTTPException(status_code=404, detail="knowledge base not found")
@@ -38,8 +39,8 @@ def list_documents(kb_id: int, wallet_address: str = Depends(get_current_wallet)
     ]
 
 
-@router.get("/kbs/{kb_id}/documents/{doc_id}", response_model=DocumentDetailRead)
-def get_document(kb_id: int, doc_id: int, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> dict:
+@router.get('/knowledge/{kbid}/documents/{docid}', response_model=DocumentDetailRead)
+def get_document(kb_id: Annotated[int, Path(alias='kbid')], doc_id: Annotated[int, Path(alias='docid')], wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> dict:
     kb = db.get(KnowledgeBase, kb_id)
     if kb is None or kb.owner_wallet_address != wallet_address:
         raise HTTPException(status_code=404, detail="knowledge base not found")
@@ -79,8 +80,8 @@ def get_document(kb_id: int, doc_id: int, wallet_address: str = Depends(get_curr
     }
 
 
-@router.delete("/kbs/{kb_id}/documents/{doc_id}", response_model=OkResponse)
-def delete_document(kb_id: int, doc_id: int, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> dict:
+@router.delete('/knowledge/{kbid}/documents/{docid}', response_model=OkResponse)
+def delete_document(kb_id: Annotated[int, Path(alias='kbid')], doc_id: Annotated[int, Path(alias='docid')], wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> dict:
     kb = db.get(KnowledgeBase, kb_id)
     if kb is None or kb.owner_wallet_address != wallet_address:
         raise HTTPException(status_code=404, detail="knowledge base not found")

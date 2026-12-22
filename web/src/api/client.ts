@@ -33,18 +33,17 @@ export function buildUrl(path: string, query?: QueryParams): string {
   return encoded ? `${path}${path.includes("?") ? "&" : "?"}${encoded}` : path;
 }
 
-/** FastAPI puts errors in `detail`: a string, or a list of validation errors. */
+/** Versioned Knowledge APIs return the stable `message` / `details` envelope. */
 export function errorMessageFrom(data: unknown, fallback: string): string {
   if (data && typeof data === "object" && "message" in data) {
     const message = (data as { message: unknown }).message;
     if (typeof message === "string" && message) return message;
   }
-  if (data && typeof data === "object" && "detail" in data) {
-    const detail = (data as { detail: unknown }).detail;
-    if (typeof detail === "string" && detail) return detail;
-    if (Array.isArray(detail)) {
-      const parts = detail
-        .map((item) => (item && typeof item === "object" && "msg" in item ? String((item as { msg: unknown }).msg) : ""))
+  if (data && typeof data === "object" && "details" in data) {
+    const details = (data as { details: unknown }).details;
+    if (Array.isArray(details)) {
+      const parts = details
+        .map((item) => (item && typeof item === "object" && "message" in item ? String((item as { message: unknown }).message) : ""))
         .filter(Boolean);
       if (parts.length) return parts.join("；");
     }
@@ -59,7 +58,7 @@ async function refreshAccessToken(): Promise<boolean> {
   const session = readSession();
   if (!session?.refreshToken) return false;
   if (!refreshing) {
-    refreshing = fetch("/api/v1/public/auth/tokens:refresh", {
+    refreshing = fetch("/api/v2/public/auth/tokens:refresh", {
       method: "POST",
       headers: { Accept: "application/json", "Content-Type": "application/json" },
       body: JSON.stringify({ refresh_token: session.refreshToken }),

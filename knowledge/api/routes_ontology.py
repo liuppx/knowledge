@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status, Path
 from sqlalchemy.orm import Session
 
 from knowledge.api.deps import get_current_wallet
@@ -44,7 +44,7 @@ def require_ontology_enabled() -> None:
 
 
 router = APIRouter(
-    prefix="/kbs/{kb_id}/ontology",
+    prefix="/api/v2/public/knowledge/{kbid}/ontology",
     tags=["ontology"],
     dependencies=[Depends(require_ontology_enabled)],
 )
@@ -59,7 +59,7 @@ def _raise_http_error(exc: OntologyError) -> None:
 
 @router.post("/evidence", response_model=OntologyEvidenceRead, status_code=status.HTTP_201_CREATED)
 def create_evidence(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     payload: OntologyEvidenceCreate,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -72,7 +72,7 @@ def create_evidence(
 
 @router.get("/evidence", response_model=list[OntologyEvidenceRead])
 def list_evidence(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     limit: int = Query(default=100, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     wallet_address: str = Depends(get_current_wallet),
@@ -84,10 +84,10 @@ def list_evidence(
         _raise_http_error(exc)
 
 
-@router.get("/evidence/{evidence_id}", response_model=OntologyEvidenceRead)
+@router.get('/evidence/{evidenceid}', response_model=OntologyEvidenceRead)
 def get_evidence(
-    kb_id: int,
-    evidence_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    evidence_id: Annotated[int, Path(alias='evidenceid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> OntologyEvidenceRead:
@@ -100,7 +100,7 @@ def get_evidence(
 
 @router.post("/objects", response_model=OntologyObjectRead, status_code=status.HTTP_201_CREATED)
 def create_object(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     payload: OntologyObjectCreate,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -113,7 +113,7 @@ def create_object(
 
 @router.get("/objects", response_model=list[OntologyObjectRead])
 def list_objects(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     limit: int = Query(default=100, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     wallet_address: str = Depends(get_current_wallet),
@@ -125,10 +125,10 @@ def list_objects(
         _raise_http_error(exc)
 
 
-@router.get("/objects/{object_id}", response_model=OntologyObjectRead)
+@router.get('/objects/{objectid}', response_model=OntologyObjectRead)
 def get_object(
-    kb_id: int,
-    object_id: str,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    object_id: Annotated[str, Path(alias='objectid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> OntologyObjectRead:
@@ -139,13 +139,13 @@ def get_object(
 
 
 @router.post(
-    "/objects/{object_id}/identifiers",
+    '/objects/{objectid}/identifiers',
     response_model=OntologyIdentifierRead,
     status_code=status.HTTP_201_CREATED,
 )
 def register_identifier(
-    kb_id: int,
-    object_id: str,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    object_id: Annotated[str, Path(alias='objectid')],
     payload: OntologyIdentifierCreate,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -156,10 +156,10 @@ def register_identifier(
         _raise_http_error(exc)
 
 
-@router.post("/objects/{object_id}/reviews", response_model=OntologyReviewRead, status_code=status.HTTP_201_CREATED)
+@router.post('/objects/{objectid}/reviews', response_model=OntologyReviewRead, status_code=status.HTTP_201_CREATED)
 def review_identity(
-    kb_id: int,
-    object_id: str,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    object_id: Annotated[str, Path(alias='objectid')],
     payload: OntologyReviewCreate,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -171,13 +171,13 @@ def review_identity(
 
 
 @router.post(
-    "/objects/{object_id}/crosswalks",
+    '/objects/{objectid}/crosswalks',
     response_model=OntologyCrosswalkRead,
     status_code=status.HTTP_201_CREATED,
 )
 def confirm_crosswalk(
-    kb_id: int,
-    object_id: str,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    object_id: Annotated[str, Path(alias='objectid')],
     payload: OntologyCrosswalkCreate,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -190,13 +190,13 @@ def confirm_crosswalk(
 
 
 @router.post(
-    "/objects/{claimant_object_id}/conflicts",
+    '/objects/{claimantobjectid}/conflicts',
     response_model=OntologyConflictRead,
     status_code=status.HTTP_201_CREATED,
 )
 def report_identifier_conflict(
-    kb_id: int,
-    claimant_object_id: str,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    claimant_object_id: Annotated[str, Path(alias='claimantobjectid')],
     payload: OntologyConflictReportCreate,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -211,7 +211,7 @@ def report_identifier_conflict(
 
 @router.get("/conflicts", response_model=list[OntologyConflictRead])
 def list_conflicts(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     conflict_status: Literal["open", "claim_rejected"] | None = Query(default=None, alias="status"),
     limit: int = Query(default=100, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -226,10 +226,10 @@ def list_conflicts(
         _raise_http_error(exc)
 
 
-@router.get("/conflicts/{conflict_id}", response_model=OntologyConflictRead)
+@router.get('/conflicts/{conflictid}', response_model=OntologyConflictRead)
 def get_conflict(
-    kb_id: int,
-    conflict_id: str,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    conflict_id: Annotated[str, Path(alias='conflictid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> OntologyConflictRead:
@@ -240,12 +240,12 @@ def get_conflict(
 
 
 @router.post(
-    "/conflicts/{conflict_id}/adjudications",
+    '/conflicts/{conflictid}/adjudications',
     response_model=OntologyConflictRead,
 )
 def adjudicate_conflict(
-    kb_id: int,
-    conflict_id: str,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    conflict_id: Annotated[str, Path(alias='conflictid')],
     payload: OntologyConflictAdjudicate,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -260,7 +260,7 @@ def adjudicate_conflict(
 
 @router.post("/relations", response_model=OntologyRelationTypeRead, status_code=status.HTTP_201_CREATED)
 def create_relation_type(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     payload: OntologyRelationTypeCreate,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -275,7 +275,7 @@ def create_relation_type(
 
 @router.get("/relations", response_model=list[OntologyRelationTypeRead])
 def list_relation_types(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> list[OntologyRelationTypeRead]:
@@ -286,13 +286,13 @@ def list_relation_types(
 
 
 @router.post(
-    "/relations/{relation_type_id}/assertions",
+    '/relations/{relationtypeid}/assertions',
     response_model=OntologyAssertionRead,
     status_code=status.HTTP_201_CREATED,
 )
 def create_assertion(
-    kb_id: int,
-    relation_type_id: str,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    relation_type_id: Annotated[str, Path(alias='relationtypeid')],
     payload: OntologyAssertionCreate,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -307,7 +307,7 @@ def create_assertion(
 
 @router.get("/assertions", response_model=list[OntologyAssertionRead])
 def list_assertions(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     assertion_status: AssertionStatusValue | None = Query(default=None, alias="status"),
     limit: int = Query(default=100, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -322,10 +322,10 @@ def list_assertions(
         _raise_http_error(exc)
 
 
-@router.get("/assertions/{assertion_id}", response_model=OntologyAssertionRead)
+@router.get('/assertions/{assertionid}', response_model=OntologyAssertionRead)
 def get_assertion(
-    kb_id: int,
-    assertion_id: str,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    assertion_id: Annotated[str, Path(alias='assertionid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> OntologyAssertionRead:
@@ -335,10 +335,10 @@ def get_assertion(
         _raise_http_error(exc)
 
 
-@router.post("/assertions/{assertion_id}/reviews", response_model=OntologyAssertionRead)
+@router.post('/assertions/{assertionid}/reviews', response_model=OntologyAssertionRead)
 def review_assertion(
-    kb_id: int,
-    assertion_id: str,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    assertion_id: Annotated[str, Path(alias='assertionid')],
     payload: OntologyAssertionReviewCreate,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -351,10 +351,10 @@ def review_assertion(
         _raise_http_error(exc)
 
 
-@router.get("/releases/{release_id}", response_model=OntologyReleaseSnapshotRead)
+@router.get('/releases/{releaseid}', response_model=OntologyReleaseSnapshotRead)
 def get_ontology_release_snapshot(
-    kb_id: int,
-    release_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    release_id: Annotated[int, Path(alias='releaseid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> OntologyReleaseSnapshotRead:

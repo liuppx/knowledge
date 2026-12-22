@@ -27,7 +27,7 @@ export function KbIndexPage() {
       setName("");
       setDescription("");
       toast.success(`知识库「${kb.name}」已创建`);
-      navigate(`/kbs/${kb.id}/overview`);
+      navigate(`/knowledge/${kb.id}/overview`);
     } catch (cause) {
       toast.error(messageFor(cause, "创建知识库失败"));
     }
@@ -73,9 +73,9 @@ export function KbIndexPage() {
           <DataTable
             rows={kbs.data}
             rowKey={(kb) => kb.id}
-            onRowClick={(kb) => navigate(`/kbs/${kb.id}/overview`)}
+            onRowClick={(kb) => navigate(`/knowledge/${kb.id}/overview`)}
             columns={[
-              { key: "name", header: "名称", render: (kb) => <Link to={`/kbs/${kb.id}/overview`} className="text-link" onClick={(event) => event.stopPropagation()}><strong>{kb.name}</strong></Link> },
+              { key: "name", header: "名称", render: (kb) => <Link to={`/knowledge/${kb.id}/overview`} className="text-link" onClick={(event) => event.stopPropagation()}><strong>{kb.name}</strong></Link> },
               { key: "description", header: "描述", render: (kb) => <span className="muted">{kb.description || "—"}</span> },
               { key: "status", header: "状态", render: (kb) => <Badge status={kb.status} />, width: "110px" },
               { key: "updated", header: "更新时间", render: (kb) => formatDateTime(kb.updated_at), width: "180px" },

@@ -9,11 +9,11 @@ from tests.helpers import configure_warehouse_credentials
 
 
 def _login(client: TestClient, account) -> str:
-    challenge = client.post("/auth/challenge", json={"wallet_address": account.address}).json()
+    challenge = client.post("/api/v2/public/auth:challenge", json={"wallet_address": account.address}).json()
     message = encode_defunct(text=challenge["message"])
     signed = Account.sign_message(message, account.key)
     verify = client.post(
-        "/auth/verify",
+        "/api/v2/public/auth:verify",
         json={"wallet_address": account.address, "signature": signed.signature.hex()},
     )
     verify.raise_for_status()
@@ -73,7 +73,7 @@ def test_legacy_warehouse_auth_routes_are_removed_and_new_status_route_exists():
             response = client.request(method, path, headers=headers, json=body)
             assert response.status_code == 404, f"{path} should be removed"
 
-        status = client.get("/warehouse/status", headers=headers)
+        status = client.get("/api/v2/public/warehouse/status", headers=headers)
         assert status.status_code == 200
         payload = status.json()
         assert payload["credentials_ready"] is True

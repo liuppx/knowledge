@@ -21,7 +21,7 @@ from knowledge.services.service_principals import ServicePrincipalService
 from knowledge.services.warehouse_access import WarehouseAccessService
 
 
-v1_router = APIRouter(tags=["analysis_runs"])
+public_router = APIRouter(tags=["analysis_runs"])
 agent_run_service = AgentRunService()
 manifest_service = AgentRunManifestService()
 principal_service = ServicePrincipalService()
@@ -52,7 +52,7 @@ def _analysis_principal(db: Session, wallet_address: str) -> ServicePrincipal:
     return principal
 
 
-@v1_router.post("/api/v1/public/analyses", response_model=AgentRunRead)
+@public_router.post("/api/v2/public/analyses", response_model=AgentRunRead)
 def create_my_analysis_run(
     payload: AnalysisRunCreateRequest,
     wallet_address: str = Depends(get_current_wallet),
@@ -71,7 +71,7 @@ def create_my_analysis_run(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@v1_router.get("/api/v1/public/analyses", response_model=list[AgentRunRead])
+@public_router.get("/api/v2/public/analyses", response_model=list[AgentRunRead])
 def list_my_analysis_runs(
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -86,7 +86,7 @@ def list_my_analysis_runs(
     )
 
 
-@v1_router.get("/api/v1/public/analyses/{runid}", response_model=AgentRunRead)
+@public_router.get("/api/v2/public/analyses/{runid}", response_model=AgentRunRead)
 def get_my_analysis_run(
     runid: str,
     wallet_address: str = Depends(get_current_wallet),
@@ -98,7 +98,7 @@ def get_my_analysis_run(
     return run
 
 
-@v1_router.post("/api/v1/public/analyses/{runid}:cancel", response_model=AgentRunRead)
+@public_router.post("/api/v2/public/analyses/{runid}:cancel", response_model=AgentRunRead)
 def cancel_my_analysis_run(
     runid: str,
     wallet_address: str = Depends(get_current_wallet),
@@ -115,7 +115,7 @@ def cancel_my_analysis_run(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
-@v1_router.post("/api/v1/public/analyses/{runid}:retry", response_model=AgentRunRead)
+@public_router.post("/api/v2/public/analyses/{runid}:retry", response_model=AgentRunRead)
 def retry_my_analysis_run(
     runid: str,
     wallet_address: str = Depends(get_current_wallet),
@@ -143,13 +143,13 @@ def _owned_run_or_404(db: Session, wallet_address: str, runid: str) -> AgentRun:
     return run
 
 
-@v1_router.get("/api/v1/public/analyses/{runid}/events", response_model=list[AgentRunEventRead])
+@public_router.get("/api/v2/public/analyses/{runid}/events", response_model=list[AgentRunEventRead])
 def list_my_analysis_events(runid: str, after: int = 0, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> list[AgentRunEventRead]:
     _owned_run_or_404(db, wallet_address, runid)
     return list(db.scalars(select(AgentRunEvent).where(AgentRunEvent.run_id == runid).where(AgentRunEvent.sequence > max(0, after)).order_by(AgentRunEvent.sequence.asc())).all())
 
 
-@v1_router.get("/api/v1/public/analyses/{runid}/events:stream")
+@public_router.get("/api/v2/public/analyses/{runid}/events:stream")
 def stream_my_analysis_events(runid: str, after: int = 0, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> StreamingResponse:
     _owned_run_or_404(db, wallet_address, runid)
     def generate():
@@ -174,13 +174,13 @@ def stream_my_analysis_events(runid: str, after: int = 0, wallet_address: str = 
     return StreamingResponse(generate(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-@v1_router.get("/api/v1/public/analyses/{runid}/artifacts", response_model=list[AgentRunArtifactRead])
+@public_router.get("/api/v2/public/analyses/{runid}/artifacts", response_model=list[AgentRunArtifactRead])
 def list_my_analysis_artifacts(runid: str, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> list[AgentRunArtifactRead]:
     _owned_run_or_404(db, wallet_address, runid)
     return list(db.scalars(select(AgentRunArtifact).where(AgentRunArtifact.run_id == runid).order_by(AgentRunArtifact.created_at.asc(), AgentRunArtifact.id.asc())).all())
 
 
-@v1_router.get("/api/v1/public/analyses/{runid}/artifacts/{artifactid}:download")
+@public_router.get("/api/v2/public/analyses/{runid}/artifacts/{artifactid}:download")
 def download_my_analysis_artifact(
     runid: str,
     artifactid: int,

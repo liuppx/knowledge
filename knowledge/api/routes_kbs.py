@@ -1,6 +1,7 @@
 from __future__ import annotations
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Path
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
@@ -44,7 +45,7 @@ from knowledge.services.ontology_releases import OntologyReleaseService
 from knowledge.services.source_sync import SourceSyncService
 
 
-router = APIRouter(prefix="/kbs", tags=["knowledge_bases"])
+router = APIRouter(prefix="/api/v2/public/knowledge", tags=["knowledge_bases"])
 settings = get_settings()
 ingestion_service = IngestionService()
 binding_service = BindingService()
@@ -215,14 +216,14 @@ def create_kb(payload: KBCreateRequest, wallet_address: str = Depends(get_curren
     return kb
 
 
-@router.get("/{kb_id}", response_model=KBResponse)
-def get_kb(kb_id: int, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> KnowledgeBase:
+@router.get('/{kbid}', response_model=KBResponse)
+def get_kb(kb_id: Annotated[int, Path(alias='kbid')], wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> KnowledgeBase:
     return _get_kb_or_404(db, wallet_address, kb_id)
 
 
-@router.patch("/{kb_id}", response_model=KBResponse)
+@router.patch('/{kbid}', response_model=KBResponse)
 def update_kb(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     payload: KBUpdateRequest,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -247,8 +248,8 @@ def update_kb(
     return kb
 
 
-@router.delete("/{kb_id}")
-def delete_kb(kb_id: int, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> dict:
+@router.delete('/{kbid}')
+def delete_kb(kb_id: Annotated[int, Path(alias='kbid')], wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> dict:
     kb = _get_kb_or_404(db, wallet_address, kb_id)
     _delete_kb_resources(db, wallet_address, kb.id)
     db.delete(kb)
@@ -256,8 +257,8 @@ def delete_kb(kb_id: int, wallet_address: str = Depends(get_current_wallet), db:
     return {"ok": True}
 
 
-@router.get("/{kb_id}/stats", response_model=KBStatsResponse)
-def kb_stats(kb_id: int, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> KBStatsResponse:
+@router.get('/{kbid}/stats', response_model=KBStatsResponse)
+def kb_stats(kb_id: Annotated[int, Path(alias='kbid')], wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> KBStatsResponse:
     _get_kb_or_404(db, wallet_address, kb_id)
     bindings_count = db.scalar(select(func.count(SourceBinding.id)).where(SourceBinding.kb_id == kb_id)) or 0
     documents_count = db.scalar(select(func.count(ImportedDocument.id)).where(ImportedDocument.kb_id == kb_id)) or 0
@@ -278,8 +279,8 @@ def kb_stats(kb_id: int, wallet_address: str = Depends(get_current_wallet), db: 
     )
 
 
-@router.get("/{kb_id}/workbench", response_model=KBWorkbenchResponse)
-def kb_workbench(kb_id: int, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> dict:
+@router.get('/{kbid}/workbench', response_model=KBWorkbenchResponse)
+def kb_workbench(kb_id: Annotated[int, Path(alias='kbid')], wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> dict:
     kb = _get_kb_or_404(db, wallet_address, kb_id)
     workbench = binding_service.build_workbench(db, kb)
     enabled_sources = select(Source.id).where(Source.kb_id == kb_id, Source.enabled.is_(True))

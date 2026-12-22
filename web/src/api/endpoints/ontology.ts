@@ -16,7 +16,7 @@ export type OntologyAssertionReviewCreate = Schema<"OntologyAssertionReviewCreat
 export type OntologyConflictAdjudicate = Schema<"OntologyConflictAdjudicate">;
 export type OntologyReleaseSnapshot = Schema<"OntologyReleaseSnapshotRead">;
 
-const base = (kbId: number) => `/kbs/${kbId}/ontology`;
+const base = (kbId: number) => `/api/v2/public/knowledge/${kbId}/ontology`;
 
 export const ontologyApi = {
   evidence: {

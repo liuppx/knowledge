@@ -8,30 +8,27 @@ from fastapi import FastAPI, Request
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 
-from knowledge.api.routes_auth import router as auth_router, v1_router as v1_auth_router
+from knowledge.api.routes_auth import router as auth_router, public_router as auth_public_router
 from knowledge.api.routes_assets import router as assets_router
 from knowledge.api.routes_agent_runs import router as agent_runs_router
-from knowledge.api.routes_analysis_runs import v1_router as v1_analysis_runs_router
+from knowledge.api.routes_analysis_runs import public_router as analysis_runs_router
 from knowledge.api.routes_documents import router as documents_router
 from knowledge.api.routes_evidence import router as evidence_router
-from knowledge.api.routes_grants import router as grants_router
+from knowledge.api.routes_grants import internal_router as internal_grants_router, router as grants_router
 from knowledge.api.routes_items import router as items_router
 from knowledge.api.routes_kdg import router as kdg_router
 from knowledge.api.routes_kbs import router as kbs_router
-from knowledge.api.routes_memory import router as memory_router
-from knowledge.api.routes_memory import service_router as service_memory_router
-from knowledge.api.routes_memory import owner_project_memory_router
-from knowledge.api.routes_memory import public_v1_router as v1_public_memory_router
-from knowledge.api.routes_memory import internal_v1_router as v1_internal_memory_router
+from knowledge.api.routes_memory import public_router as memory_public_router
+from knowledge.api.routes_memory import internal_router as memory_internal_router
 from knowledge.api.routes_migrations import router as migrations_router
 from knowledge.api.routes_ontology import router as ontology_router
-from knowledge.api.routes_ops import router as ops_router, v1_router as v1_ops_router
+from knowledge.api.routes_ops import admin_router as ops_admin_router
 from knowledge.api.routes_releases import router as releases_router
 from knowledge.api.routes_search_lab import router as search_lab_router
 from knowledge.api.routes_service_search import router as service_search_router
 from knowledge.api.routes_sources import router as sources_router
 from knowledge.api.routes_tasks import router as tasks_router
-from knowledge.api.routes_warehouse import router as warehouse_router, v1_router as v1_warehouse_router
+from knowledge.api.routes_warehouse import router as warehouse_router, tool_router as warehouse_tool_router
 from knowledge.core.settings import get_settings
 from knowledge.api.errors import (
     REQUEST_ID_PATTERN,
@@ -55,7 +52,7 @@ audit_logger = logging.getLogger("uvicorn.error")
 
 
 def _is_auth_request_path(path: str) -> bool:
-    return path.startswith(("/auth/", "/api/v1/public/auth/", "/api/v1/public/passports/")) or "/passport/" in path
+    return path.startswith(("/auth/", "/api/v2/public/auth", "/api/v2/public/passports/")) or "/passport/" in path
 
 
 @asynccontextmanager
@@ -80,7 +77,7 @@ async def request_context_and_rate_limit(request: Request, call_next):
     actor_wallet = ""
     if (
         path not in {"/health", "/docs", "/redoc", "/openapi.json"}
-        and not path.startswith(("/service/", "/ops/", "/api/v1/admin/", "/api/v1/internal/"))
+        and not path.startswith(("/api/v2/admin/", "/api/v2/internal/"))
     ):
         auth_request = _is_auth_request_path(path)
         rate_limit = settings.auth_api_rate_limit_per_minute if auth_request else settings.public_api_rate_limit_per_minute
@@ -99,7 +96,7 @@ async def request_context_and_rate_limit(request: Request, call_next):
         bucket = "auth" if auth_request else "public"
         decision = rate_limiter.check(client_identity, bucket, rate_limit)
         if not decision.allowed:
-            if path.startswith("/api/v1/"):
+            if path.startswith("/api/v2/"):
                 response = error_response(request, 429, "Too many requests")
             else:
                 response = JSONResponse(status_code=429, content={"detail": "Too many requests"})
@@ -107,7 +104,7 @@ async def request_context_and_rate_limit(request: Request, call_next):
             response.headers["X-RateLimit-Limit"] = str(decision.limit)
             response.headers["X-RateLimit-Remaining"] = "0"
             response.headers["X-Request-ID"] = request_id
-            if path.startswith("/api/v1/public/"):
+            if path.startswith("/api/v2/public/"):
                 audit_logger.info(
                     "public_api_access request_id=%s actor_wallet=%s client_ip=%s method=%s path=%s status=%s",
                     request_id,
@@ -126,7 +123,7 @@ async def request_context_and_rate_limit(request: Request, call_next):
         response.headers["X-RateLimit-Limit"] = str(limit)
         response.headers["X-RateLimit-Remaining"] = str(remaining)
     response.headers["X-Request-ID"] = request_id
-    if path.startswith("/api/v1/public/"):
+    if path.startswith("/api/v2/public/"):
         audit_logger.info(
             "public_api_access request_id=%s actor_wallet=%s client_ip=%s method=%s path=%s status=%s",
             request_id,
@@ -171,33 +168,49 @@ def _versioned_openapi_schema() -> dict:
         "504": "Timeout",
     }
     public_authentication = {
-        ("/api/v1/public/auth/identity/login/sessions", "post"): {
+        ("/api/v2/public/auth:challenge", "post"): {
+            "type": "wallet_signature_challenge",
+            "description": "No access token is required. The returned one-time challenge must be signed by the wallet before verification.",
+        },
+        ("/api/v2/public/auth:verify", "post"): {
+            "type": "wallet_signature",
+            "description": "No access token is required. A valid signature for an unexpired one-time challenge is required.",
+        },
+        ("/api/v2/public/auth/identity/login/sessions", "post"): {
             "type": "wallet_identity_presentation",
             "description": "No bearer token is required to create a login session. Verification requires a fresh wallet identity presentation bound to the returned audience and nonce.",
         },
-        ("/api/v1/public/auth/identity/login/sessions:verify", "post"): {
+        ("/api/v2/public/auth/identity/login/sessions:verify", "post"): {
             "type": "wallet_identity_presentation",
             "description": "No bearer token is required. The request must include a valid presentation for the previously created session.",
         },
-        ("/api/v1/public/passports/sessions", "post"): {
+        ("/api/v2/public/passports/sessions", "post"): {
             "type": "session_capability",
             "description": "No bearer token is required to create a Passkey session. The returned unguessable session ID identifies the pending login.",
         },
-        ("/api/v1/public/passports/sessions/{sessionid}", "get"): {
+        ("/api/v2/public/passports/sessions/{sessionid}", "get"): {
             "type": "session_capability",
             "description": "Possession of the unguessable session ID grants read-only access to that login session's status.",
         },
-        ("/api/v1/public/passports/sessions/{sessionid}:complete", "post"): {
+        ("/api/v2/public/passports/sessions/{sessionid}:complete", "post"): {
             "type": "session_capability",
             "description": "Possession of the unguessable session ID grants access to completion. A token is issued only after the Passkey session is approved.",
         },
-        ("/api/v1/public/auth/tokens:refresh", "post"): {
+        ("/api/v2/public/auth/tokens:refresh", "post"): {
             "type": "refresh_token",
             "description": "The refresh_token in the request body is required. An access bearer token is not required.",
         },
+        ("/api/v2/public/auth:demo", "post"): {
+            "type": "development_only",
+            "description": "Available only when the Knowledge application environment is development or debug mode is enabled.",
+        },
+        ("/api/v2/public/auth/passport/callback", "get"): {
+            "type": "passport_provider_callback",
+            "description": "Browser redirect callback for the external Passport authorization-code flow. The provider supplies a one-time code and state.",
+        },
     }
     for path, operations in schema.get("paths", {}).items():
-        if not path.startswith("/api/v1/"):
+        if not path.startswith("/api/v2/"):
             continue
         category = path.split("/", 4)[3]
         for method, operation in operations.items():
@@ -269,14 +282,14 @@ def health() -> dict:
 
 
 app.include_router(auth_router)
-app.include_router(v1_auth_router)
+app.include_router(auth_public_router)
 app.include_router(kbs_router)
 app.include_router(sources_router)
 app.include_router(assets_router)
 app.include_router(agent_runs_router)
-app.include_router(v1_analysis_runs_router)
+app.include_router(analysis_runs_router)
 app.include_router(warehouse_router)
-app.include_router(v1_warehouse_router)
+app.include_router(warehouse_tool_router)
 app.include_router(tasks_router)
 app.include_router(documents_router)
 app.include_router(evidence_router)
@@ -284,14 +297,11 @@ app.include_router(items_router)
 app.include_router(kdg_router)
 app.include_router(releases_router)
 app.include_router(grants_router)
+app.include_router(internal_grants_router)
 app.include_router(service_search_router)
 app.include_router(search_lab_router)
-app.include_router(memory_router)
-app.include_router(v1_public_memory_router)
-app.include_router(v1_internal_memory_router)
+app.include_router(memory_public_router)
+app.include_router(memory_internal_router)
 app.include_router(migrations_router)
-app.include_router(service_memory_router)
-app.include_router(owner_project_memory_router)
 app.include_router(ontology_router)
-app.include_router(ops_router)
-app.include_router(v1_ops_router)
+app.include_router(ops_admin_router)

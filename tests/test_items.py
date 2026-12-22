@@ -11,11 +11,11 @@ from knowledge.services.warehouse_scope import warehouse_app_path
 
 
 def _login(client: TestClient, account) -> str:
-    challenge = client.post("/auth/challenge", json={"wallet_address": account.address}).json()
+    challenge = client.post("/api/v2/public/auth:challenge", json={"wallet_address": account.address}).json()
     message = encode_defunct(text=challenge["message"])
     signed = Account.sign_message(message, account.key)
     verify = client.post(
-        "/auth/verify",
+        "/api/v2/public/auth:verify",
         json={"wallet_address": account.address, "signature": signed.signature.hex()},
     )
     verify.raise_for_status()
@@ -24,23 +24,23 @@ def _login(client: TestClient, account) -> str:
 
 def _create_evidence_ready_source(client: TestClient, headers: dict[str, str], kb_id: int, relative_dir: str, file_name: str, content: bytes) -> tuple[dict, list[dict]]:
     upload = client.post(
-        "/warehouse/upload",
+        "/api/v2/public/warehouse:upload",
         headers=headers,
         data={"target_dir": warehouse_app_path(relative_dir)},
         files={"file": (file_name, content, "text/plain")},
     )
     upload.raise_for_status()
     source = client.post(
-        f"/kbs/{kb_id}/sources",
+        f"/api/v2/public/knowledge/{kb_id}/sources",
         headers=headers,
         json={"source_type": "warehouse", "source_path": warehouse_app_path(relative_dir), "scope_type": "directory"},
     )
     source.raise_for_status()
-    scan = client.post(f"/kbs/{kb_id}/sources/{source.json()['id']}/scan", headers=headers)
+    scan = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source.json()['id']}:scan", headers=headers)
     scan.raise_for_status()
-    build = client.post(f"/kbs/{kb_id}/sources/{source.json()['id']}/build-evidence", headers=headers)
+    build = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source.json()['id']}:buildevidence", headers=headers)
     build.raise_for_status()
-    evidence = client.get(f"/kbs/{kb_id}/evidence?source_id={source.json()['id']}", headers=headers)
+    evidence = client.get(f"/api/v2/public/knowledge/{kb_id}/evidence?source_id={source.json()['id']}", headers=headers)
     evidence.raise_for_status()
     return source.json(), evidence.json()
 
@@ -51,10 +51,10 @@ def test_candidate_generation_from_source_and_accept_to_formal_item():
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
         configure_warehouse_credentials(client, headers)
-        kb_id = client.post("/kbs", headers=headers, json={"name": "Candidate KB", "description": "candidate"}).json()["id"]
+        kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Candidate KB", "description": "candidate"}).json()["id"]
 
         def workflow():
-            response = client.get(f"/kbs/{kb_id}/workbench", headers=headers)
+            response = client.get(f"/api/v2/public/knowledge/{kb_id}/workbench", headers=headers)
             response.raise_for_status()
             return response.json()["workflow"]
 
@@ -76,7 +76,7 @@ def test_candidate_generation_from_source_and_accept_to_formal_item():
             "has_publishable_content": False,
         }
 
-        generated = client.post(f"/kbs/{kb_id}/sources/{source['id']}/generate-candidates", headers=headers)
+        generated = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source['id']}:generatecandidates", headers=headers)
         assert generated.status_code == 200
         payload = generated.json()
         assert payload["created_count"] >= 1
@@ -87,7 +87,7 @@ def test_candidate_generation_from_source_and_accept_to_formal_item():
         assert workflow()["has_pending_candidates"]
 
         accepted = client.post(
-            f"/kbs/{kb_id}/candidates/{candidate['id']}/accept",
+            f"/api/v2/public/knowledge/{kb_id}/candidates/{candidate['id']}:accept",
             headers=headers,
             json={},
         )
@@ -100,11 +100,11 @@ def test_candidate_generation_from_source_and_accept_to_formal_item():
         assert len(accepted_payload["current_revision"]["evidence_links"]) == 1
         assert workflow()["has_publishable_content"]
 
-        candidates = client.get(f"/kbs/{kb_id}/candidates", headers=headers)
+        candidates = client.get(f"/api/v2/public/knowledge/{kb_id}/candidates", headers=headers)
         assert candidates.status_code == 200
         assert candidates.json()[0]["review_status"] == "accepted"
 
-        items = client.get(f"/kbs/{kb_id}/items", headers=headers)
+        items = client.get(f"/api/v2/public/knowledge/{kb_id}/items", headers=headers)
         assert items.status_code == 200
         assert len(items.json()) == 1
         # List rows carry the current revision summary so the console needs no per-item detail call.
@@ -122,7 +122,7 @@ def test_manual_item_create_records_manual_provenance_and_evidence_links():
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
         configure_warehouse_credentials(client, headers)
-        kb_id = client.post("/kbs", headers=headers, json={"name": "Manual KB", "description": "manual"}).json()["id"]
+        kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Manual KB", "description": "manual"}).json()["id"]
 
         _source, evidence = _create_evidence_ready_source(
             client,
@@ -135,7 +135,7 @@ def test_manual_item_create_records_manual_provenance_and_evidence_links():
         evidence_id = evidence[0]["id"]
 
         created = client.post(
-            f"/kbs/{kb_id}/items/manual",
+            f"/api/v2/public/knowledge/{kb_id}/items/manual",
             headers=headers,
             json={
                 "title": "Published release rule",
@@ -161,7 +161,7 @@ def test_manual_item_update_creates_new_revision_and_keeps_multiple_evidence_lin
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
         configure_warehouse_credentials(client, headers)
-        kb_id = client.post("/kbs", headers=headers, json={"name": "Revision KB", "description": "revisions"}).json()["id"]
+        kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Revision KB", "description": "revisions"}).json()["id"]
 
         source, evidence = _create_evidence_ready_source(
             client,
@@ -172,23 +172,23 @@ def test_manual_item_update_creates_new_revision_and_keeps_multiple_evidence_lin
             b"1. Open release page\n2. Verify published snapshot",
         )
         extra_upload = client.post(
-            "/warehouse/upload",
+            "/api/v2/public/warehouse:upload",
             headers=headers,
             data={"target_dir": warehouse_app_path("library/revision-source")},
             files={"file": ("note.txt", b"Rule: Never read workspace by default.", "text/plain")},
         )
         extra_upload.raise_for_status()
-        rescan = client.post(f"/kbs/{kb_id}/sources/{source['id']}/scan", headers=headers)
+        rescan = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source['id']}:scan", headers=headers)
         rescan.raise_for_status()
-        rebuild = client.post(f"/kbs/{kb_id}/sources/{source['id']}/build-evidence", headers=headers)
+        rebuild = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source['id']}:buildevidence", headers=headers)
         rebuild.raise_for_status()
-        all_evidence = client.get(f"/kbs/{kb_id}/evidence?source_id={source['id']}", headers=headers)
+        all_evidence = client.get(f"/api/v2/public/knowledge/{kb_id}/evidence?source_id={source['id']}", headers=headers)
         all_evidence.raise_for_status()
         evidence_ids = [item["id"] for item in all_evidence.json()]
         assert len(evidence_ids) >= 2
 
         created = client.post(
-            f"/kbs/{kb_id}/items/manual",
+            f"/api/v2/public/knowledge/{kb_id}/items/manual",
             headers=headers,
             json={
                 "title": "Release verification procedure",
@@ -203,7 +203,7 @@ def test_manual_item_update_creates_new_revision_and_keeps_multiple_evidence_lin
         assert created.json()["current_revision"]["revision_no"] == 1
 
         updated = client.patch(
-            f"/kbs/{kb_id}/items/{item_id}",
+            f"/api/v2/public/knowledge/{kb_id}/items/{item_id}",
             headers=headers,
             json={
                 "statement": "Verify published snapshots and avoid workspace reads.",
@@ -222,7 +222,7 @@ def test_manual_item_update_creates_new_revision_and_keeps_multiple_evidence_lin
         assert payload["revisions"][0]["is_workspace_head"] is False
         assert payload["revisions"][1]["is_workspace_head"] is True
 
-        detail = client.get(f"/kbs/{kb_id}/items/{item_id}", headers=headers)
+        detail = client.get(f"/api/v2/public/knowledge/{kb_id}/items/{item_id}", headers=headers)
         assert detail.status_code == 200
         assert detail.json()["current_revision"]["revision_no"] == 2
 
@@ -233,10 +233,10 @@ def test_invalid_manual_item_payload_returns_structured_contract_error():
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
         configure_warehouse_credentials(client, headers)
-        kb_id = client.post("/kbs", headers=headers, json={"name": "Invalid Contract KB", "description": "invalid"}).json()["id"]
+        kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Invalid Contract KB", "description": "invalid"}).json()["id"]
 
         created = client.post(
-            f"/kbs/{kb_id}/items/manual",
+            f"/api/v2/public/knowledge/{kb_id}/items/manual",
             headers=headers,
             json={
                 "title": "Invalid procedure",
@@ -246,7 +246,7 @@ def test_invalid_manual_item_payload_returns_structured_contract_error():
             },
         )
         assert created.status_code == 400
-        detail = created.json()["detail"]
+        detail = created.json()["details"]
         assert detail["item_type"] == "procedure"
         assert detail["errors"][0]["field"] == "steps"
 
@@ -258,7 +258,7 @@ def test_candidate_generation_respects_kb_ownership():
         owner_token = _login(client, owner)
         owner_headers = {"Authorization": f"Bearer {owner_token}"}
         configure_warehouse_credentials(client, owner_headers)
-        kb_id = client.post("/kbs", headers=owner_headers, json={"name": "Owned KB", "description": "owned"}).json()["id"]
+        kb_id = client.post("/api/v2/public/knowledge", headers=owner_headers, json={"name": "Owned KB", "description": "owned"}).json()["id"]
 
         source, evidence = _create_evidence_ready_source(
             client,
@@ -273,12 +273,12 @@ def test_candidate_generation_respects_kb_ownership():
         intruder_token = _login(client, intruder)
         intruder_headers = {"Authorization": f"Bearer {intruder_token}"}
 
-        by_source = client.post(f"/kbs/{kb_id}/sources/{source['id']}/generate-candidates", headers=intruder_headers)
+        by_source = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source['id']}:generatecandidates", headers=intruder_headers)
         assert by_source.status_code == 404
 
-        by_asset = client.post(f"/kbs/{kb_id}/assets/{evidence[0]['asset_id']}/generate-candidates", headers=intruder_headers)
+        by_asset = client.post(f"/api/v2/public/knowledge/{kb_id}/assets/{evidence[0]['asset_id']}:generatecandidates", headers=intruder_headers)
         assert by_asset.status_code == 404
 
-        owner_candidates = client.get(f"/kbs/{kb_id}/candidates", headers=owner_headers)
+        owner_candidates = client.get(f"/api/v2/public/knowledge/{kb_id}/candidates", headers=owner_headers)
         assert owner_candidates.status_code == 200
         assert owner_candidates.json() == []

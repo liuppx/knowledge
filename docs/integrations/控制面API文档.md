@@ -12,19 +12,19 @@
 
 ## 1. 登录
 
-### `POST /api/v1/public/auth/identity/login/sessions`
+### `POST /api/v2/public/auth/identity/login/sessions`
 
 创建钱包身份登录会话，由夜莺钱包或兼容钱包扩展完成身份授权。
 
-### `POST /api/v1/public/auth/identity/login/sessions:verify`
+### `POST /api/v2/public/auth/identity/login/sessions:verify`
 
 验证钱包返回的身份呈现并签发 Knowledge JWT。
 
-Passkey 登录的版本化接口包括 `POST /api/v1/public/passports/sessions`、只读状态查询 `GET /api/v1/public/passports/sessions/{sessionid}`，以及获取登录令牌的 `POST /api/v1/public/passports/sessions/{sessionid}:complete`。旧 GET 状态路径会执行完成动作，现仅用于兼容并标记为 deprecated。
+Passkey 登录的版本化接口包括 `POST /api/v2/public/passports/sessions`、只读状态查询 `GET /api/v2/public/passports/sessions/{sessionid}`，以及获取登录令牌的 `POST /api/v2/public/passports/sessions/{sessionid}:complete`。
 
-旧 `/auth/challenge` 与 `/auth/verify` 钱包签名接口仍供现有集成使用。
+钱包签名 challenge 流程也保留为版本化公开 API，供 Warehouse 初始化等需要独立签名证明的场景使用。
 
-### `POST /auth/challenge` 兼容路径
+### `POST /api/v2/public/auth:challenge`
 
 输入：
 
@@ -38,7 +38,7 @@ Passkey 登录的版本化接口包括 `POST /api/v1/public/passports/sessions`�
 
 - 获取钱包签名 challenge
 
-### `POST /auth/verify` 兼容路径
+### `POST /api/v2/public/auth:verify`
 
 输入：
 
@@ -57,11 +57,11 @@ Passkey 登录的版本化接口包括 `POST /api/v1/public/passports/sessions`�
 
 ### 2.1 读凭证
 
-#### `GET /warehouse/credentials/read`
+#### `GET /api/v2/public/warehouse/credentials/read`
 
 返回当前钱包的读凭证列表。
 
-#### `POST /warehouse/credentials/read`
+#### `POST /api/v2/public/warehouse/credentials/read`
 
 输入：
 
@@ -80,11 +80,11 @@ Passkey 登录的版本化接口包括 `POST /api/v1/public/passports/sessions`�
 - 用 Basic Auth 访问目标路径
 - 可访问才保存
 
-#### `GET /warehouse/credentials/read/{credential_id}/secret`
+#### `GET /api/v2/public/warehouse/credentials/read/{credentialid}/secret`
 
 返回明文 `sk`。
 
-#### `DELETE /warehouse/credentials/read/{credential_id}`
+#### `DELETE /api/v2/public/warehouse/credentials/read/{credentialid}`
 
 删除读凭证。
 
@@ -94,7 +94,7 @@ Passkey 登录的版本化接口包括 `POST /api/v1/public/passports/sessions`�
 
 ### 2.2 写凭证
 
-#### `GET /warehouse/credentials/write`
+#### `GET /api/v2/public/warehouse/credentials/write`
 
 返回当前钱包的写凭证摘要：
 
@@ -112,7 +112,7 @@ Passkey 登录的版本化接口包括 `POST /api/v1/public/passports/sessions`�
 }
 ```
 
-#### `POST /warehouse/credentials/write`
+#### `POST /api/v2/public/warehouse/credentials/write`
 
 输入与读凭证相同，但语义为写凭证配置。
 
@@ -121,19 +121,21 @@ Passkey 登录的版本化接口包括 `POST /api/v1/public/passports/sessions`�
 - 当前钱包只保留一条写凭证
 - 再次保存会覆盖旧写凭证
 
-#### `GET /warehouse/credentials/write/secret`
+#### `GET /api/v2/public/warehouse/credentials/write/secret`
 
 返回当前写凭证的明文 `sk`。
 
-#### `DELETE /warehouse/credentials/write`
+#### `DELETE /api/v2/public/warehouse/credentials/write`
 
 删除当前写凭证。
 
 ## 3. Warehouse 浏览与上传
 
-### `GET /warehouse/status`
+### `GET /api/v2/public/warehouse/status`
 
 返回当前 `warehouse` 绑定状态摘要。
+
+Warehouse 初始化使用 `POST /api/v2/public/warehouse/bootstrap:challenge` 获取一次性签名消息，再使用 `POST /api/v2/public/warehouse/bootstrap:initialize` 提交签名并保存凭证。
 
 字段示例：
 
@@ -143,7 +145,7 @@ Passkey 登录的版本化接口包括 `POST /api/v1/public/passports/sessions`�
 - `write_credential_status`
 - `current_app_root`
 
-### `GET /warehouse/browse`
+### `GET /api/v2/public/warehouse/browse`
 
 参数：
 
@@ -154,20 +156,20 @@ Passkey 登录的版本化接口包括 `POST /api/v1/public/passports/sessions`�
 示例：
 
 ```http
-GET /warehouse/browse?path=/apps/knowledge.yeying.pub/uploads&credential_id=2
+GET /api/v2/public/warehouse/browse?path=/apps/knowledge.yeying.pub/uploads&credential_id=2
 ```
 
 或：
 
 ```http
-GET /warehouse/browse?path=/apps/knowledge.yeying.pub/uploads&use_write_credential=true
+GET /api/v2/public/warehouse/browse?path=/apps/knowledge.yeying.pub/uploads&use_write_credential=true
 ```
 
-### `GET /warehouse/preview`
+### `GET /api/v2/public/warehouse/preview`
 
 参数与浏览一致，但只支持文件。
 
-### `POST /warehouse/upload`
+### `POST /api/v2/public/warehouse:upload`
 
 表单字段：
 
@@ -179,17 +181,17 @@ GET /warehouse/browse?path=/apps/knowledge.yeying.pub/uploads&use_write_credenti
 - 只使用写凭证
 - 没有写凭证时直接失败
 
-### `GET /warehouse/uploads`
+### `GET /api/v2/public/warehouse/uploads`
 
 返回最近上传记录。
 
 ## 4. 绑定源
 
-### `GET /kbs/{kb_id}/bindings`
+### `GET /api/v2/public/knowledge/{kbid}/bindings`
 
 返回当前知识库绑定源列表，以及每个绑定的凭证摘要和同步状态。
 
-### `POST /kbs/{kb_id}/bindings`
+### `POST /api/v2/public/knowledge/{kbid}/bindings`
 
 输入：
 
@@ -212,7 +214,7 @@ GET /warehouse/browse?path=/apps/knowledge.yeying.pub/uploads&use_write_credenti
 - 必须在读凭证 `root_path` 范围内
 - 目标路径必须真实存在且类型匹配
 
-### `PATCH /kbs/{kb_id}/bindings/{binding_id}`
+### `PATCH /api/v2/public/knowledge/{kbid}/bindings/{bindingid}`
 
 输入：
 
@@ -222,7 +224,7 @@ GET /warehouse/browse?path=/apps/knowledge.yeying.pub/uploads&use_write_credenti
 }
 ```
 
-### `DELETE /kbs/{kb_id}/bindings/{binding_id}`
+### `DELETE /api/v2/public/knowledge/{kbid}/bindings/{bindingid}`
 
 只删除绑定，不删除原文件，也不删除读凭证。
 
@@ -230,9 +232,9 @@ GET /warehouse/browse?path=/apps/knowledge.yeying.pub/uploads&use_write_credenti
 
 ### 手工任务
 
-- `POST /kbs/{kb_id}/tasks/import`
-- `POST /kbs/{kb_id}/tasks/reindex`
-- `POST /kbs/{kb_id}/tasks/delete`
+- `POST /api/v2/public/knowledge/{kbid}/tasks:import`
+- `POST /api/v2/public/knowledge/{kbid}/tasks:reindex`
+- `POST /api/v2/public/knowledge/{kbid}/tasks:delete`
 
 输入：
 
@@ -252,9 +254,9 @@ GET /warehouse/browse?path=/apps/knowledge.yeying.pub/uploads&use_write_credenti
 
 ### 按绑定源创建任务
 
-- `POST /kbs/{kb_id}/tasks/import-from-bindings`
-- `POST /kbs/{kb_id}/tasks/reindex-from-bindings`
-- `POST /kbs/{kb_id}/tasks/delete-from-bindings`
+- `POST /api/v2/public/knowledge/{kbid}/tasks:importfrombindings`
+- `POST /api/v2/public/knowledge/{kbid}/tasks:reindexfrombindings`
+- `POST /api/v2/public/knowledge/{kbid}/tasks:deletefrombindings`
 
 输入：
 
@@ -270,28 +272,29 @@ GET /warehouse/browse?path=/apps/knowledge.yeying.pub/uploads&use_write_credenti
 - 绑定缺少凭证会直接报错
 - `stats_json.created_from = "bindings"`
 
-### 任务查询与处理
+### 任务查询与 worker 处理
 
 常用接口：
 
-- `GET /tasks`
-- `GET /tasks/{task_id}`
-- `GET /tasks/{task_id}/items`
-- `POST /tasks/{task_id}/retry`
-- `POST /tasks/{task_id}/cancel`
-- `POST /tasks/process-pending`
+- `GET /api/v2/public/tasks`
+- `GET /api/v2/public/tasks/{taskid}`
+- `GET /api/v2/public/tasks/{taskid}/items`
+- `POST /api/v2/public/tasks/{taskid}:retry`
+- `POST /api/v2/public/tasks/{taskid}:cancel`
+
+队列任务由常驻 worker 消费。公开 API 不提供手动触发全局队列处理的接口。
 
 ## 6. Source / Asset 治理
 
 如果使用 `Source` 主线而不是 `Binding` 主线，常用接口还有：
 
-- `POST /kbs/{kb_id}/sources`
-- `GET /kbs/{kb_id}/sources`
-- `GET /kbs/{kb_id}/sources/{source_id}`
-- `PATCH /kbs/{kb_id}/sources/{source_id}`
-- `POST /kbs/{kb_id}/sources/{source_id}/scan`
-- `GET /kbs/{kb_id}/sources/{source_id}/assets`
-- `GET /kbs/{kb_id}/assets`
+- `POST /api/v2/public/knowledge/{kbid}/sources`
+- `GET /api/v2/public/knowledge/{kbid}/sources`
+- `GET /api/v2/public/knowledge/{kbid}/sources/{sourceid}`
+- `PATCH /api/v2/public/knowledge/{kbid}/sources/{sourceid}`
+- `POST /api/v2/public/knowledge/{kbid}/sources/{sourceid}:scan`
+- `GET /api/v2/public/knowledge/{kbid}/sources/{sourceid}/assets`
+- `GET /api/v2/public/knowledge/{kbid}/assets`
 
 这些接口同样遵守当前 app 路径边界。
 
@@ -299,16 +302,15 @@ GET /warehouse/browse?path=/apps/knowledge.yeying.pub/uploads&use_write_credenti
 
 常用接口：
 
-- `GET /api/v1/admin/ops/overview`
-- `GET /api/v1/admin/ops/stores/health`
-- `GET /api/v1/admin/ops/workers`
-- `GET /api/v1/admin/ops/tasks/failures`
+- `GET /api/v2/admin/ops/overview`
+- `GET /api/v2/admin/ops/stores/health`
+- `GET /api/v2/admin/ops/workers`
+- `GET /api/v2/admin/ops/tasks/failures`
 
 说明：
 
 - 都要求先登录并携带 `knowledge JWT`，且钱包地址必须列在 `knowledge.toml` 的 `[security].admin_wallet_addresses` 中
 - 每次成功访问和已登录但未获准的访问都会记录钱包地址、请求 ID、方法与路径
-- 旧 `/ops/...` 路径保留兼容，并执行同一管理员钱包白名单校验
 
 ## 8. 当前状态字段说明
 

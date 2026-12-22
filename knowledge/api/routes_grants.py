@@ -1,6 +1,7 @@
 from __future__ import annotations
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Path
 from sqlalchemy.orm import Session
 
 from knowledge.api.deps import get_current_wallet
@@ -24,7 +25,8 @@ from knowledge.services.service_grants import ServiceGrantService
 from knowledge.services.service_principals import ServicePrincipalService
 
 
-router = APIRouter(tags=["grants"])
+router = APIRouter(prefix="/api/v2/public", tags=["grants"])
+internal_router = APIRouter(prefix="/api/v2/internal", tags=["grants"])
 service_principal_service = ServicePrincipalService()
 release_management_service = ReleaseManagementService()
 service_grant_service = ServiceGrantService(
@@ -55,7 +57,7 @@ def _get_service_principal(
         raise HTTPException(status_code=403, detail=str(exc)) from exc
 
 
-@router.post("/service-principals", response_model=ServicePrincipalCreateResponse)
+@router.post("/service/principals", response_model=ServicePrincipalCreateResponse)
 def create_service_principal(
     payload: ServicePrincipalCreateRequest,
     wallet_address: str = Depends(get_current_wallet),
@@ -79,7 +81,7 @@ def create_service_principal(
     )
 
 
-@router.post("/service-principals/verify", response_model=ServicePrincipalVerifyResponse)
+@router.post("/service/principals:verify", response_model=ServicePrincipalVerifyResponse)
 def verify_service_principal(
     payload: ServicePrincipalVerifyRequest,
     db: Session = Depends(get_db),
@@ -93,7 +95,7 @@ def verify_service_principal(
     return ServicePrincipalVerifyResponse(principal=ServicePrincipalRead.model_validate(principal))
 
 
-@router.get("/service-principals", response_model=list[ServicePrincipalRead])
+@router.get("/service/principals", response_model=list[ServicePrincipalRead])
 def list_service_principals(
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -104,9 +106,9 @@ def list_service_principals(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@router.patch("/service-principals/{principal_id}", response_model=ServicePrincipalRead)
+@router.patch('/service/principals/{principalid}', response_model=ServicePrincipalRead)
 def update_service_principal(
-    principal_id: int,
+    principal_id: Annotated[int, Path(alias='principalid')],
     payload: ServicePrincipalUpdateRequest,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -125,9 +127,9 @@ def update_service_principal(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.post("/kbs/{kb_id}/grants", response_model=ServiceGrantRead)
+@router.post('/knowledge/{kbid}/grants', response_model=ServiceGrantRead)
 def create_service_grant(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     payload: ServiceGrantCreateRequest,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -149,9 +151,9 @@ def create_service_grant(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.get("/kbs/{kb_id}/grants", response_model=list[ServiceGrantRead])
+@router.get('/knowledge/{kbid}/grants', response_model=list[ServiceGrantRead])
 def list_service_grants(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> list[ServiceGrantRead]:
@@ -161,10 +163,10 @@ def list_service_grants(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@router.patch("/kbs/{kb_id}/grants/{grant_id}", response_model=ServiceGrantRead)
+@router.patch('/knowledge/{kbid}/grants/{grantid}', response_model=ServiceGrantRead)
 def update_service_grant(
-    kb_id: int,
-    grant_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    grant_id: Annotated[int, Path(alias='grantid')],
     payload: ServiceGrantUpdateRequest,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -188,7 +190,7 @@ def update_service_grant(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.get("/service/grants", response_model=list[ServiceGrantResolvedRead])
+@internal_router.get("/grants", response_model=list[ServiceGrantResolvedRead])
 def list_service_grants_for_principal(
     principal=Depends(_get_service_principal),
     db: Session = Depends(get_db),
@@ -209,7 +211,7 @@ def list_service_grants_for_principal(
     return resolved
 
 
-@router.get("/service/kbs", response_model=list[ServiceKnowledgeBaseRead])
+@internal_router.get("/knowledge", response_model=list[ServiceKnowledgeBaseRead])
 def list_service_kbs(
     principal=Depends(_get_service_principal),
     db: Session = Depends(get_db),
@@ -231,7 +233,7 @@ def list_service_kbs(
     return result
 
 
-@router.get("/service/releases/current", response_model=ServiceCurrentReleaseResponse)
+@internal_router.get("/releases/current", response_model=ServiceCurrentReleaseResponse)
 def get_service_current_release(
     kb_id: int = Query(),
     principal=Depends(_get_service_principal),

@@ -19,8 +19,8 @@ export function KbSwitcher({ kbId, section }: Props) {
         disabled={kbs.isLoading}
         onChange={(event) => {
           const value = event.target.value;
-          if (value === "__manage__") navigate("/kbs");
-          else if (value) navigate(`/kbs/${value}/${section}`);
+          if (value === "__manage__") navigate("/knowledge");
+          else if (value) navigate(`/knowledge/${value}/${section}`);
         }}
       >
         {kbId === null ? <option value="">未选择</option> : null}

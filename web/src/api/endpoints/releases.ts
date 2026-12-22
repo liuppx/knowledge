@@ -11,22 +11,22 @@ export type ReleaseDiff = Schema<"ReleaseDiffResponse">;
 export type ReleaseDiffEntry = Schema<"ReleaseDiffEntry">;
 
 export const releasesApi = {
-  list: (kbId: number) => request<Release[]>(`/kbs/${kbId}/releases`),
-  get: (kbId: number, releaseId: number) => request<ReleaseDetail>(`/kbs/${kbId}/releases/${releaseId}`),
+  list: (kbId: number) => request<Release[]>(`/api/v2/public/knowledge/${kbId}/releases`),
+  get: (kbId: number, releaseId: number) => request<ReleaseDetail>(`/api/v2/public/knowledge/${kbId}/releases/${releaseId}`),
   /** `null` when the KB has never been published (backend answers 404). */
   current: async (kbId: number): Promise<ReleaseDetail | null> => {
     try {
-      return await request<ReleaseDetail>(`/kbs/${kbId}/releases/current`);
+      return await request<ReleaseDetail>(`/api/v2/public/knowledge/${kbId}/releases/current`);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 404) return null;
       throw cause;
     }
   },
-  publish: (kbId: number, payload: ReleasePublishRequest) => request<ReleaseDetail>(`/kbs/${kbId}/releases`, { method: "POST", json: payload }),
+  publish: (kbId: number, payload: ReleasePublishRequest) => request<ReleaseDetail>(`/api/v2/public/knowledge/${kbId}/releases`, { method: "POST", json: payload }),
   hotfix: (kbId: number, releaseId: number, payload: ReleaseHotfixRequest) =>
-    request<ReleaseDetail>(`/kbs/${kbId}/releases/${releaseId}/hotfix`, { method: "POST", json: payload }),
+    request<ReleaseDetail>(`/api/v2/public/knowledge/${kbId}/releases/${releaseId}:hotfix`, { method: "POST", json: payload }),
   rollback: (kbId: number, releaseId: number, payload: ReleaseRollbackRequest) =>
-    request<ReleaseDetail>(`/kbs/${kbId}/releases/${releaseId}/rollback`, { method: "POST", json: payload }),
+    request<ReleaseDetail>(`/api/v2/public/knowledge/${kbId}/releases/${releaseId}:rollback`, { method: "POST", json: payload }),
   /** Server-side snapshot diff of `releaseId` against `baseId`. */
-  diff: (kbId: number, releaseId: number, baseId: number) => request<ReleaseDiff>(`/kbs/${kbId}/releases/${releaseId}/diff?base=${baseId}`),
+  diff: (kbId: number, releaseId: number, baseId: number) => request<ReleaseDiff>(`/api/v2/public/knowledge/${kbId}/releases/${releaseId}/diff?base=${baseId}`),
 };

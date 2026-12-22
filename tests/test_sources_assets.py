@@ -15,11 +15,11 @@ from knowledge.services.warehouse_scope import warehouse_app_path
 
 
 def _login(client: TestClient, account) -> str:
-    challenge = client.post("/auth/challenge", json={"wallet_address": account.address}).json()
+    challenge = client.post("/api/v2/public/auth:challenge", json={"wallet_address": account.address}).json()
     message = encode_defunct(text=challenge["message"])
     signed = Account.sign_message(message, account.key)
     verify = client.post(
-        "/auth/verify",
+        "/api/v2/public/auth:verify",
         json={"wallet_address": account.address, "signature": signed.signature.hex()},
     )
     verify.raise_for_status()
@@ -38,17 +38,17 @@ def test_source_registration_and_scan_discovers_assets():
         headers = {"Authorization": f"Bearer {token}"}
         configure_warehouse_credentials(client, headers)
 
-        kb = client.post("/kbs", headers=headers, json={"name": "Source KB", "description": "sources"}).json()
+        kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Source KB", "description": "sources"}).json()
         kb_id = kb["id"]
 
         upload_a = client.post(
-            "/warehouse/upload",
+            "/api/v2/public/warehouse:upload",
             headers=headers,
             data={"target_dir": warehouse_app_path("library/source-a")},
             files={"file": ("alpha.txt", b"alpha asset", "text/plain")},
         )
         upload_b = client.post(
-            "/warehouse/upload",
+            "/api/v2/public/warehouse:upload",
             headers=headers,
             data={"target_dir": warehouse_app_path("library/source-a/nested")},
             files={"file": ("beta.txt", b"beta asset", "text/plain")},
@@ -57,7 +57,7 @@ def test_source_registration_and_scan_discovers_assets():
         assert upload_b.status_code == 200
 
         created = client.post(
-            f"/kbs/{kb_id}/sources",
+            f"/api/v2/public/knowledge/{kb_id}/sources",
             headers=headers,
             json={"source_path": warehouse_app_path("library/source-a"), "scope_type": "directory"},
         )
@@ -67,25 +67,25 @@ def test_source_registration_and_scan_discovers_assets():
         assert source["sync_status"] == "pending_sync"
 
         duplicate = client.post(
-            f"/kbs/{kb_id}/sources",
+            f"/api/v2/public/knowledge/{kb_id}/sources",
             headers=headers,
             json={"source_path": warehouse_app_path("library/source-a"), "scope_type": "directory"},
         )
         assert duplicate.status_code == 200
         assert duplicate.json()["id"] == source["id"]
 
-        scan = client.post(f"/kbs/{kb_id}/sources/{source['id']}/scan", headers=headers)
+        scan = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source['id']}:scan", headers=headers)
         assert scan.status_code == 200
         scan_payload = scan.json()
         assert scan_payload["source"]["sync_status"] == "synced"
         assert scan_payload["stats"]["total_assets"] == 2
         assert scan_payload["stats"]["discovered_assets"] == 2
 
-        sources = client.get(f"/kbs/{kb_id}/sources", headers=headers)
+        sources = client.get(f"/api/v2/public/knowledge/{kb_id}/sources", headers=headers)
         assert sources.status_code == 200
         assert len(sources.json()) == 1
 
-        assets = client.get(f"/kbs/{kb_id}/sources/{source['id']}/assets", headers=headers)
+        assets = client.get(f"/api/v2/public/knowledge/{kb_id}/sources/{source['id']}/assets", headers=headers)
         assert assets.status_code == 200
         asset_paths = [item["asset_path"] for item in assets.json()]
         assert upload_a.json()["warehouse_path"] in asset_paths
@@ -99,19 +99,19 @@ def test_source_registration_enforces_app_only_scope_and_update():
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
         configure_warehouse_credentials(client, headers)
-        kb = client.post("/kbs", headers=headers, json={"name": "Scope KB", "description": "scope"}).json()
+        kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Scope KB", "description": "scope"}).json()
         kb_id = kb["id"]
 
         invalid = client.post(
-            f"/kbs/{kb_id}/sources",
+            f"/api/v2/public/knowledge/{kb_id}/sources",
             headers=headers,
             json={"source_path": "/personal/uploads/not-allowed", "scope_type": "directory"},
         )
         assert invalid.status_code == 400
-        assert warehouse_app_path("") in invalid.json()["detail"]
+        assert warehouse_app_path("") in invalid.json()["message"]
 
         created = client.post(
-            f"/kbs/{kb_id}/sources",
+            f"/api/v2/public/knowledge/{kb_id}/sources",
             headers=headers,
             json={"source_path": warehouse_app_path("uploads/source-b"), "scope_type": "directory"},
         )
@@ -119,7 +119,7 @@ def test_source_registration_enforces_app_only_scope_and_update():
         source_id = created.json()["id"]
 
         updated = client.patch(
-            f"/kbs/{kb_id}/sources/{source_id}",
+            f"/api/v2/public/knowledge/{kb_id}/sources/{source_id}",
             headers=headers,
             json={"enabled": False, "missing_policy": "retain_index_until_confirmed"},
         )
@@ -135,11 +135,11 @@ def test_source_scan_marks_changed_and_missing_assets():
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
         configure_warehouse_credentials(client, headers)
-        kb = client.post("/kbs", headers=headers, json={"name": "Change KB", "description": "change"}).json()
+        kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Change KB", "description": "change"}).json()
         kb_id = kb["id"]
 
         upload = client.post(
-            "/warehouse/upload",
+            "/api/v2/public/warehouse:upload",
             headers=headers,
             data={"target_dir": warehouse_app_path("library/source-c")},
             files={"file": ("gamma.txt", b"original asset", "text/plain")},
@@ -147,14 +147,14 @@ def test_source_scan_marks_changed_and_missing_assets():
         assert upload.status_code == 200
         source_path = warehouse_app_path("library/source-c")
         created = client.post(
-            f"/kbs/{kb_id}/sources",
+            f"/api/v2/public/knowledge/{kb_id}/sources",
             headers=headers,
             json={"source_path": source_path, "scope_type": "directory"},
         )
         assert created.status_code == 200
         source_id = created.json()["id"]
 
-        first_scan = client.post(f"/kbs/{kb_id}/sources/{source_id}/scan", headers=headers)
+        first_scan = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source_id}:scan", headers=headers)
         assert first_scan.status_code == 200
 
         local_file = _mock_path(account.address, upload.json()["warehouse_path"])
@@ -162,12 +162,12 @@ def test_source_scan_marks_changed_and_missing_assets():
         next_mtime = local_file.stat().st_mtime + 5
         os.utime(local_file, (next_mtime, next_mtime))
 
-        second_scan = client.post(f"/kbs/{kb_id}/sources/{source_id}/scan", headers=headers)
+        second_scan = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source_id}:scan", headers=headers)
         assert second_scan.status_code == 200
         assert second_scan.json()["stats"]["changed_assets"] == 1
 
         assets_after_change = client.get(
-            f"/kbs/{kb_id}/assets",
+            f"/api/v2/public/knowledge/{kb_id}/assets",
             headers=headers,
             params={"source_id": source_id, "availability_status": "changed"},
         )
@@ -177,12 +177,12 @@ def test_source_scan_marks_changed_and_missing_assets():
 
         local_file.unlink()
 
-        third_scan = client.post(f"/kbs/{kb_id}/sources/{source_id}/scan", headers=headers)
+        third_scan = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source_id}:scan", headers=headers)
         assert third_scan.status_code == 200
         assert third_scan.json()["stats"]["missing_assets"] == 1
 
         missing_assets = client.get(
-            f"/kbs/{kb_id}/sources/{source_id}/assets",
+            f"/api/v2/public/knowledge/{kb_id}/sources/{source_id}/assets",
             headers=headers,
             params={"availability_status": "missing"},
         )
@@ -197,12 +197,12 @@ def test_source_scan_marks_source_missing_when_root_removed():
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
         configure_warehouse_credentials(client, headers)
-        kb = client.post("/kbs", headers=headers, json={"name": "Missing Root KB", "description": "missing-root"}).json()
+        kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Missing Root KB", "description": "missing-root"}).json()
         kb_id = kb["id"]
 
         source_path = warehouse_app_path("library/missing-root")
         upload = client.post(
-            "/warehouse/upload",
+            "/api/v2/public/warehouse:upload",
             headers=headers,
             data={"target_dir": source_path},
             files={"file": ("root.txt", b"root asset", "text/plain")},
@@ -210,13 +210,13 @@ def test_source_scan_marks_source_missing_when_root_removed():
         assert upload.status_code == 200
 
         created = client.post(
-            f"/kbs/{kb_id}/sources",
+            f"/api/v2/public/knowledge/{kb_id}/sources",
             headers=headers,
             json={"source_path": source_path, "scope_type": "directory"},
         )
         assert created.status_code == 200
         source_id = created.json()["id"]
-        initial_scan = client.post(f"/kbs/{kb_id}/sources/{source_id}/scan", headers=headers)
+        initial_scan = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source_id}:scan", headers=headers)
         assert initial_scan.status_code == 200
 
         local_root = _mock_path(account.address, source_path)
@@ -227,7 +227,7 @@ def test_source_scan_marks_source_missing_when_root_removed():
                 child.rmdir()
         local_root.rmdir()
 
-        scan_after_delete = client.post(f"/kbs/{kb_id}/sources/{source_id}/scan", headers=headers)
+        scan_after_delete = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source_id}:scan", headers=headers)
         assert scan_after_delete.status_code == 200
         payload = scan_after_delete.json()
         assert payload["source"]["sync_status"] == "source_missing"

@@ -8,11 +8,11 @@ from knowledge.main import app
 
 
 def _login(client: TestClient, account) -> str:
-    challenge = client.post("/auth/challenge", json={"wallet_address": account.address}).json()
+    challenge = client.post("/api/v2/public/auth:challenge", json={"wallet_address": account.address}).json()
     message = encode_defunct(text=challenge["message"])
     signed = Account.sign_message(message, account.key)
     verify = client.post(
-        "/auth/verify",
+        "/api/v2/public/auth:verify",
         json={"wallet_address": account.address, "signature": signed.signature.hex()},
     )
     verify.raise_for_status()
@@ -30,7 +30,7 @@ def _create_manual_item(
     payload: dict,
 ) -> tuple[int, int]:
     created = client.post(
-        f"/kbs/{kb_id}/items/manual",
+        f"/api/v2/public/knowledge/{kb_id}/items/manual",
         headers=headers,
         json={
             "title": title,
@@ -54,7 +54,7 @@ def _update_manual_item(
     payload: dict,
 ) -> int:
     updated = client.patch(
-        f"/kbs/{kb_id}/items/{item_id}",
+        f"/api/v2/public/knowledge/{kb_id}/items/{item_id}",
         headers=headers,
         json={
             "statement": statement,
@@ -67,7 +67,7 @@ def _update_manual_item(
 
 def _publish_release(client: TestClient, headers: dict[str, str], kb_id: int, *, version: str, release_note: str) -> dict:
     response = client.post(
-        f"/kbs/{kb_id}/releases",
+        f"/api/v2/public/knowledge/{kb_id}/releases",
         headers=headers,
         json={"version": version, "release_note": release_note},
     )
@@ -86,7 +86,7 @@ def _hotfix_release(
     knowledge_item_ids: list[int],
 ) -> dict:
     response = client.post(
-        f"/kbs/{kb_id}/releases/{base_release_id}/hotfix",
+        f"/api/v2/public/knowledge/{kb_id}/releases/{base_release_id}:hotfix",
         headers=headers,
         json={
             "version": version,
@@ -108,7 +108,7 @@ def _rollback_release(
     release_note: str,
 ) -> dict:
     response = client.post(
-        f"/kbs/{kb_id}/releases/{target_release_id}/rollback",
+        f"/api/v2/public/knowledge/{kb_id}/releases/{target_release_id}:rollback",
         headers=headers,
         json={"version": version, "release_note": release_note},
     )
@@ -117,19 +117,19 @@ def _rollback_release(
 
 
 def _get_current_release(client: TestClient, headers: dict[str, str], kb_id: int) -> dict:
-    response = client.get(f"/kbs/{kb_id}/releases/current", headers=headers)
+    response = client.get(f"/api/v2/public/knowledge/{kb_id}/releases/current", headers=headers)
     response.raise_for_status()
     return response.json()
 
 
 def _get_release_detail(client: TestClient, headers: dict[str, str], kb_id: int, release_id: int) -> dict:
-    response = client.get(f"/kbs/{kb_id}/releases/{release_id}", headers=headers)
+    response = client.get(f"/api/v2/public/knowledge/{kb_id}/releases/{release_id}", headers=headers)
     response.raise_for_status()
     return response.json()
 
 
 def _list_releases(client: TestClient, headers: dict[str, str], kb_id: int) -> list[dict]:
-    response = client.get(f"/kbs/{kb_id}/releases", headers=headers)
+    response = client.get(f"/api/v2/public/knowledge/{kb_id}/releases", headers=headers)
     response.raise_for_status()
     return response.json()
 
@@ -146,7 +146,7 @@ def test_publish_release_lists_history_and_current_effective_release():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        kb_id = client.post("/kbs", headers=headers, json={"name": "Release KB", "description": "release"}).json()["id"]
+        kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Release KB", "description": "release"}).json()["id"]
 
         item_a_id, revision_a_v1 = _create_manual_item(
             client,
@@ -201,7 +201,7 @@ def test_workspace_revision_changes_do_not_automatically_pollute_published_relea
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        kb_id = client.post("/kbs", headers=headers, json={"name": "Workspace KB", "description": "workspace"}).json()["id"]
+        kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Workspace KB", "description": "workspace"}).json()["id"]
 
         item_id, revision_v1 = _create_manual_item(
             client,
@@ -229,7 +229,7 @@ def test_workspace_revision_changes_do_not_automatically_pollute_published_relea
         current = _get_current_release(client, headers, kb_id)
         assert _release_item_revision_map(current) == {item_id: revision_v1}
 
-        item_detail = client.get(f"/kbs/{kb_id}/items/{item_id}", headers=headers)
+        item_detail = client.get(f"/api/v2/public/knowledge/{kb_id}/items/{item_id}", headers=headers)
         item_detail.raise_for_status()
         assert item_detail.json()["current_revision"]["id"] == revision_v2
 
@@ -239,7 +239,7 @@ def test_hotfix_creates_new_release_that_reuses_previous_snapshot_except_selecte
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        kb_id = client.post("/kbs", headers=headers, json={"name": "Hotfix KB", "description": "hotfix"}).json()["id"]
+        kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Hotfix KB", "description": "hotfix"}).json()["id"]
 
         item_a_id, revision_a_v1 = _create_manual_item(
             client,
@@ -319,7 +319,7 @@ def test_rollback_restores_target_release_snapshot_as_new_current_release():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        kb_id = client.post("/kbs", headers=headers, json={"name": "Rollback KB", "description": "rollback"}).json()["id"]
+        kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Rollback KB", "description": "rollback"}).json()["id"]
 
         item_id, revision_v1 = _create_manual_item(
             client,
@@ -374,7 +374,7 @@ def test_rollback_restores_target_release_snapshot_as_new_current_release():
 
 
 def _diff(client: TestClient, headers: dict[str, str], kb_id: int, release_id: int, **params) -> dict:
-    response = client.get(f"/kbs/{kb_id}/releases/{release_id}/diff", headers=headers, params=params)
+    response = client.get(f"/api/v2/public/knowledge/{kb_id}/releases/{release_id}/diff", headers=headers, params=params)
     response.raise_for_status()
     return response.json()
 
@@ -388,7 +388,7 @@ def test_release_diff_classifies_items_from_stored_snapshots():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        kb_id = client.post("/kbs", headers=headers, json={"name": "Diff KB", "description": "diff"}).json()["id"]
+        kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Diff KB", "description": "diff"}).json()["id"]
 
         item_a, rev_a = _create_manual_item(
             client, headers, kb_id, title="Stable", statement="Unchanged fact.", item_type="fact", payload={"fact": "Unchanged fact."}
@@ -438,23 +438,23 @@ def test_release_diff_rejects_missing_base_and_foreign_access():
     owner, outsider = Account.create(), Account.create()
     with TestClient(app) as client:
         headers = {"Authorization": f"Bearer {_login(client, owner)}"}
-        kb_id = client.post("/kbs", headers=headers, json={"name": "Diff KB 2", "description": ""}).json()["id"]
+        kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Diff KB 2", "description": ""}).json()["id"]
         _create_manual_item(client, headers, kb_id, title="Only", statement="One.", item_type="fact", payload={"fact": "One."})
         first_id = _publish_release(client, headers, kb_id, version="r1", release_note="")["release"]["id"]
 
-        no_base = client.get(f"/kbs/{kb_id}/releases/{first_id}/diff", headers=headers)
+        no_base = client.get(f"/api/v2/public/knowledge/{kb_id}/releases/{first_id}/diff", headers=headers)
         assert no_base.status_code == 400
-        self_base = client.get(f"/kbs/{kb_id}/releases/{first_id}/diff", headers=headers, params={"base": first_id})
+        self_base = client.get(f"/api/v2/public/knowledge/{kb_id}/releases/{first_id}/diff", headers=headers, params={"base": first_id})
         assert self_base.status_code == 400
-        missing = client.get(f"/kbs/{kb_id}/releases/{first_id}/diff", headers=headers, params={"base": 999999})
+        missing = client.get(f"/api/v2/public/knowledge/{kb_id}/releases/{first_id}/diff", headers=headers, params={"base": 999999})
         assert missing.status_code == 404
 
-        other_kb = client.post("/kbs", headers=headers, json={"name": "Other", "description": ""}).json()["id"]
+        other_kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Other", "description": ""}).json()["id"]
         _create_manual_item(client, headers, other_kb, title="X", statement="X.", item_type="fact", payload={"fact": "X."})
         other_release = _publish_release(client, headers, other_kb, version="o1", release_note="")["release"]["id"]
-        cross_kb = client.get(f"/kbs/{kb_id}/releases/{first_id}/diff", headers=headers, params={"base": other_release})
+        cross_kb = client.get(f"/api/v2/public/knowledge/{kb_id}/releases/{first_id}/diff", headers=headers, params={"base": other_release})
         assert cross_kb.status_code == 404
 
         outsider_headers = {"Authorization": f"Bearer {_login(client, outsider)}"}
-        foreign = client.get(f"/kbs/{kb_id}/releases/{first_id}/diff", headers=outsider_headers, params={"base": first_id})
+        foreign = client.get(f"/api/v2/public/knowledge/{kb_id}/releases/{first_id}/diff", headers=outsider_headers, params={"base": first_id})
         assert foreign.status_code == 404

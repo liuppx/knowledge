@@ -91,8 +91,3 @@ export function useCancelTaskMutation() {
   const after = useAfterTaskChange();
   return useMutation({ mutationFn: (taskId: number) => tasksApi.cancel(taskId), onSuccess: after });
 }
-
-export function useProcessPendingMutation() {
-  const client = useQueryClient();
-  return useMutation({ mutationFn: () => tasksApi.processPending(), onSuccess: () => client.invalidateQueries({ queryKey: taskKeys.list }) });
-}

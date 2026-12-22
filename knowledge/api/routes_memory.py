@@ -1,6 +1,7 @@
 from __future__ import annotations
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Path
 from sqlalchemy.orm import Session
 
 from knowledge.api.deps import get_current_wallet
@@ -30,11 +31,8 @@ from knowledge.models import LongTermMemory
 from sqlalchemy import select
 
 
-router = APIRouter(prefix="/memory", tags=["memory"])
-service_router = APIRouter(prefix="/service", tags=["memory"])
-owner_project_memory_router = APIRouter(tags=["memory"])
-public_v1_router = APIRouter(tags=["memory"])
-internal_v1_router = APIRouter(tags=["memory"])
+public_router = APIRouter(tags=["memory"])
+internal_router = APIRouter(tags=["memory"])
 service = MemoryService()
 ingestion_service = MemoryIngestionService()
 project_memory_service = ProjectMemoryService()
@@ -60,9 +58,8 @@ def _authorized_project_memory(kb_id: int, api_key: str, db: Session):
     return grant.owner_wallet_address, kb
 
 
-@service_router.post("/kbs/{kb_id}/memory/search", response_model=ProjectMemorySearchResponse, deprecated=True)
 def search_project_memory(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     payload: ProjectMemorySearchRequest,
     x_service_api_key: str = Header(alias="X-Service-Api-Key"),
     db: Session = Depends(get_db),
@@ -98,9 +95,8 @@ def search_project_memory(
     )
 
 
-@service_router.post("/kbs/{kb_id}/memory/writeback", response_model=ProjectMemoryWriteResponse, deprecated=True)
 def write_project_memory(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     payload: ProjectMemoryWriteRequest,
     x_service_api_key: str = Header(alias="X-Service-Api-Key"),
     db: Session = Depends(get_db),
@@ -134,10 +130,9 @@ def write_project_memory(
     )
 
 
-@service_router.delete("/kbs/{kb_id}/memory/{memory_id}", deprecated=True)
 def forget_project_memory(
-    kb_id: int,
-    memory_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    memory_id: Annotated[int, Path(alias='memoryid')],
     x_service_api_key: str = Header(alias="X-Service-Api-Key"),
     db: Session = Depends(get_db),
 ):
@@ -150,10 +145,9 @@ def forget_project_memory(
     return {"ok": True}
 
 
-@owner_project_memory_router.delete("/kbs/{kb_id}/project-memories/{memory_id}", deprecated=True)
 def forget_project_memory_as_owner(
-    kb_id: int,
-    memory_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    memory_id: Annotated[int, Path(alias='memoryid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ):
@@ -167,9 +161,8 @@ def forget_project_memory_as_owner(
     return {"ok": True}
 
 
-@owner_project_memory_router.get("/kbs/{kb_id}/project-memories", response_model=list[LongTermMemoryResponse], deprecated=True)
 def list_project_memories_as_owner(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     limit: int = 100,
     offset: int = 0,
     wallet_address: str = Depends(get_current_wallet),
@@ -206,8 +199,7 @@ def _serialize_short_term(memory) -> dict:
     }
 
 
-@public_v1_router.get("/api/v1/public/memories/durable", response_model=list[LongTermMemoryResponse])
-@router.get("/long-term", response_model=list[LongTermMemoryResponse], deprecated=True)
+@public_router.get("/api/v2/public/memories/durable", response_model=list[LongTermMemoryResponse])
 def list_long_term(
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
@@ -217,15 +209,13 @@ def list_long_term(
     return service.list_long_term(db, wallet_address, limit=limit, offset=offset)
 
 
-@public_v1_router.post("/api/v1/public/memories/durable", response_model=LongTermMemoryResponse)
-@router.post("/long-term", response_model=LongTermMemoryResponse, deprecated=True)
+@public_router.post("/api/v2/public/memories/durable", response_model=LongTermMemoryResponse)
 def create_long_term(payload: LongTermMemoryCreateRequest, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)):
     return service.create_long_term(db, wallet_address, payload.model_dump())
 
 
-@router.patch("/long-term/{memory_id}", response_model=LongTermMemoryResponse, deprecated=True)
 def update_long_term(
-    memory_id: int,
+    memory_id: Annotated[int, Path(alias='memoryid')],
     payload: LongTermMemoryUpdateRequest,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -236,8 +226,7 @@ def update_long_term(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@router.delete("/long-term/{memory_id}", deprecated=True)
-def delete_long_term(memory_id: int, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)):
+def delete_long_term(memory_id: Annotated[int, Path(alias='memoryid')], wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)):
     try:
         service.delete_long_term(db, wallet_address, memory_id)
     except ValueError as exc:
@@ -245,8 +234,7 @@ def delete_long_term(memory_id: int, wallet_address: str = Depends(get_current_w
     return {"ok": True}
 
 
-@public_v1_router.get("/api/v1/public/memories/working", response_model=list[ShortTermMemoryResponse])
-@router.get("/short-term", response_model=list[ShortTermMemoryResponse], deprecated=True)
+@public_router.get("/api/v2/public/memories/working", response_model=list[ShortTermMemoryResponse])
 def list_short_term(
     session_id: str | None = None,
     memory_namespace: str | None = None,
@@ -264,8 +252,7 @@ def list_short_term(
     ]
 
 
-@public_v1_router.post("/api/v1/public/memories/working", response_model=ShortTermMemoryResponse)
-@router.post("/short-term", response_model=ShortTermMemoryResponse, deprecated=True)
+@public_router.post("/api/v2/public/memories/working", response_model=ShortTermMemoryResponse)
 def create_short_term(payload: ShortTermMemoryCreateRequest, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)):
     create_payload = payload.model_dump(exclude={"memory_namespace"})
     create_payload["session_id"] = build_memory_session_key(payload.session_id, payload.memory_namespace) or payload.session_id
@@ -273,8 +260,7 @@ def create_short_term(payload: ShortTermMemoryCreateRequest, wallet_address: str
     return _serialize_short_term(memory)
 
 
-@router.delete("/short-term/{memory_id}", deprecated=True)
-def delete_short_term(memory_id: int, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)):
+def delete_short_term(memory_id: Annotated[int, Path(alias='memoryid')], wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)):
     try:
         service.delete_short_term(db, wallet_address, memory_id)
     except ValueError as exc:
@@ -282,8 +268,7 @@ def delete_short_term(memory_id: int, wallet_address: str = Depends(get_current_
     return {"ok": True}
 
 
-@public_v1_router.get("/api/v1/public/memories/ingestions", response_model=list[MemoryIngestionEventResponse])
-@router.get("/ingestions", response_model=list[MemoryIngestionEventResponse], deprecated=True)
+@public_router.get("/api/v2/public/memories/ingestions", response_model=list[MemoryIngestionEventResponse])
 def list_ingestions(
     session_id: str | None = None,
     trace_id: str | None = None,
@@ -295,8 +280,7 @@ def list_ingestions(
     return ingestion_service.list_events(db, wallet_address, session_id=session_id, trace_id=trace_id, limit=limit, offset=offset)
 
 
-@public_v1_router.post("/api/v1/public/memories:ingest", response_model=MemoryIngestionResponse)
-@router.post("/ingest", response_model=MemoryIngestionResponse, deprecated=True)
+@public_router.post("/api/v2/public/memories:ingest", response_model=MemoryIngestionResponse)
 def ingest_memory(payload: MemoryIngestionRequest, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)):
     try:
         return ingestion_service.ingest(db, wallet_address, payload.model_dump())
@@ -318,7 +302,7 @@ def _record_service_grant_use(kb_id: int, api_key: str, db: Session) -> None:
         grant_service.mark_grant_used(db, grant)
 
 
-@internal_v1_router.post("/api/v1/internal/kbs/{kbid}/memories:search", response_model=ProjectMemorySearchResponse)
+@internal_router.post("/api/v2/internal/knowledge/{kbid}/memories:search", response_model=ProjectMemorySearchResponse)
 def search_project_memory_v1(
     kbid: int,
     payload: ProjectMemorySearchRequest,
@@ -328,7 +312,7 @@ def search_project_memory_v1(
     return search_project_memory(kbid, payload, x_service_api_key, db)
 
 
-@internal_v1_router.post("/api/v1/internal/kbs/{kbid}/memories:writeback", response_model=ProjectMemoryWriteResponse)
+@internal_router.post("/api/v2/internal/knowledge/{kbid}/memories:writeback", response_model=ProjectMemoryWriteResponse)
 def write_project_memory_v1(
     kbid: int,
     payload: ProjectMemoryWriteRequest,
@@ -338,7 +322,7 @@ def write_project_memory_v1(
     return write_project_memory(kbid, payload, x_service_api_key, db)
 
 
-@internal_v1_router.delete("/api/v1/internal/kbs/{kbid}/memories/{memoryid}")
+@internal_router.delete("/api/v2/internal/knowledge/{kbid}/memories/{memoryid}")
 def forget_project_memory_v1(
     kbid: int,
     memoryid: int,
@@ -348,7 +332,7 @@ def forget_project_memory_v1(
     return forget_project_memory(kbid, memoryid, x_service_api_key, db)
 
 
-@public_v1_router.get("/api/v1/public/kbs/{kbid}/memories", response_model=list[LongTermMemoryResponse])
+@public_router.get("/api/v2/public/knowledge/{kbid}/memories", response_model=list[LongTermMemoryResponse])
 def list_project_memories_as_owner_v1(
     kbid: int,
     limit: int = Query(default=100, ge=1, le=500),
@@ -359,7 +343,7 @@ def list_project_memories_as_owner_v1(
     return list_project_memories_as_owner(kbid, limit, offset, wallet_address, db)
 
 
-@public_v1_router.delete("/api/v1/public/kbs/{kbid}/memories/{memoryid}")
+@public_router.delete("/api/v2/public/knowledge/{kbid}/memories/{memoryid}")
 def forget_project_memory_as_owner_v1(
     kbid: int,
     memoryid: int,
@@ -369,8 +353,8 @@ def forget_project_memory_as_owner_v1(
     return forget_project_memory_as_owner(kbid, memoryid, wallet_address, db)
 
 
-@public_v1_router.patch(
-    "/api/v1/public/memories/durable/{memoryid}",
+@public_router.patch(
+    "/api/v2/public/memories/durable/{memoryid}",
     response_model=LongTermMemoryResponse,
 )
 def update_long_term_v1(
@@ -382,7 +366,7 @@ def update_long_term_v1(
     return update_long_term(memoryid, payload, wallet_address, db)
 
 
-@public_v1_router.delete("/api/v1/public/memories/durable/{memoryid}")
+@public_router.delete("/api/v2/public/memories/durable/{memoryid}")
 def delete_long_term_v1(
     memoryid: int,
     wallet_address: str = Depends(get_current_wallet),
@@ -391,7 +375,7 @@ def delete_long_term_v1(
     return delete_long_term(memoryid, wallet_address, db)
 
 
-@public_v1_router.delete("/api/v1/public/memories/working/{memoryid}")
+@public_router.delete("/api/v2/public/memories/working/{memoryid}")
 def delete_short_term_v1(
     memoryid: int,
     wallet_address: str = Depends(get_current_wallet),

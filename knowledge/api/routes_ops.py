@@ -29,13 +29,11 @@ from knowledge.services.task_queue import TaskQueueService
 from knowledge.utils.time import utc_now
 
 
-router = APIRouter(prefix="/ops", tags=["ops"], dependencies=[Depends(require_admin_wallet)])
-v1_router = APIRouter(tags=["ops"], dependencies=[Depends(require_admin_wallet)])
+admin_router = APIRouter(tags=["ops"], dependencies=[Depends(require_admin_wallet)])
 task_queue_service = TaskQueueService()
 
 
-@v1_router.get("/api/v1/admin/ops/overview", response_model=OpsOverviewResponse)
-@router.get("/overview", response_model=OpsOverviewResponse, deprecated=True)
+@admin_router.get("/api/v2/admin/ops/overview", response_model=OpsOverviewResponse)
 def overview(db: Session = Depends(get_db)) -> dict:
     settings = get_settings()
     stale_before = utc_now() - timedelta(seconds=max(15, int(settings.worker_run_lease_ttl_seconds)))
@@ -107,8 +105,7 @@ def overview(db: Session = Depends(get_db)) -> dict:
     }
 
 
-@v1_router.get("/api/v1/admin/ops/stores/health", response_model=StoresHealthResponse)
-@router.get("/stores/health", response_model=StoresHealthResponse, deprecated=True)
+@admin_router.get("/api/v2/admin/ops/stores/health", response_model=StoresHealthResponse)
 def stores_health(db: Session = Depends(get_db)) -> dict:
     settings = get_settings()
     try:
@@ -136,8 +133,7 @@ def stores_health(db: Session = Depends(get_db)) -> dict:
     }
 
 
-@v1_router.get("/api/v1/admin/ops/workers", response_model=list[WorkerStatusRead])
-@router.get("/workers", response_model=list[WorkerStatusRead], deprecated=True)
+@admin_router.get("/api/v2/admin/ops/workers", response_model=list[WorkerStatusRead])
 def workers(db: Session = Depends(get_db)) -> list[dict]:
     rows = list(db.scalars(select(WorkerStatus).order_by(WorkerStatus.worker_name.asc())).all())
     now = utc_now()
@@ -160,8 +156,7 @@ def workers(db: Session = Depends(get_db)) -> list[dict]:
     return results
 
 
-@v1_router.get("/api/v1/admin/ops/tasks/failures", response_model=list[TaskFailureRead])
-@router.get("/tasks/failures", response_model=list[TaskFailureRead], deprecated=True)
+@admin_router.get("/api/v2/admin/ops/tasks/failures", response_model=list[TaskFailureRead])
 def recent_task_failures(
     trace_id: str | None = None,
     limit: int = Query(default=10, ge=1, le=500),

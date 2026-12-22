@@ -91,7 +91,7 @@
 
 接口：
 
-- `POST /warehouse/credentials/read`
+- `POST /api/v2/public/warehouse/credentials/read`
 
 行为：
 
@@ -105,7 +105,7 @@
 
 接口：
 
-- `POST /warehouse/credentials/write`
+- `POST /api/v2/public/warehouse/credentials/write`
 
 行为：
 
@@ -151,7 +151,7 @@
 
 接口：
 
-- `GET /warehouse/browse`
+- `GET /api/v2/public/warehouse/browse`
 
 参数：
 
@@ -169,7 +169,7 @@
 
 接口：
 
-- `GET /warehouse/preview`
+- `GET /api/v2/public/warehouse/preview`
 
 行为与浏览一致，但只支持文件。
 
@@ -177,7 +177,7 @@
 
 接口：
 
-- `POST /warehouse/upload`
+- `POST /api/v2/public/warehouse:upload`
 
 行为：
 
@@ -193,9 +193,9 @@
 
 接口：
 
-- `POST /kbs/{kb_id}/tasks/import`
-- `POST /kbs/{kb_id}/tasks/reindex`
-- `POST /kbs/{kb_id}/tasks/delete`
+- `POST /api/v2/public/knowledge/{kbid}/tasks:import`
+- `POST /api/v2/public/knowledge/{kbid}/tasks:reindex`
+- `POST /api/v2/public/knowledge/{kbid}/tasks:delete`
 
 这类任务可以在请求里显式携带 `credential_id`，写入 `stats_json.explicit_credential_id`。
 
@@ -203,9 +203,9 @@
 
 接口：
 
-- `POST /kbs/{kb_id}/tasks/import-from-bindings`
-- `POST /kbs/{kb_id}/tasks/reindex-from-bindings`
-- `POST /kbs/{kb_id}/tasks/delete-from-bindings`
+- `POST /api/v2/public/knowledge/{kbid}/tasks:importfrombindings`
+- `POST /api/v2/public/knowledge/{kbid}/tasks:reindexfrombindings`
+- `POST /api/v2/public/knowledge/{kbid}/tasks:deletefrombindings`
 
 行为：
 
@@ -243,16 +243,16 @@
 
 当前仓库已经删除以下旧接口：
 
-- `/warehouse/auth/challenge`
-- `/warehouse/auth/verify`
-- `/warehouse/auth/ucan/*`
-- `/warehouse/auth/apps/ucan/*`
-- `/warehouse/auth/binding`
-- `/warehouse/auth/status`
+- `/api/v2/public/warehouse/auth/challenge`
+- `/api/v2/public/warehouse/auth/verify`
+- `/api/v2/public/warehouse/auth/ucan/*`
+- `/api/v2/public/warehouse/auth/apps/ucan/*`
+- `/api/v2/public/warehouse/auth/binding`
+- `/api/v2/public/warehouse/auth/status`
 
 当前状态接口为：
 
-- `/warehouse/status`
+- `/api/v2/public/warehouse/status`
 
 当前控制台主流程只保留“先导入读/写凭证，再浏览、上传、绑定、导入”。
 

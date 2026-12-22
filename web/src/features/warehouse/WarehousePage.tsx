@@ -24,7 +24,7 @@ export function WarehousePage() {
           <p className="eyebrow">Warehouse</p>
           <h1>Warehouse</h1>
           <p className="muted">凭证、上传与目录浏览。浏览/绑定用读凭证，上传用写凭证，两者语义不同，不要混用。</p>
-          {returnKbId ? <Link className="text-link" to={`/kbs/${returnKbId}/assets?tab=sources`}>返回知识库的资料来源</Link> : null}
+          {returnKbId ? <Link className="text-link" to={`/knowledge/${returnKbId}/assets?tab=sources`}>返回知识库的资料来源</Link> : null}
         </div>
         {status.data ? <Badge status={status.data.credentials_ready ? "ok" : "pending"}>{status.data.credentials_ready ? "凭证就绪" : "凭证未就绪"}</Badge> : null}
       </header>

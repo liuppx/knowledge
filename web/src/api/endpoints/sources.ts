@@ -14,12 +14,12 @@ export const SOURCE_TYPES = [
 ] as const;
 
 export const sourcesApi = {
-  list: (kbId: number) => request<Source[]>(`/kbs/${kbId}/sources`),
-  get: (kbId: number, sourceId: number) => request<Source>(`/kbs/${kbId}/sources/${sourceId}`),
-  create: (kbId: number, payload: SourceCreateRequest) => request<Source>(`/kbs/${kbId}/sources`, { method: "POST", json: payload }),
+  list: (kbId: number) => request<Source[]>(`/api/v2/public/knowledge/${kbId}/sources`),
+  get: (kbId: number, sourceId: number) => request<Source>(`/api/v2/public/knowledge/${kbId}/sources/${sourceId}`),
+  create: (kbId: number, payload: SourceCreateRequest) => request<Source>(`/api/v2/public/knowledge/${kbId}/sources`, { method: "POST", json: payload }),
   update: (kbId: number, sourceId: number, payload: SourceUpdateRequest) =>
-    request<Source>(`/kbs/${kbId}/sources/${sourceId}`, { method: "PATCH", json: payload }),
-  scan: (kbId: number, sourceId: number) => request<SourceScanResponse>(`/kbs/${kbId}/sources/${sourceId}/scan`, { method: "POST" }),
-  assets: (kbId: number, sourceId: number) => request<SourceAsset[]>(`/kbs/${kbId}/sources/${sourceId}/assets`),
-  allAssets: (kbId: number) => request<SourceAsset[]>(`/kbs/${kbId}/assets`),
+    request<Source>(`/api/v2/public/knowledge/${kbId}/sources/${sourceId}`, { method: "PATCH", json: payload }),
+  scan: (kbId: number, sourceId: number) => request<SourceScanResponse>(`/api/v2/public/knowledge/${kbId}/sources/${sourceId}:scan`, { method: "POST" }),
+  assets: (kbId: number, sourceId: number) => request<SourceAsset[]>(`/api/v2/public/knowledge/${kbId}/sources/${sourceId}/assets`),
+  allAssets: (kbId: number) => request<SourceAsset[]>(`/api/v2/public/knowledge/${kbId}/assets`),
 };

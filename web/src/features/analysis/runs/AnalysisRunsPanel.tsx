@@ -34,7 +34,7 @@ type Upload = {
 
 async function downloadArtifact(runId: string, artifact: Artifact) {
   const accessToken = localStorage.getItem("knowledge:access-token");
-  const response = await fetch(`/api/v1/public/analyses/${runId}/artifacts/${artifact.id}:download`, {
+  const response = await fetch(`/api/v2/public/analyses/${runId}/artifacts/${artifact.id}:download`, {
     headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
   });
   if (!response.ok) throw new Error(`下载产物失败: ${response.status} ${response.statusText}`);
@@ -69,7 +69,7 @@ export function AnalysisRunsPanel() {
 
   const refresh = async () => {
     try {
-      const nextRuns = await request<Run[]>("/api/v1/public/analyses");
+      const nextRuns = await request<Run[]>("/api/v2/public/analyses");
       setRuns(nextRuns);
       setSelected((current) => current ? nextRuns.find((run) => run.id === current.id) ?? null : null);
     } catch (cause) {
@@ -78,14 +78,14 @@ export function AnalysisRunsPanel() {
   };
 
   const loadArtifacts = async (runId: string) => {
-    const nextArtifacts = await request<Artifact[]>(`/api/v1/public/analyses/${runId}/artifacts`);
+    const nextArtifacts = await request<Artifact[]>(`/api/v2/public/analyses/${runId}/artifacts`);
     setArtifacts(nextArtifacts);
   };
 
   const loadUploads = async () => {
     setIsLoadingUploads(true);
     try {
-      const nextUploads = await request<Upload[]>("/warehouse/uploads");
+      const nextUploads = await request<Upload[]>("/api/v2/public/warehouse/uploads");
       setUploads(nextUploads.filter((upload) => /\.(csv|xlsx)$/i.test(upload.file_name)));
     } catch (cause) {
       setError(messageFor(cause, "加载已上传文件失败"));
@@ -114,7 +114,7 @@ export function AnalysisRunsPanel() {
     const stream = async () => {
       try {
         await loadArtifacts(runId);
-        const response = await fetch(`/api/v1/public/analyses/${runId}/events:stream`, {
+        const response = await fetch(`/api/v2/public/analyses/${runId}/events:stream`, {
           headers: { Authorization: `Bearer ${token}`, Accept: "text/event-stream" },
           signal: controller.signal,
         });
@@ -159,7 +159,7 @@ export function AnalysisRunsPanel() {
     try {
       setError("");
       const normalizedMaxRows = Number(maxRows);
-      const run = await request<Run>("/api/v1/public/analyses", {
+      const run = await request<Run>("/api/v2/public/analyses", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -187,7 +187,7 @@ export function AnalysisRunsPanel() {
     setCancellingRunId(runId);
     setError("");
     try {
-      const updated = await request<Run>(`/api/v1/public/analyses/${encodeURIComponent(runId)}:cancel`, { method: "POST" });
+      const updated = await request<Run>(`/api/v2/public/analyses/${encodeURIComponent(runId)}:cancel`, { method: "POST" });
       setSelected(updated);
       await refresh();
     } catch (cause) {
@@ -201,7 +201,7 @@ export function AnalysisRunsPanel() {
     setRetryingRunId(runId);
     setError("");
     try {
-      const updated = await request<Run>(`/api/v1/public/analyses/${encodeURIComponent(runId)}:retry`, { method: "POST" });
+      const updated = await request<Run>(`/api/v2/public/analyses/${encodeURIComponent(runId)}:retry`, { method: "POST" });
       await refresh();
       setEvents([]);
       setArtifacts([]);

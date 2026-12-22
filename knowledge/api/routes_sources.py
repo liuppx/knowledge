@@ -1,6 +1,7 @@
 from __future__ import annotations
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 import httpx
 from sqlalchemy.orm import Session
 
@@ -14,14 +15,14 @@ from knowledge.services.source_sync import SourceSyncService
 from knowledge.utils.time import utc_now
 
 
-router = APIRouter(prefix="/kbs", tags=["sources"])
+router = APIRouter(prefix="/api/v2/public/knowledge", tags=["sources"])
 source_registry_service = SourceRegistryService()
 source_sync_service = SourceSyncService(source_registry_service=source_registry_service)
 
 
-@router.post("/{kb_id}/sources", response_model=SourceRead)
+@router.post('/{kbid}/sources', response_model=SourceRead)
 def create_source(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     payload: SourceCreateRequest,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -43,9 +44,9 @@ def create_source(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.get("/{kb_id}/sources", response_model=list[SourceRead])
+@router.get('/{kbid}/sources', response_model=list[SourceRead])
 def list_sources(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> list[SourceRead]:
@@ -55,10 +56,10 @@ def list_sources(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@router.get("/{kb_id}/sources/{source_id}", response_model=SourceRead)
+@router.get('/{kbid}/sources/{sourceid}', response_model=SourceRead)
 def get_source(
-    kb_id: int,
-    source_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    source_id: Annotated[int, Path(alias='sourceid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> SourceRead:
@@ -68,10 +69,10 @@ def get_source(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@router.patch("/{kb_id}/sources/{source_id}", response_model=SourceRead)
+@router.patch('/{kbid}/sources/{sourceid}', response_model=SourceRead)
 def update_source(
-    kb_id: int,
-    source_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    source_id: Annotated[int, Path(alias='sourceid')],
     payload: SourceUpdateRequest,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -91,10 +92,10 @@ def update_source(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.post("/{kb_id}/sources/{source_id}/scan", response_model=SourceScanResponse)
+@router.post('/{kbid}/sources/{sourceid}:scan', response_model=SourceScanResponse)
 def scan_source(
-    kb_id: int,
-    source_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    source_id: Annotated[int, Path(alias='sourceid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> SourceScanResponse:

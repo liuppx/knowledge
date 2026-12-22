@@ -145,7 +145,7 @@ function GrantsSection({ kbId }: { kbId: number }) {
           dense
           rows={grants.data}
           rowKey={(grant) => grant.id}
-          empty={<EmptyState title="还没有授权" description={principals.data?.length ? "为服务主体新增一条授权后，它才能通过 /service/search 检索本知识库。" : "先在上方创建服务主体。"} />}
+          empty={<EmptyState title="还没有授权" description={principals.data?.length ? "为服务主体新增一条授权后，它才能通过 /api/v2/internal/search 检索本知识库。" : "先在上方创建服务主体。"} />}
           columns={[
             { key: "principal", header: "服务主体", render: (grant) => <strong>{principalName(grant.service_principal_id)}</strong> },
             { key: "status", header: "状态", width: "90px", render: (grant) => <Badge status={grant.grant_status} /> },

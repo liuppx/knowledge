@@ -97,7 +97,7 @@ export function OntologyPage() {
           <h1>本体治理</h1>
           <p className="muted">用 Evidence 确认业务对象，再维护有方向和有效期的关系事实。</p>
         </div>
-        <Link className="outline-button ontology-release-link" to={`/kbs/${kbId}/release`}>
+        <Link className="outline-button ontology-release-link" to={`/knowledge/${kbId}/release`}>
           查看发布版本
         </Link>
       </header>

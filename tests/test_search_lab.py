@@ -15,11 +15,11 @@ from knowledge.services.warehouse_scope import warehouse_app_path
 
 
 def _login(client: TestClient, account) -> str:
-    challenge = client.post("/auth/challenge", json={"wallet_address": account.address}).json()
+    challenge = client.post("/api/v2/public/auth:challenge", json={"wallet_address": account.address}).json()
     message = encode_defunct(text=challenge["message"])
     signed = Account.sign_message(message, account.key)
     verify = client.post(
-        "/auth/verify",
+        "/api/v2/public/auth:verify",
         json={"wallet_address": account.address, "signature": signed.signature.hex()},
     )
     verify.raise_for_status()
@@ -41,14 +41,14 @@ def _upload_source_and_build_evidence(
     content: bytes,
 ) -> tuple[dict, list[dict], dict]:
     upload = client.post(
-        "/warehouse/upload",
+        "/api/v2/public/warehouse:upload",
         headers=headers,
         data={"target_dir": warehouse_app_path(source_dir)},
         files={"file": (file_name, content, "text/plain")},
     )
     upload.raise_for_status()
     source = client.post(
-        f"/kbs/{kb_id}/sources",
+        f"/api/v2/public/knowledge/{kb_id}/sources",
         headers=headers,
         json={
             "source_type": "warehouse",
@@ -57,11 +57,11 @@ def _upload_source_and_build_evidence(
         },
     )
     source.raise_for_status()
-    scan = client.post(f"/kbs/{kb_id}/sources/{source.json()['id']}/scan", headers=headers)
+    scan = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source.json()['id']}:scan", headers=headers)
     scan.raise_for_status()
-    build = client.post(f"/kbs/{kb_id}/sources/{source.json()['id']}/build-evidence", headers=headers)
+    build = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source.json()['id']}:buildevidence", headers=headers)
     build.raise_for_status()
-    evidence = client.get(f"/kbs/{kb_id}/evidence?source_id={source.json()['id']}", headers=headers)
+    evidence = client.get(f"/api/v2/public/knowledge/{kb_id}/evidence?source_id={source.json()['id']}", headers=headers)
     evidence.raise_for_status()
     return source.json(), evidence.json(), upload.json()
 
@@ -78,7 +78,7 @@ def _create_manual_item(
     evidence_unit_ids: list[int] | None = None,
 ) -> tuple[int, int]:
     response = client.post(
-        f"/kbs/{kb_id}/items/manual",
+        f"/api/v2/public/knowledge/{kb_id}/items/manual",
         headers=headers,
         json={
             "title": title,
@@ -95,7 +95,7 @@ def _create_manual_item(
 
 def _publish_release(client: TestClient, headers: dict[str, str], kb_id: int, *, version: str) -> dict:
     response = client.post(
-        f"/kbs/{kb_id}/releases",
+        f"/api/v2/public/knowledge/{kb_id}/releases",
         headers=headers,
         json={"version": version, "release_note": version},
     )
@@ -105,7 +105,7 @@ def _publish_release(client: TestClient, headers: dict[str, str], kb_id: int, *,
 
 def _create_service_principal(client: TestClient, headers: dict[str, str], *, service_id: str, display_name: str) -> tuple[dict, str]:
     response = client.post(
-        "/service-principals",
+        "/api/v2/public/service/principals",
         headers=headers,
         json={"service_id": service_id, "display_name": display_name, "identity_type": "api_key"},
     )
@@ -130,7 +130,7 @@ def _create_grant(
     }
     if pinned_release_id is not None:
         body["pinned_release_id"] = pinned_release_id
-    response = client.post(f"/kbs/{kb_id}/grants", headers=headers, json=body)
+    response = client.post(f"/api/v2/public/knowledge/{kb_id}/grants", headers=headers, json=body)
     response.raise_for_status()
     return response.json()
 
@@ -141,7 +141,7 @@ def test_service_search_writes_retrieval_logs_and_log_detail_is_auditable():
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
         configure_warehouse_credentials(client, headers)
-        kb_id = client.post("/kbs", headers=headers, json={"name": "Log KB", "description": "log"}).json()["id"]
+        kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Log KB", "description": "log"}).json()["id"]
 
         _source, evidence, _upload = _upload_source_and_build_evidence(
             client,
@@ -171,13 +171,13 @@ def test_service_search_writes_retrieval_logs_and_log_detail_is_auditable():
         grant = _create_grant(client, headers, kb_id, principal_id=principal["id"])
 
         search = client.post(
-            "/service/search",
+            "/api/v2/internal/search",
             headers={"X-Service-Api-Key": api_key},
             json={"kb_id": kb_id, "query": "stable truth", "result_view": "audit"},
         )
         search.raise_for_status()
 
-        logs = client.get(f"/kbs/{kb_id}/retrieval-logs", headers=headers)
+        logs = client.get(f"/api/v2/public/knowledge/{kb_id}/retrieval/logs", headers=headers)
         logs.raise_for_status()
         logs_payload = logs.json()
         assert logs_payload, "expected retrieval log after service search"
@@ -190,7 +190,7 @@ def test_service_search_writes_retrieval_logs_and_log_detail_is_auditable():
         assert latest_log["result_summary_json"]["hit_count"] >= 1
         assert latest_log["trace_json"]["mode"] == "formal_first"
 
-        detail = client.get(f"/kbs/{kb_id}/retrieval-logs/{latest_log['id']}", headers=headers)
+        detail = client.get(f"/api/v2/public/knowledge/{kb_id}/retrieval/logs/{latest_log['id']}", headers=headers)
         detail.raise_for_status()
         detail_payload = detail.json()
         assert detail_payload["id"] == latest_log["id"]
@@ -204,7 +204,7 @@ def test_search_lab_compare_returns_formal_evidence_and_formal_first_views():
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
         configure_warehouse_credentials(client, headers)
-        kb_id = client.post("/kbs", headers=headers, json={"name": "Compare KB", "description": "compare"}).json()["id"]
+        kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Compare KB", "description": "compare"}).json()["id"]
 
         _source, evidence, _upload = _upload_source_and_build_evidence(
             client,
@@ -227,7 +227,7 @@ def test_search_lab_compare_returns_formal_evidence_and_formal_first_views():
         _publish_release(client, headers, kb_id, version="release-1")
 
         compare = client.post(
-            f"/kbs/{kb_id}/search-lab/compare",
+            f"/api/v2/public/knowledge/{kb_id}/search:compare",
             headers=headers,
             json={"query": "evidence fallback", "top_k": 3, "result_view": "audit", "availability_mode": "allow_all"},
         )
@@ -246,7 +246,7 @@ def test_search_lab_compare_returns_formal_evidence_and_formal_first_views():
 
         # The compare log keeps the per-mode retrieval traces so the console can
         # explain hybrid / rerank behaviour for this run (mock providers => skipped).
-        log = client.get(f"/kbs/{kb_id}/retrieval-logs/{payload['retrieval_log_id']}", headers=headers).json()
+        log = client.get(f"/api/v2/public/knowledge/{kb_id}/retrieval/logs/{payload['retrieval_log_id']}", headers=headers).json()
         trace = log["trace_json"]
         assert trace["query"] == "evidence fallback"
         for mode in ("evidence", "formal_first_evidence"):
@@ -261,7 +261,7 @@ def test_formal_search_uses_linked_evidence_when_candidate_summary_is_sparse():
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
         configure_warehouse_credentials(client, headers)
-        kb_id = client.post("/kbs", headers=headers, json={"name": "Evidence-ranked KB", "description": "search"}).json()["id"]
+        kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Evidence-ranked KB", "description": "search"}).json()["id"]
 
         _source, evidence, _upload = _upload_source_and_build_evidence(
             client,
@@ -284,7 +284,7 @@ def test_formal_search_uses_linked_evidence_when_candidate_summary_is_sparse():
         _publish_release(client, headers, kb_id, version="release-evidence-ranked")
 
         compare = client.post(
-            f"/kbs/{kb_id}/search-lab/compare",
+            f"/api/v2/public/knowledge/{kb_id}/search:compare",
             headers=headers,
             json={"query": query, "top_k": 1, "result_view": "audit", "availability_mode": "allow_all"},
         )
@@ -301,7 +301,7 @@ def test_source_governance_exposes_source_missing_and_service_search_keeps_audit
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
         configure_warehouse_credentials(client, headers)
-        kb_id = client.post("/kbs", headers=headers, json={"name": "Governance KB", "description": "governance"}).json()["id"]
+        kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Governance KB", "description": "governance"}).json()["id"]
 
         source, evidence, upload = _upload_source_and_build_evidence(
             client,
@@ -331,11 +331,11 @@ def test_source_governance_exposes_source_missing_and_service_search_keeps_audit
         _create_grant(client, headers, kb_id, principal_id=principal["id"])
 
         _warehouse_fs_path(account.address, upload["warehouse_path"]).unlink()
-        rescan = client.post(f"/kbs/{kb_id}/sources/{source['id']}/scan", headers=headers)
+        rescan = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source['id']}:scan", headers=headers)
         rescan.raise_for_status()
 
         search = client.post(
-            "/service/search/formal",
+            "/api/v2/internal/search/formal",
             headers={"X-Service-Api-Key": api_key},
             json={"kb_id": kb_id, "query": "auditable", "result_view": "audit", "availability_mode": "allow_all"},
         )
@@ -345,7 +345,7 @@ def test_source_governance_exposes_source_missing_and_service_search_keeps_audit
         assert payload["hits"][0]["content_health_status"] == "source_missing"
         assert payload["hits"][0]["source_health_details"]
 
-        governance = client.get(f"/kbs/{kb_id}/source-governance", headers=headers)
+        governance = client.get(f"/api/v2/public/knowledge/{kb_id}/governance/sources", headers=headers)
         governance.raise_for_status()
         governance_payload = governance.json()
         assert governance_payload["status_counts"]["source_missing"] >= 1
@@ -358,7 +358,7 @@ def test_search_lab_compare_explains_stale_penalty_or_ranks_healthy_before_stale
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
         configure_warehouse_credentials(client, headers)
-        kb_id = client.post("/kbs", headers=headers, json={"name": "Stale KB", "description": "stale"}).json()["id"]
+        kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Stale KB", "description": "stale"}).json()["id"]
 
         source_a, evidence_a, upload_a = _upload_source_and_build_evidence(
             client,
@@ -402,11 +402,11 @@ def test_search_lab_compare_explains_stale_penalty_or_ranks_healthy_before_stale
         stale_file.write_text("Stable release scoring for governance. updated", encoding="utf-8")
         future_ts = stale_file.stat().st_mtime + 5
         os.utime(stale_file, (future_ts, future_ts))
-        rescan = client.post(f"/kbs/{kb_id}/sources/{source_b['id']}/scan", headers=headers)
+        rescan = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source_b['id']}:scan", headers=headers)
         rescan.raise_for_status()
 
         compare = client.post(
-            f"/kbs/{kb_id}/search-lab/compare",
+            f"/api/v2/public/knowledge/{kb_id}/search:compare",
             headers=headers,
             json={"query": "stable release scoring", "top_k": 5, "result_view": "audit", "availability_mode": "allow_all"},
         )

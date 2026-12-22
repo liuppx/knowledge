@@ -33,11 +33,11 @@ describe("analysis runs", () => {
     loginAs();
     let status = "running";
     const calls = mockFetch([
-      ({ path, method }) => path === "/api/v1/public/analyses" && method === "GET"
+      ({ path, method }) => path === "/api/v2/public/analyses" && method === "GET"
         ? [{ ...activeRun, status }]
         : undefined,
       ({ path, method }) => {
-        if (path !== "/api/v1/public/analyses/run_123:cancel" || method !== "POST") return undefined;
+        if (path !== "/api/v2/public/analyses/run_123:cancel" || method !== "POST") return undefined;
         status = "cancelled";
         return { ...activeRun, status };
       },
@@ -47,7 +47,7 @@ describe("analysis runs", () => {
 
     await user.click(await screen.findByRole("button", { name: "取消任务" }));
 
-    await waitFor(() => expect(calls.some((call) => call.method === "POST" && call.url === "/api/v1/public/analyses/run_123:cancel")).toBe(true));
+    await waitFor(() => expect(calls.some((call) => call.method === "POST" && call.url === "/api/v2/public/analyses/run_123:cancel")).toBe(true));
     expect(await screen.findByText("cancelled · run_123")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "取消任务" })).not.toBeInTheDocument();
   });
@@ -56,14 +56,14 @@ describe("analysis runs", () => {
     loginAs();
     let listedRuns: MockRun[] = [failedRun];
     const calls = mockFetch([
-      ({ path, method }) => path === "/api/v1/public/analyses" && method === "GET" ? listedRuns : undefined,
+      ({ path, method }) => path === "/api/v2/public/analyses" && method === "GET" ? listedRuns : undefined,
       ({ path, method }) => {
-        if (path !== "/api/v1/public/analyses/run_123:retry" || method !== "POST") return undefined;
+        if (path !== "/api/v2/public/analyses/run_123:retry" || method !== "POST") return undefined;
         listedRuns = [retryRun, failedRun];
         return retryRun;
       },
-      ({ path }) => path === "/api/v1/public/analyses/run_retry/artifacts" ? [] : undefined,
-      ({ path }) => path === "/api/v1/public/analyses/run_retry/events:stream"
+      ({ path }) => path === "/api/v2/public/analyses/run_retry/artifacts" ? [] : undefined,
+      ({ path }) => path === "/api/v2/public/analyses/run_retry/events:stream"
         ? new Response("", { status: 200, headers: { "Content-Type": "text/event-stream" } })
         : undefined,
     ]);
@@ -72,7 +72,7 @@ describe("analysis runs", () => {
 
     await user.click(await screen.findByRole("button", { name: "重试分析" }));
 
-    await waitFor(() => expect(calls.some((call) => call.method === "POST" && call.url === "/api/v1/public/analyses/run_123:retry")).toBe(true));
+    await waitFor(() => expect(calls.some((call) => call.method === "POST" && call.url === "/api/v2/public/analyses/run_123:retry")).toBe(true));
     expect(await screen.findByText("queued · run_retry")).toBeInTheDocument();
   });
 });

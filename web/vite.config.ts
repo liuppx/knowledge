@@ -6,21 +6,13 @@ import react from "@vitejs/plugin-react";
 // Every backend prefix the SPA talks to. Keep in sync with knowledge/main.py routers.
 const API_PREFIXES = [
   "/api",
-  "/auth",
   "/health",
-  "/kbs",
-  "/service",
-  "/service-principals",
-  "/tasks",
-  "/warehouse",
-  "/ops",
-  "/memory",
   "/docs",
   "/openapi.json",
 ];
 const BACKEND = process.env.KNOWLEDGE_API_URL ?? "http://127.0.0.1:8002";
 // These console routes share prefixes with the API. Serve the SPA on document navigation.
-const CONSOLE_PATH = /^\/(?:warehouse|ops|kbs(?:\/\d+(?:\/(?:overview|assets|production|ontology|search|release))?)?)\/?$/;
+const CONSOLE_PATH = /^\/(?:knowledge(?:\/\d+(?:\/(?:overview|assets|production|ontology|search|release))?)?|warehouse|runs|keys|ops)\/?$/;
 
 export default defineConfig({
   plugins: [react()],

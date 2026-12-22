@@ -40,9 +40,9 @@ describe("passportApi", () => {
     await passportApi.completeSession("session-1");
 
     expect(calls).toEqual([
-      ["/api/v1/public/passports/sessions", "POST"],
-      ["/api/v1/public/passports/sessions/session-1", undefined],
-      ["/api/v1/public/passports/sessions/session-1:complete", "POST"],
+      ["/api/v2/public/passports/sessions", "POST"],
+      ["/api/v2/public/passports/sessions/session-1", undefined],
+      ["/api/v2/public/passports/sessions/session-1:complete", "POST"],
     ]);
   });
 });

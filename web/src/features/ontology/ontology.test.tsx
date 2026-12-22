@@ -6,14 +6,14 @@ import { mockFetch, type Handler } from "../../test/mockFetch";
 import { loginAs, renderRoutes } from "../../test/render";
 import { OntologyPage } from "./OntologyPage";
 
-const routes = [{ path: "/kbs/:kbId/ontology", element: <OntologyPage /> }];
+const routes = [{ path: "/knowledge/:kbId/ontology", element: <OntologyPage /> }];
 
 const EMPTY_ONTOLOGY: Handler[] = [
-  ({ method, path }) => (method === "GET" && path === "/kbs/7/ontology/evidence" ? [] : undefined),
-  ({ method, path }) => (method === "GET" && path === "/kbs/7/ontology/objects" ? [] : undefined),
-  ({ method, path }) => (method === "GET" && path === "/kbs/7/ontology/relations" ? [] : undefined),
-  ({ method, path }) => (method === "GET" && path === "/kbs/7/ontology/assertions" ? [] : undefined),
-  ({ method, path }) => (method === "GET" && path === "/kbs/7/ontology/conflicts" ? [] : undefined),
+  ({ method, path }) => (method === "GET" && path === "/api/v2/public/knowledge/7/ontology/evidence" ? [] : undefined),
+  ({ method, path }) => (method === "GET" && path === "/api/v2/public/knowledge/7/ontology/objects" ? [] : undefined),
+  ({ method, path }) => (method === "GET" && path === "/api/v2/public/knowledge/7/ontology/relations" ? [] : undefined),
+  ({ method, path }) => (method === "GET" && path === "/api/v2/public/knowledge/7/ontology/assertions" ? [] : undefined),
+  ({ method, path }) => (method === "GET" && path === "/api/v2/public/knowledge/7/ontology/conflicts" ? [] : undefined),
 ];
 
 describe("ontology workbench", () => {
@@ -23,7 +23,7 @@ describe("ontology workbench", () => {
     loginAs();
     const calls = mockFetch([
       ...EMPTY_ONTOLOGY,
-      ({ method, path, body }) => (method === "POST" && path === "/kbs/7/ontology/relations" ? {
+      ({ method, path, body }) => (method === "POST" && path === "/api/v2/public/knowledge/7/ontology/relations" ? {
         id: "relation-1",
         kb_id: 7,
         ...(body as object),
@@ -31,7 +31,7 @@ describe("ontology workbench", () => {
         created_at: "2026-11-29T00:00:00",
       } : undefined),
     ]);
-    renderRoutes(routes, "/kbs/7/ontology");
+    renderRoutes(routes, "/knowledge/7/ontology");
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "关系类型" }));
 
@@ -41,7 +41,7 @@ describe("ontology workbench", () => {
     await user.selectOptions(screen.getByLabelText("终点类型"), "product");
     await user.click(screen.getByRole("button", { name: "创建关系类型" }));
 
-    await waitFor(() => expect(calls.find((call) => call.url === "/kbs/7/ontology/relations" && call.method === "POST")?.body).toEqual({
+    await waitFor(() => expect(calls.find((call) => call.url === "/api/v2/public/knowledge/7/ontology/relations" && call.method === "POST")?.body).toEqual({
       predicate_key: "applies_to",
       label: "适用于",
       subject_type: "contract",
@@ -53,8 +53,8 @@ describe("ontology workbench", () => {
   it("renders evidence-backed relation assertions and review history", async () => {
     loginAs();
     mockFetch([
-      ({ method, path }) => (method === "GET" && path === "/kbs/7/ontology/relations" ? [{ id: "rel-1", kb_id: 7, predicate_key: "applies_to", label: "适用于", subject_type: "contract", object_type: "product", created_by: "owner", created_at: "2026-11-29T00:00:00" }] : undefined),
-      ({ method, path }) => (method === "GET" && path === "/kbs/7/ontology/assertions" ? [{
+      ({ method, path }) => (method === "GET" && path === "/api/v2/public/knowledge/7/ontology/relations" ? [{ id: "rel-1", kb_id: 7, predicate_key: "applies_to", label: "适用于", subject_type: "contract", object_type: "product", created_by: "owner", created_at: "2026-11-29T00:00:00" }] : undefined),
+      ({ method, path }) => (method === "GET" && path === "/api/v2/public/knowledge/7/ontology/assertions" ? [{
         id: "assertion-1",
         kb_id: 7,
         relation_type_id: "rel-1",
@@ -78,7 +78,7 @@ describe("ontology workbench", () => {
       }] : undefined),
       ...EMPTY_ONTOLOGY,
     ]);
-    renderRoutes(routes, "/kbs/7/ontology?tab=assertions");
+    renderRoutes(routes, "/knowledge/7/ontology?tab=assertions");
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /断言审核/ }));
 

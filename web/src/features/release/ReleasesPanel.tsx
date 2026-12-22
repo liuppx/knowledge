@@ -41,7 +41,7 @@ export function ReleasesPanel({ kbId }: { kbId: number }) {
       {publishedVersion ? (
         <div className="kb-next-step-note" role="status">
           <span>版本 {publishedVersion} 已发布。现在可以用真实问题验证命中结果，或为服务主体配置访问权限。</span>
-          <div className="actions"><Link className="primary-button" to={`/kbs/${kbId}/search`}>去检索</Link><Link className="outline-button" to={`/kbs/${kbId}/release?tab=grants`}>去授权</Link></div>
+          <div className="actions"><Link className="primary-button" to={`/knowledge/${kbId}/search`}>去检索</Link><Link className="outline-button" to={`/knowledge/${kbId}/release?tab=grants`}>去授权</Link></div>
         </div>
       ) : null}
       {releases.isLoading ? <LoadingState /> : null}
@@ -58,7 +58,7 @@ export function ReleasesPanel({ kbId }: { kbId: number }) {
               description="消费方只能检索已发布版本。准备正式知识或已确认的本体对象后，可以发布第一个版本。"
               action={
                 <div className="actions">
-                  <Link className="outline-button" to={`/kbs/${kbId}/production?tab=items`}>
+                  <Link className="outline-button" to={`/knowledge/${kbId}/production?tab=items`}>
                     查看知识项
                   </Link>
                   <button type="button" className="primary-button" onClick={() => setDialog({ kind: "publish" })}>
@@ -311,7 +311,7 @@ function ReleaseDetailDrawer({ kbId, release, onClose }: { kbId: number; release
               rowKey={(item) => item.id}
               empty={<p className="muted state-row">该版本没有正式知识项，本体内容见上方快照。</p>}
               columns={[
-                { key: "item", header: "知识项", render: (item) => <Link to={`/kbs/${kbId}/production?item=${item.knowledge_item_id}`}>#{item.knowledge_item_id}</Link> },
+                { key: "item", header: "知识项", render: (item) => <Link to={`/knowledge/${kbId}/production?item=${item.knowledge_item_id}`}>#{item.knowledge_item_id}</Link> },
                 { key: "rev", header: "修订", width: "90px", render: (item) => `#${item.knowledge_item_revision_id}` },
                 { key: "hash", header: "版本哈希", width: "140px", render: (item) => <span className="mono">{shortenMiddle(item.item_version_hash, 5)}</span> },
                 { key: "health", header: "内容健康", width: "110px", render: (item) => <Badge status={item.content_health_status} /> },
@@ -380,7 +380,7 @@ function DiffDrawer({ kbId, pair, onClose }: { kbId: number; pair: { from: Relea
               return (
                 <li key={`${entry.change}-${entry.knowledge_item_id}`} className={`diff-${entry.change}`}>
                   <Badge tone={badge.tone}>{badge.label}</Badge>{" "}
-                  <Link to={`/kbs/${kbId}/production?item=${entry.knowledge_item_id}`}>{entry.title}</Link>{" "}
+                  <Link to={`/knowledge/${kbId}/production?item=${entry.knowledge_item_id}`}>{entry.title}</Link>{" "}
                   <span className="muted">
                     #{entry.knowledge_item_id} · {revisions}
                     {entry.change === "changed" && entry.base_title && entry.base_title !== entry.title ? ` · 原标题「${entry.base_title}」` : ""}

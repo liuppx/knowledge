@@ -28,7 +28,7 @@ DOCS: dict[str, dict] = {
         "passages": [
             "写路径：Source 资产接入（warehouse 同步）→ 文档解析与切片 chunk → Evidence 抽取 → 知识项 revision 生产 → "
             "Release 发布。每一步都保留可追溯的来源引用。",
-            "读路径：/service/search 经 grant 与 release 解析权限后，在正式知识项与 Evidence 上执行检索"
+            "读路径：/api/v2/internal/search 经 grant 与 release 解析权限后，在正式知识项与 Evidence 上执行检索"
             "（formal_first / formal_only / evidence_only），并写入 RetrievalLog 供审计。",
             "架构分层：资产接入、知识生产、发布治理、检索服务四个模块各自独立；V1 以 PostgreSQL 为唯一数据库，"
             "当前架构文档描述的是已实现的事实，V2 文档另行描述未来目标。",
@@ -39,7 +39,7 @@ DOCS: dict[str, dict] = {
         "passages": [
             "社区产品关系：knowledge 只做知识库控制面；对话体验属于 Chat，模型渠道管理属于 Router，智能体编排属于 Agent。"
             "knowledge 不重复建设这些能力。",
-            "开发边界：其他社区应用通过冻结的 /service/* 契约消费知识，不直接读写 knowledge 数据库。",
+            "开发边界：其他社区应用通过冻结的 /api/v2/internal/* 契约消费知识，不直接读写 knowledge 数据库。",
         ],
     },
     "agent_run": {
@@ -51,16 +51,16 @@ DOCS: dict[str, dict] = {
             "manifest.json 由 Knowledge 写入并维护，随大文件一起放入 knowledge 自己的 Warehouse app 空间；"
             "Knowledge 数据库记录和 Warehouse manifest 可以相互校验。",
             "Agent Run artifact 是运行产物（生成的表格、报告文件），按 run 归档并带 provenance 可回查；"
-            "RetrievalLog 则是检索审计记录，记录每次 /service/search 的查询、命中与 trace。两者职责不同，"
+            "RetrievalLog 则是检索审计记录，记录每次 /api/v2/internal/search 的查询、命中与 trace。两者职责不同，"
             "运行产物与检索审计不应混为一谈。",
         ],
     },
     "api_access": {
         "file": "API接入文档.md",
         "passages": [
-            "API 接入文档：社区应用先通过 Passport 登录换取访问令牌，再以 Bearer token 调用 /service/search、"
-            "/service/search/formal、/service/search/evidence 三个检索接口。",
-            "接入约定：/service/* 契约已冻结，字段只增不改；消费方应按 openapi/knowledge.openapi.yaml 生成客户端。",
+            "API 接入文档：社区应用先通过 Passport 登录换取访问令牌，再以 Bearer token 调用 /api/v2/internal/search、"
+            "/api/v2/internal/search/formal、/api/v2/internal/search/evidence 三个检索接口。",
+            "接入约定：/api/v2/internal/* 契约已冻结，字段只增不改；消费方应按 openapi/knowledge.openapi.yaml 生成客户端。",
         ],
     },
     "console_manual": {
@@ -77,19 +77,19 @@ DOCS: dict[str, dict] = {
     "control_plane_api": {
         "file": "控制面API文档.md",
         "passages": [
-            "控制面 API：创建知识库使用 POST /kbs；上传文件先经 GET /warehouse/uploads 与 warehouse 的 uploads 目录"
-            "（/apps/knowledge.yeying.pub/uploads）完成；创建导入任务使用 POST /kbs/{kb_id}/tasks/import，"
-            "另有 POST /kbs/{kb_id}/tasks/reindex 与 POST /kbs/{kb_id}/tasks/delete。",
-            "绑定与来源：POST /kbs/{kb_id}/bindings 绑定 warehouse 目录，POST /kbs/{kb_id}/sources 创建 Source；"
-            "基于绑定的任务使用 POST /kbs/{kb_id}/tasks/import-from-bindings。控制面端点面向 owner，"
-            "与消费方 /service/* 冻结契约分离。",
+            "控制面 API：创建知识库使用 POST /api/v2/public/knowledge；上传文件先经 GET /api/v2/public/warehouse/uploads 与 warehouse 的 uploads 目录"
+            "（/apps/knowledge.yeying.pub/uploads）完成；创建导入任务使用 POST /api/v2/public/knowledge/{kb_id}/tasks:import，"
+            "另有 POST /api/v2/public/knowledge/{kb_id}/tasks:reindex 与 POST /api/v2/public/knowledge/{kb_id}/tasks:delete。",
+            "绑定与来源：POST /api/v2/public/knowledge/{kb_id}/bindings 绑定 warehouse 目录，POST /api/v2/public/knowledge/{kb_id}/sources 创建 Source；"
+            "基于绑定的任务使用 POST /api/v2/public/knowledge/{kb_id}/tasks:importfrombindings。控制面端点面向 owner，"
+            "与消费方 /api/v2/internal/* 冻结契约分离。",
         ],
     },
     "openapi_spec": {
         "file": "knowledge.openapi.yaml",
         "passages": [
-            "openapi/knowledge.openapi.yaml 是接口契约真源：paths 列出 POST /kbs（创建知识库）、"
-            "GET /warehouse/uploads（上传目录）、POST /kbs/{kb_id}/tasks/import（创建导入任务）以及 /service/search 系列检索接口。",
+            "openapi/knowledge.openapi.yaml 是接口契约真源：paths 列出 POST /api/v2/public/knowledge（创建知识库）、"
+            "GET /api/v2/public/warehouse/uploads（上传目录）、POST /api/v2/public/knowledge/{kb_id}/tasks:import（创建导入任务）以及 /api/v2/internal/search 系列检索接口。",
         ],
     },
     "system_architecture": {
@@ -106,7 +106,7 @@ DOCS: dict[str, dict] = {
     "bot_chat_prd": {
         "file": "Bot与Chat知识库重构PRD.md",
         "passages": [
-            "Bot 与 Chat 知识库重构 PRD 目标：让 Bot / Chat 通过统一的 /service/search 契约消费 knowledge 发布的知识，"
+            "Bot 与 Chat 知识库重构 PRD 目标：让 Bot / Chat 通过统一的 /api/v2/internal/search 契约消费 knowledge 发布的知识，"
             "替换各自的私有检索。",
             "非目标——本阶段不做以下事项：不在 knowledge 内实现对话界面；不做模型渠道管理；不做 Bot 编排与多轮状态机；"
             "不迁移 Chat 历史消息到 knowledge。",

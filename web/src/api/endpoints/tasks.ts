@@ -30,13 +30,12 @@ export function describeTaskQueue(task: Task): string {
 }
 
 export const tasksApi = {
-  list: () => request<Task[]>("/tasks"),
-  get: (taskId: number) => request<Task>(`/tasks/${taskId}`),
-  items: (taskId: number) => request<TaskItem[]>(`/tasks/${taskId}/items`),
-  retry: (taskId: number) => request<Task>(`/tasks/${taskId}/retry`, { method: "POST" }),
-  cancel: (taskId: number) => request<Task>(`/tasks/${taskId}/cancel`, { method: "POST" }),
-  processPending: () => request<Record<string, unknown>>("/tasks/process-pending", { method: "POST" }),
-  create: (kbId: number, type: TaskType, payload: TaskCreateRequest) => request<Task>(`/kbs/${kbId}/tasks/${type}`, { method: "POST", json: payload }),
+  list: () => request<Task[]>("/api/v2/public/tasks"),
+  get: (taskId: number) => request<Task>(`/api/v2/public/tasks/${taskId}`),
+  items: (taskId: number) => request<TaskItem[]>(`/api/v2/public/tasks/${taskId}/items`),
+  retry: (taskId: number) => request<Task>(`/api/v2/public/tasks/${taskId}:retry`, { method: "POST" }),
+  cancel: (taskId: number) => request<Task>(`/api/v2/public/tasks/${taskId}:cancel`, { method: "POST" }),
+  create: (kbId: number, type: TaskType, payload: TaskCreateRequest) => request<Task>(`/api/v2/public/knowledge/${kbId}/tasks:${type}`, { method: "POST", json: payload }),
   createFromBindings: (kbId: number, type: TaskType, payload: BindingTaskCreateRequest) =>
-    request<Task>(`/kbs/${kbId}/tasks/${type}-from-bindings`, { method: "POST", json: payload }),
+    request<Task>(`/api/v2/public/knowledge/${kbId}/tasks:${type}frombindings`, { method: "POST", json: payload }),
 };

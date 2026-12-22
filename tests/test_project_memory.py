@@ -11,10 +11,10 @@ from knowledge.services.project_memory import ProjectMemoryService
 
 
 def _login(client: TestClient, account) -> dict[str, str]:
-    challenge = client.post("/auth/challenge", json={"wallet_address": account.address}).json()
+    challenge = client.post("/api/v2/public/auth:challenge", json={"wallet_address": account.address}).json()
     signed = Account.sign_message(encode_defunct(text=challenge["message"]), account.key)
     response = client.post(
-        "/auth/verify",
+        "/api/v2/public/auth:verify",
         json={"wallet_address": account.address, "signature": signed.signature.hex()},
     )
     response.raise_for_status()
@@ -22,18 +22,18 @@ def _login(client: TestClient, account) -> dict[str, str]:
 
 
 def _create_project_access(client: TestClient, owner_headers: dict[str, str]):
-    kb_response = client.post("/kbs", headers=owner_headers, json={"name": "Coding Memory", "description": ""})
+    kb_response = client.post("/api/v2/public/knowledge", headers=owner_headers, json={"name": "Coding Memory", "description": ""})
     kb_response.raise_for_status()
     kb_id = kb_response.json()["id"]
     principal_response = client.post(
-        "/service-principals",
+        "/api/v2/public/service/principals",
         headers=owner_headers,
         json={"service_id": "coding-agent", "display_name": "Coding Memory Agent", "identity_type": "api_key"},
     )
     principal_response.raise_for_status()
     principal = principal_response.json()
     grant_response = client.post(
-        f"/kbs/{kb_id}/grants",
+        f"/api/v2/public/knowledge/{kb_id}/grants",
         headers=owner_headers,
         json={"service_principal_id": principal["principal"]["id"]},
     )
@@ -61,26 +61,26 @@ def test_project_memory_write_search_idempotency_and_forget(monkeypatch):
             "memory_type": "procedural",
             "applicability": {"repository": "knowledge", "language": "python"},
         }
-        first = client.post(f"/service/kbs/{kb_id}/memory/writeback", headers=service_headers, json=write)
+        first = client.post(f"/api/v2/internal/knowledge/{kb_id}/memories:writeback", headers=service_headers, json=write)
         assert first.status_code == 200, first.text
         first_payload = first.json()
         assert first_payload["status"] == "active"
         assert first_payload["deduplicated"] is False
 
-        retry = client.post(f"/service/kbs/{kb_id}/memory/writeback", headers=service_headers, json=write)
+        retry = client.post(f"/api/v2/internal/knowledge/{kb_id}/memories:writeback", headers=service_headers, json=write)
         assert retry.status_code == 200, retry.text
         assert retry.json()["id"] == first_payload["id"]
         assert retry.json()["deduplicated"] is True
 
         conflict = client.post(
-            f"/service/kbs/{kb_id}/memory/writeback",
+            f"/api/v2/internal/knowledge/{kb_id}/memories:writeback",
             headers=service_headers,
             json={**write, "assistant_text": "Different content cannot reuse an event id."},
         )
         assert conflict.status_code == 400
 
         found = client.post(
-            f"/service/kbs/{kb_id}/memory/search",
+            f"/api/v2/internal/knowledge/{kb_id}/memories:search",
             headers=service_headers,
             json={"query": "worker lease heartbeat", "top_k": 5, "applicability": {"repository": "knowledge"}},
         )
@@ -91,7 +91,7 @@ def test_project_memory_write_search_idempotency_and_forget(monkeypatch):
         assert "api_key=secret-value" not in found.json()["hits"][0]["content"]
 
         not_applicable = client.post(
-            f"/service/kbs/{kb_id}/memory/search",
+            f"/api/v2/internal/knowledge/{kb_id}/memories:search",
             headers=service_headers,
             json={"query": "worker lease heartbeat", "applicability": {"repository": "other-repo"}},
         )
@@ -99,12 +99,12 @@ def test_project_memory_write_search_idempotency_and_forget(monkeypatch):
         assert not_applicable.json()["hits"] == []
 
         deleted = client.delete(
-            f"/service/kbs/{kb_id}/memory/{first_payload['id']}",
+            f"/api/v2/internal/knowledge/{kb_id}/memories/{first_payload['id']}",
             headers=service_headers,
         )
         assert deleted.status_code == 200
         after_forget = client.post(
-            f"/service/kbs/{kb_id}/memory/search",
+            f"/api/v2/internal/knowledge/{kb_id}/memories:search",
             headers=service_headers,
             json={"query": "worker lease heartbeat"},
         )
@@ -112,13 +112,13 @@ def test_project_memory_write_search_idempotency_and_forget(monkeypatch):
         assert after_forget.json()["hits"] == []
 
         revoke = client.patch(
-            f"/kbs/{kb_id}/grants/{grant_id}",
+            f"/api/v2/public/knowledge/{kb_id}/grants/{grant_id}",
             headers=owner_headers,
             json={"grant_status": "revoked"},
         )
         assert revoke.status_code == 200
         denied = client.post(
-            f"/service/kbs/{kb_id}/memory/search",
+            f"/api/v2/internal/knowledge/{kb_id}/memories:search",
             headers=service_headers,
             json={"query": "anything"},
         )
@@ -132,7 +132,7 @@ def test_project_memory_is_owner_and_kb_scoped_and_redacts_credentials(monkeypat
         owner_headers = _login(client, owner)
         other_headers = _login(client, other)
         kb_id, api_key, _grant_id = _create_project_access(client, owner_headers)
-        other_kb_response = client.post("/kbs", headers=other_headers, json={"name": "Other KB", "description": ""})
+        other_kb_response = client.post("/api/v2/public/knowledge", headers=other_headers, json={"name": "Other KB", "description": ""})
         other_kb_response.raise_for_status()
         other_kb_id = other_kb_response.json()["id"]
         monkeypatch.setattr(
@@ -142,7 +142,7 @@ def test_project_memory_is_owner_and_kb_scoped_and_redacts_credentials(monkeypat
         )
 
         write = client.post(
-            f"/service/kbs/{kb_id}/memory/writeback",
+            f"/api/v2/internal/knowledge/{kb_id}/memories:writeback",
             headers={"X-Service-Api-Key": api_key},
             json={
                 "session_id": "session",
@@ -154,17 +154,17 @@ def test_project_memory_is_owner_and_kb_scoped_and_redacts_credentials(monkeypat
         )
         assert write.status_code == 200, write.text
 
-        owner_memories = client.get(f"/kbs/{kb_id}/project-memories", headers=owner_headers)
+        owner_memories = client.get(f"/api/v2/public/knowledge/{kb_id}/memories", headers=owner_headers)
         assert owner_memories.status_code == 200
         content = owner_memories.json()[0]["content"]
         assert "secret-value" not in content
         assert "super-secret-token" not in content
 
-        other_kb = client.get(f"/kbs/{other_kb_id}/project-memories", headers=other_headers)
+        other_kb = client.get(f"/api/v2/public/knowledge/{other_kb_id}/memories", headers=other_headers)
         assert other_kb.status_code == 200
         assert other_kb.json() == []
         owner_forget = client.delete(
-            f"/kbs/{kb_id}/project-memories/{write.json()['id']}",
+            f"/api/v2/public/knowledge/{kb_id}/memories/{write.json()['id']}",
             headers=owner_headers,
         )
         assert owner_forget.status_code == 200
@@ -181,7 +181,7 @@ def test_memory_embedding_falls_back_to_lexical_when_provider_fails(monkeypatch)
     account = Account.create()
     with TestClient(app) as client:
         headers = _login(client, account)
-        kb = client.post("/kbs", headers=headers, json={"name": "Fallback KB", "description": ""}).json()
+        kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Fallback KB", "description": ""}).json()
         service = ProjectMemoryService(embedding_provider=BrokenEmbedding())
         with client:
             from knowledge.db.session import SessionLocal

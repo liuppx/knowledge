@@ -40,7 +40,7 @@ export function ItemsPanel({ kbId, selectedItemId, onSelectItem, onOpenEvidence 
       </div>
       <p className="muted">正式知识项带修订历史与 Evidence 关联；发布版本只包含这里已确认的知识项。</p>
       {(items.data ?? []).some((item) => item.lifecycle_status === "confirmed" && item.current_revision_id !== null) ? (
-        <div className="kb-alternatives"><Link className="text-link" to={`/kbs/${kbId}/release`}>去发布与授权</Link></div>
+        <div className="kb-alternatives"><Link className="text-link" to={`/knowledge/${kbId}/release`}>去发布与授权</Link></div>
       ) : null}
       <div className="toolbar">
         <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="按标题 / 陈述搜索" aria-label="搜索知识项" />
@@ -151,7 +151,7 @@ function ItemDetailDrawer({ kbId, itemId, onClose, onOpenEvidence }: { kbId: num
             <button type="button" className="outline-button" style={{ marginLeft: "auto" }} onClick={() => setEditing((value) => !value)} disabled={!revision}>
               {editing ? "取消编辑" : "编辑（新修订）"}
             </button>
-            {detail.data.item.lifecycle_status === "confirmed" ? <Link className="outline-button" to={`/kbs/${kbId}/release`}>去发布与授权</Link> : null}
+            {detail.data.item.lifecycle_status === "confirmed" ? <Link className="outline-button" to={`/knowledge/${kbId}/release`}>去发布与授权</Link> : null}
           </div>
           {editing && revision ? (
             <ItemForm

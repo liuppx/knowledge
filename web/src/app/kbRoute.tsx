@@ -10,10 +10,10 @@ export function parseKbId(raw: string | undefined): number | null {
   return Number.isInteger(value) && value > 0 ? value : null;
 }
 
-/** Typed access to the KB in the URL. Only valid under the /kbs/:kbId subtree. */
+/** Typed access to the KB in the URL. Only valid under the /knowledge/:kbId subtree. */
 export function useKbId(): number {
   const kbId = parseKbId(useParams().kbId);
-  if (kbId === null) throw new Error("useKbId used outside /kbs/:kbId");
+  if (kbId === null) throw new Error("useKbId used outside /knowledge/:kbId");
   return kbId;
 }
 
@@ -23,7 +23,7 @@ export function KbLayout() {
   useEffect(() => {
     if (kbId !== null) rememberKbId(kbId);
   }, [kbId]);
-  if (kbId === null) return <Navigate to="/kbs" replace />;
+  if (kbId === null) return <Navigate to="/knowledge" replace />;
   return <Outlet key={kbId} />;
 }
 
@@ -31,9 +31,9 @@ export function KbLayout() {
 export function RootRedirect() {
   const lastKbId = readLastKbId();
   const kbs = useKbsQuery();
-  if (lastKbId === null) return <Navigate to="/kbs" replace />;
+  if (lastKbId === null) return <Navigate to="/knowledge" replace />;
   if (kbs.isPending) return <LoadingState label="正在读取知识库…" />;
   if (kbs.isError) return <ErrorState error={kbs.error} fallback="加载知识库失败" onRetry={() => void kbs.refetch()} />;
   const canResume = kbs.data.some((kb) => kb.id === lastKbId);
-  return <Navigate to={canResume ? `/kbs/${lastKbId}/overview` : "/kbs"} replace />;
+  return <Navigate to={canResume ? `/knowledge/${lastKbId}/overview` : "/knowledge"} replace />;
 }

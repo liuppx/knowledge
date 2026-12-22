@@ -1,6 +1,7 @@
 from __future__ import annotations
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Path
 from sqlalchemy.orm import Session
 
 from knowledge.api.deps import get_current_wallet
@@ -10,13 +11,13 @@ from knowledge.schemas.search_lab import SearchLabCompareRequest, SearchLabCompa
 from knowledge.services.search_lab import SearchLabService
 
 
-router = APIRouter(prefix="/kbs", tags=["search_lab"])
+router = APIRouter(prefix="/api/v2/public/knowledge", tags=["search_lab"])
 search_lab_service = SearchLabService()
 
 
-@router.post("/{kb_id}/search-lab/compare", response_model=SearchLabCompareResponse)
+@router.post('/{kbid}/search:compare', response_model=SearchLabCompareResponse)
 def compare_search_modes(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     payload: SearchLabCompareRequest,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -46,9 +47,9 @@ def compare_search_modes(
     )
 
 
-@router.get("/{kb_id}/retrieval-logs", response_model=list[RetrievalLogRead])
+@router.get('/{kbid}/retrieval/logs', response_model=list[RetrievalLogRead])
 def list_retrieval_logs(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     limit: int = Query(default=50),
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -60,10 +61,10 @@ def list_retrieval_logs(
     return [RetrievalLogRead.model_validate(log) for log in logs]
 
 
-@router.get("/{kb_id}/retrieval-logs/{log_id}", response_model=RetrievalLogRead)
+@router.get('/{kbid}/retrieval/logs/{logid}', response_model=RetrievalLogRead)
 def get_retrieval_log(
-    kb_id: int,
-    log_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    log_id: Annotated[int, Path(alias='logid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> RetrievalLogRead:
@@ -74,9 +75,9 @@ def get_retrieval_log(
     return RetrievalLogRead.model_validate(log)
 
 
-@router.get("/{kb_id}/source-governance", response_model=SourceGovernanceResponse)
+@router.get('/{kbid}/governance/sources', response_model=SourceGovernanceResponse)
 def get_source_governance(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> SourceGovernanceResponse:

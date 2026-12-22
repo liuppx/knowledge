@@ -217,12 +217,12 @@ Knowledge 根据 key 解析 `ServicePrincipal`，再派生 owner。调用方不�
 服务侧：
 
 ```text
-POST /service/runs
-GET  /service/runs/{run_id}
-PUT  /service/runs/{run_id}/context
-POST /service/runs/{run_id}/artifacts
-POST /service/runs/{run_id}/complete
-POST /service/runs/{run_id}/fail
+POST /api/v2/internal/agents/runs
+GET  /api/v2/internal/agents/runs/{run_id}
+PUT  /api/v2/internal/agents/runs/{run_id}/context
+POST /api/v2/internal/agents/runs/{run_id}/artifacts
+POST /api/v2/internal/agents/runs/{run_id}/complete
+POST /api/v2/internal/agents/runs/{run_id}/fail
 ```
 
 所有服务侧接口使用 `X-Service-Api-Key`。
@@ -243,12 +243,12 @@ POST /runs/{run_id}/manifest/retry
 
 ```text
 Chat 开始研究任务
-  -> POST /service/runs
+  -> POST /api/v2/internal/agents/runs
   -> Knowledge 返回 runId
-  -> Chat 调用 /service/search，携带 runId/traceId
+  -> Chat 调用 /api/v2/internal/search，携带 runId/traceId
   -> Knowledge 把 RetrievalLog 关联到 run
   -> Chat 上传/登记 artifact
-  -> POST /service/runs/{runId}/complete
+  -> POST /api/v2/internal/agents/runs/{runId}/complete
   -> Knowledge 写 manifest 到 Warehouse
 ```
 

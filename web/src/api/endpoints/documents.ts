@@ -6,7 +6,7 @@ export type DocumentDetail = Schema<"DocumentDetailRead">;
 export type DocumentChunk = Schema<"DocumentChunkRead">;
 
 export const documentsApi = {
-  list: (kbId: number) => request<Document[]>(`/kbs/${kbId}/documents`),
-  get: (kbId: number, documentId: number) => request<DocumentDetail>(`/kbs/${kbId}/documents/${documentId}`),
-  remove: (kbId: number, documentId: number) => request<Schema<"OkResponse">>(`/kbs/${kbId}/documents/${documentId}`, { method: "DELETE" }),
+  list: (kbId: number) => request<Document[]>(`/api/v2/public/knowledge/${kbId}/documents`),
+  get: (kbId: number, documentId: number) => request<DocumentDetail>(`/api/v2/public/knowledge/${kbId}/documents/${documentId}`),
+  remove: (kbId: number, documentId: number) => request<Schema<"OkResponse">>(`/api/v2/public/knowledge/${kbId}/documents/${documentId}`, { method: "DELETE" }),
 };

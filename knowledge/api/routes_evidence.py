@@ -1,6 +1,7 @@
 from __future__ import annotations
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Path
 from sqlalchemy.orm import Session
 
 from knowledge.api.deps import get_current_wallet
@@ -11,15 +12,15 @@ from knowledge.services.evidence_pipeline import EvidencePipelineService
 from knowledge.services.unit_retrieval import UnitEmbeddingIndexer
 
 
-router = APIRouter(prefix="/kbs", tags=["evidence"])
+router = APIRouter(prefix="/api/v2/public/knowledge", tags=["evidence"])
 evidence_pipeline_service = EvidencePipelineService()
 unit_embedding_indexer = UnitEmbeddingIndexer()
 
 
-@router.post("/{kb_id}/assets/{asset_id}/build-evidence", response_model=EvidenceBuildResponse)
+@router.post('/{kbid}/assets/{assetid}:buildevidence', response_model=EvidenceBuildResponse)
 def build_evidence_for_asset(
-    kb_id: int,
-    asset_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    asset_id: Annotated[int, Path(alias='assetid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> EvidenceBuildResponse:
@@ -39,10 +40,10 @@ def build_evidence_for_asset(
     )
 
 
-@router.post("/{kb_id}/sources/{source_id}/build-evidence", response_model=EvidenceBuildResponse)
+@router.post('/{kbid}/sources/{sourceid}:buildevidence', response_model=EvidenceBuildResponse)
 def build_evidence_for_source(
-    kb_id: int,
-    source_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    source_id: Annotated[int, Path(alias='sourceid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> EvidenceBuildResponse:
@@ -62,9 +63,9 @@ def build_evidence_for_source(
     )
 
 
-@router.post("/{kb_id}/reindex-units", response_model=UnitReindexResponse)
+@router.post('/{kbid}/units:reindex', response_model=UnitReindexResponse)
 def reindex_units(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> UnitReindexResponse:
@@ -82,9 +83,9 @@ def reindex_units(
     return UnitReindexResponse(**stats)
 
 
-@router.get("/{kb_id}/evidence", response_model=list[EvidenceUnitRead])
+@router.get('/{kbid}/evidence', response_model=list[EvidenceUnitRead])
 def list_evidence(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     source_id: int | None = Query(default=None),
     asset_id: int | None = Query(default=None),
     evidence_type: str | None = Query(default=None),
@@ -106,10 +107,10 @@ def list_evidence(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@router.get("/{kb_id}/evidence/{evidence_id}", response_model=EvidenceUnitRead)
+@router.get('/{kbid}/evidence/{evidenceid}', response_model=EvidenceUnitRead)
 def get_evidence(
-    kb_id: int,
-    evidence_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    evidence_id: Annotated[int, Path(alias='evidenceid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> EvidenceUnitRead:

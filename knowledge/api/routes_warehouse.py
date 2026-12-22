@@ -1,9 +1,10 @@
 from __future__ import annotations
+from typing import Annotated
 
 from datetime import datetime
 import logging
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, Path
 import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -42,8 +43,8 @@ from knowledge.services.warehouse_scope import ensure_current_app_path, warehous
 from knowledge.services.warehouse_tool_credentials import WarehouseToolCredentialError, WarehouseToolCredentialService
 
 
-router = APIRouter(tags=["warehouse_sources"])
-v1_router = APIRouter(tags=["warehouse_tool_credentials"])
+router = APIRouter(prefix="/api/v2/public", tags=["warehouse_sources"])
+tool_router = APIRouter(tags=["warehouse_tool_credentials"])
 logger = logging.getLogger(__name__)
 gateway = build_warehouse_gateway()
 warehouse_access_service = WarehouseAccessService(warehouse_gateway=gateway)
@@ -54,7 +55,7 @@ binding_service = BindingService()
 settings = get_settings()
 
 
-@v1_router.get("/api/v1/public/warehouse/tool/credentials", response_model=WarehouseToolCredentialSummary | None)
+@tool_router.get("/api/v2/public/warehouse/tool/credentials", response_model=WarehouseToolCredentialSummary | None)
 def get_tool_credential(
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -63,7 +64,7 @@ def get_tool_credential(
     return WarehouseToolCredentialSummary.model_validate(summary) if summary is not None else None
 
 
-@v1_router.post("/api/v1/public/warehouse/tool/credentials:connect", response_model=WarehouseToolCredentialSummary)
+@tool_router.post("/api/v2/public/warehouse/tool/credentials:connect", response_model=WarehouseToolCredentialSummary)
 def connect_tool_credential(
     payload: WarehouseToolCredentialConnectRequest,
     wallet_address: str = Depends(get_current_wallet),
@@ -76,7 +77,7 @@ def connect_tool_credential(
     return WarehouseToolCredentialSummary.model_validate(summary)
 
 
-@v1_router.delete("/api/v1/public/warehouse/tool/credentials")
+@tool_router.delete("/api/v2/public/warehouse/tool/credentials")
 def disconnect_tool_credential(
     payload: WarehouseToolCredentialConnectRequest,
     wallet_address: str = Depends(get_current_wallet),
@@ -179,7 +180,7 @@ def warehouse_status(wallet_address: str = Depends(get_current_wallet), db: Sess
     return _current_app_binding_status(db, wallet_address)
 
 
-@router.post("/warehouse/bootstrap/challenge", response_model=WarehouseBootstrapChallengeResponse)
+@router.post("/warehouse/bootstrap:challenge", response_model=WarehouseBootstrapChallengeResponse)
 def warehouse_bootstrap_challenge(wallet_address: str = Depends(get_current_wallet)) -> WarehouseBootstrapChallengeResponse:
     try:
         payload = warehouse_bootstrap_service.request_challenge(wallet_address)
@@ -189,7 +190,7 @@ def warehouse_bootstrap_challenge(wallet_address: str = Depends(get_current_wall
     return WarehouseBootstrapChallengeResponse.model_validate(payload)
 
 
-@router.post("/warehouse/bootstrap/initialize", response_model=WarehouseBootstrapInitializeResponse)
+@router.post("/warehouse/bootstrap:initialize", response_model=WarehouseBootstrapInitializeResponse)
 def warehouse_bootstrap_initialize(
     payload: WarehouseBootstrapInitializeRequest,
     wallet_address: str = Depends(get_current_wallet),
@@ -245,9 +246,9 @@ def create_read_credential(
     return WarehouseCredentialSummary.model_validate(warehouse_access_service.summarize(credential))
 
 
-@router.get("/warehouse/credentials/read/{credential_id}/secret", response_model=WarehouseCredentialRevealResponse)
+@router.get('/warehouse/credentials/read/{credentialid}/secret', response_model=WarehouseCredentialRevealResponse)
 def reveal_read_credential_secret(
-    credential_id: int,
+    credential_id: Annotated[int, Path(alias='credentialid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> WarehouseCredentialRevealResponse:
@@ -263,9 +264,9 @@ def reveal_read_credential_secret(
     )
 
 
-@router.delete("/warehouse/credentials/read/{credential_id}")
+@router.delete('/warehouse/credentials/read/{credentialid}')
 def delete_read_credential(
-    credential_id: int,
+    credential_id: Annotated[int, Path(alias='credentialid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -364,7 +365,7 @@ def browse_warehouse(
     )
 
 
-@router.post("/warehouse/upload", response_model=UploadResponse)
+@router.post("/warehouse:upload", response_model=UploadResponse)
 async def upload_to_app_dir(
     file: UploadFile = File(...),
     target_dir: str = Form(warehouse_default_upload_dir()),
@@ -478,9 +479,9 @@ def preview_warehouse_file(
     }
 
 
-@router.post("/kbs/{kb_id}/bindings", response_model=SourceBindingResponse)
+@router.post('/knowledge/{kbid}/bindings', response_model=SourceBindingResponse)
 def create_binding(
-    kb_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
     payload: SourceBindingCreateRequest,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -534,10 +535,10 @@ def create_binding(
     return SourceBindingResponse.model_validate(_binding_summary_or_404(db, kb, existing.id))
 
 
-@router.delete("/kbs/{kb_id}/bindings/{binding_id}")
+@router.delete('/knowledge/{kbid}/bindings/{bindingid}')
 def delete_binding(
-    kb_id: int,
-    binding_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    binding_id: Annotated[int, Path(alias='bindingid')],
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -552,10 +553,10 @@ def delete_binding(
     return {"ok": True}
 
 
-@router.patch("/kbs/{kb_id}/bindings/{binding_id}", response_model=SourceBindingResponse)
+@router.patch('/knowledge/{kbid}/bindings/{bindingid}', response_model=SourceBindingResponse)
 def update_binding(
-    kb_id: int,
-    binding_id: int,
+    kb_id: Annotated[int, Path(alias='kbid')],
+    binding_id: Annotated[int, Path(alias='bindingid')],
     payload: SourceBindingUpdateRequest,
     wallet_address: str = Depends(get_current_wallet),
     db: Session = Depends(get_db),
@@ -571,8 +572,8 @@ def update_binding(
     return SourceBindingResponse.model_validate(_binding_summary_or_404(db, kb, binding.id))
 
 
-@router.get("/kbs/{kb_id}/bindings", response_model=list[SourceBindingResponse])
-def list_bindings(kb_id: int, wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> list[dict]:
+@router.get('/knowledge/{kbid}/bindings', response_model=list[SourceBindingResponse])
+def list_bindings(kb_id: Annotated[int, Path(alias='kbid')], wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> list[dict]:
     kb = db.get(KnowledgeBase, kb_id)
     if kb is None or kb.owner_wallet_address != wallet_address:
         raise HTTPException(status_code=404, detail="knowledge base not found")
