@@ -3,6 +3,8 @@
 状态：阶段一完成；阶段二 Tool credential 绑定与资产运行时接线已实现并通过自动化验证
 日期：2026-11-08
 
+跨应用用户授权的目标 API 见[Warehouse 应用授权 API 契约](Warehouse应用授权API契约.md)。现有 Tool credential 接线不等同于该授权流程，Warehouse 侧授权请求、用户确认和一次性 code 交换接口尚未实现。
+
 ## 决策
 
 Knowledge 通过稳定的资产端口访问文件；Warehouse adapter 封装上游协议和授权凭证。Knowledge 拥有 Source、SourceAsset、Evidence、AgentRun、Artifact 元数据及 provenance；Warehouse 拥有对象内容、对象版本、资产权限、配额、checksum 和存储审计。
