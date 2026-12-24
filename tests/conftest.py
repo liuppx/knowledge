@@ -40,8 +40,12 @@ def pytest_sessionstart(session: pytest.Session) -> None:
     from knowledge.db.session import engine
 
     with engine.begin() as connection:
-        connection.execute(text("DROP SCHEMA public CASCADE"))
-        connection.execute(text("CREATE SCHEMA public"))
+        schema_name = connection.execute(text("SELECT current_schema()")).scalar_one()
+        if not schema_name:
+            raise RuntimeError("TEST_DATABASE_URL must resolve to a current PostgreSQL schema")
+        quoted_schema = connection.dialect.identifier_preparer.quote(schema_name)
+        connection.exec_driver_sql(f"DROP SCHEMA {quoted_schema} CASCADE")
+        connection.exec_driver_sql(f"CREATE SCHEMA {quoted_schema}")
     Base.metadata.create_all(bind=engine)
     ensure_runtime_schema(engine)
     # Build the schema directly from the models for speed, then mark it at head so
