@@ -5,8 +5,9 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from knowledge.models import ImportedDocument, ImportTask, KnowledgeBase, SourceBinding, WarehouseAccessCredential
+from knowledge.models import ImportedDocument, ImportTask, KnowledgeBase, SourceBinding, WarehouseAccessCredential, WarehouseAuthorization
 from knowledge.services.warehouse_access import WarehouseAccessService
+from knowledge.utils.time import utc_now
 
 
 ACTIVE_TASK_STATUSES = {"pending", "running", "cancel_requested"}
@@ -84,6 +85,11 @@ class BindingService:
                 select(WarehouseAccessCredential).where(WarehouseAccessCredential.id.in_(credential_ids))
             ).all()
         } if credential_ids else {}
+        authorization_ids = sorted({binding.warehouse_authorization_id for binding in bindings if binding.warehouse_authorization_id})
+        authorizations = {
+            authorization.id: authorization
+            for authorization in db.scalars(select(WarehouseAuthorization).where(WarehouseAuthorization.id.in_(authorization_ids))).all()
+        } if authorization_ids else {}
 
         summaries: list[dict] = []
         for binding in bindings:
@@ -98,12 +104,14 @@ class BindingService:
                 default=None,
             )
             credential = credentials.get(int(binding.credential_id)) if binding.credential_id is not None else None
+            authorization = authorizations.get(binding.warehouse_authorization_id) if binding.warehouse_authorization_id else None
             sync_status, status_reason = self._resolve_sync_status(
                 binding=binding,
                 document_count=document_count,
                 active_task_count=active_task_count,
                 latest_task=latest_task,
                 credential=credential,
+                authorization=authorization,
             )
             summaries.append(
                 {
@@ -113,6 +121,7 @@ class BindingService:
                     "source_path": binding.source_path,
                     "scope_type": binding.scope_type,
                     "credential_id": binding.credential_id,
+                    "warehouse_authorization_id": binding.warehouse_authorization_id,
                     "credential_kind": credential.credential_kind if credential is not None else None,
                     "credential_key_id": credential.key_id if credential is not None else None,
                     "credential_key_secret_masked": (
@@ -204,14 +213,18 @@ class BindingService:
         active_task_count: int,
         latest_task: ImportTask | None,
         credential: WarehouseAccessCredential | None,
+        authorization: WarehouseAuthorization | None = None,
     ) -> tuple[str, str]:
         if not binding.enabled:
             return "disabled", "binding disabled"
-        if binding.credential_id is None:
+        if binding.warehouse_authorization_id:
+            if authorization is None or authorization.status != "active" or authorization.expires_at is None or authorization.expires_at <= utc_now():
+                return "failed", "Warehouse authorization expired or unavailable"
+        elif binding.credential_id is None:
             return "failed", "binding credential missing"
-        if credential is None:
+        elif credential is None:
             return "failed", "binding credential not found"
-        if credential.status != "active":
+        elif credential.status != "active":
             return "failed", f"binding credential {credential.status}"
         if active_task_count > 0:
             return "syncing", "sync task in progress"

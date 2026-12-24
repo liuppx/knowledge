@@ -7,6 +7,7 @@ import logging
 from sqlalchemy.orm import Session
 
 from knowledge.core.settings import get_settings
+from knowledge.adapters.warehouse_assets import build_warehouse_asset_store
 from knowledge.ports import SourceAssetRef, SourceConnectorPort
 from knowledge.services.filetypes import infer_file_type
 from knowledge.services.source_connectors import build_source_connector, build_source_connector_for_type
@@ -40,6 +41,7 @@ class AssetInventoryService:
         self.settings = get_settings()
         self.warehouse_gateway = warehouse_gateway or build_warehouse_gateway()
         self.warehouse_access_service = warehouse_access_service or WarehouseAccessService(warehouse_gateway=self.warehouse_gateway)
+        self.asset_store = build_warehouse_asset_store(self.warehouse_access_service.warehouse_gateway)
         self.source_connector = build_source_connector()
         self.logger = logging.getLogger(__name__)
 
@@ -56,7 +58,7 @@ class AssetInventoryService:
         if connector is not None:
             return self._list_connector_asset_snapshots(connector, source_path, scope_type)
 
-        normalized_source_path = ensure_current_app_path(source_path, "source_path", self.settings)
+        normalized_source_path = self._normalize_source_path(db, wallet_address, source_path, kb_id)
         normalized_scope_type = str(scope_type or "directory").strip().lower() or "directory"
         exists, entry_type = self.path_exists(db, wallet_address, normalized_source_path, kb_id=kb_id)
         if not exists:
@@ -92,7 +94,7 @@ class AssetInventoryService:
                 return True, assets[0].entry_type
             return True, "directory"
 
-        normalized_path = ensure_current_app_path(path, "path", self.settings)
+        normalized_path = self._normalize_source_path(db, wallet_address, path, kb_id)
         app_root = warehouse_app_root(self.settings)
         if kb_id is None:
             resolved = self.warehouse_access_service.resolve_write_access(db, wallet_address, normalized_path)
@@ -105,6 +107,14 @@ class AssetInventoryService:
                 allow_write_fallback=True,
             )
         if normalized_path == app_root and self.settings.warehouse_gateway_mode == "mock":
+            return True, "directory"
+        if resolved.authorization_record is not None and any(
+            normalize_warehouse_path(prefix) == normalized_path
+            for prefix in resolved.authorization_record.path_prefixes or []
+        ):
+            # Warehouse grants directory prefixes. Listing the granted prefix itself
+            # is the existence check because its parent is intentionally out of scope.
+            self.asset_store.list(self.warehouse_access_service.asset_context(wallet_address, resolved), normalized_path)
             return True, "directory"
         entry = self._get_exact_entry(db, wallet_address, normalized_path, kb_id=kb_id, resolved=resolved)
         if entry is None:
@@ -135,7 +145,7 @@ class AssetInventoryService:
     ) -> WarehouseFileEntry | None:
         normalized_path = normalize_warehouse_path(path)
         parent = self._parent_path(normalized_path)
-        read_access = resolved or self._resolve_read_access(db, wallet_address, parent, kb_id=kb_id)
+        read_access = resolved or self._resolve_read_access(db, wallet_address, normalized_path, kb_id=kb_id)
         entries = self._browse_with_resolved_access(db, wallet_address, parent, read_access)
         for entry in entries:
             if normalize_warehouse_path(entry.path) == normalized_path:
@@ -154,7 +164,7 @@ class AssetInventoryService:
         path: str,
         kb_id: int | None = None,
     ) -> ResolvedWarehouseAccess:
-        normalized_path = ensure_current_app_path(path, "path", self.settings)
+        normalized_path = self._normalize_source_path(db, wallet_address, path, kb_id)
         if kb_id is None:
             return self.warehouse_access_service.resolve_write_access(db, wallet_address, normalized_path)
         return self.warehouse_access_service.resolve_path_read_access(
@@ -165,6 +175,20 @@ class AssetInventoryService:
             allow_write_fallback=True,
         )
 
+    def _normalize_source_path(self, db: Session, wallet_address: str, path: str, kb_id: int | None) -> str:
+        if kb_id is not None:
+            from knowledge.services.warehouse_scope import normalize_warehouse_path
+
+            normalized = normalize_warehouse_path(path)
+            if normalized.startswith("/personal/"):
+                return normalized
+            try:
+                self.warehouse_access_service.resolve_path_read_access(db, wallet_address, kb_id, normalized)
+                return normalized
+            except ValueError:
+                pass
+        return ensure_current_app_path(path, "source_path", self.settings)
+
     def _browse_with_resolved_access(
         self,
         db: Session,
@@ -173,7 +197,20 @@ class AssetInventoryService:
         resolved: ResolvedWarehouseAccess,
     ) -> list[WarehouseFileEntry]:
         try:
-            entries = self.warehouse_gateway.browse(wallet_address, path, auth=resolved.auth)
+            if resolved.authorization_record is not None:
+                context = self.warehouse_access_service.asset_context(wallet_address, resolved)
+                entries = [
+                    WarehouseFileEntry(
+                        path=item.reference.object_id,
+                        name=item.name,
+                        entry_type=item.entry_type,
+                        size=int(item.reference.size or 0),
+                        modified_at=item.reference.modified_at,
+                    )
+                    for item in self.asset_store.list(context, path)
+                ]
+            else:
+                entries = self.warehouse_gateway.browse(wallet_address, path, auth=resolved.auth)
             self.warehouse_access_service.mark_access_success(resolved)
             return entries
         except Exception as exc:  # noqa: BLE001
@@ -183,8 +220,8 @@ class AssetInventoryService:
                     extra={
                         "wallet_address": wallet_address,
                         "path": path,
-                        "credential_id": resolved.credential.id,
-                        "credential_kind": resolved.credential.credential_kind,
+                        "credential_id": resolved.credential.id if resolved.credential else None,
+                        "credential_kind": resolved.credential.credential_kind if resolved.credential else "scoped_tool",
                     },
                 )
                 self.warehouse_access_service.mark_access_invalid(resolved)

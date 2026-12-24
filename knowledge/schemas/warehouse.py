@@ -109,6 +109,7 @@ class SourceBindingCreateRequest(BaseModel):
     source_path: str
     scope_type: Literal["auto", "file", "directory"] = "auto"
     credential_id: int | None = None
+    warehouse_authorization_id: str | None = Field(default=None, min_length=8, max_length=64)
 
 
 class SourceBindingUpdateRequest(BaseModel):
@@ -122,6 +123,7 @@ class SourceBindingResponse(BaseModel):
     source_path: str
     scope_type: str
     credential_id: int | None = None
+    warehouse_authorization_id: str | None = None
     credential_kind: str | None = None
     credential_key_id: str | None = None
     credential_key_secret_masked: str | None = None
@@ -140,6 +142,54 @@ class SourceBindingResponse(BaseModel):
     active_task_count: int = 0
 
     model_config = {"from_attributes": True}
+
+
+class WarehouseAuthorizationCreateRequest(BaseModel):
+    scopes: list[Literal["asset:read", "asset:write"]] = Field(min_length=1, max_length=2)
+    expires_in: Literal[86400, 604800, 2592000] = 2592000
+
+
+class WarehouseAuthorizationCompleteRequest(BaseModel):
+    state: str = Field(min_length=22, max_length=128)
+    authorization_code: str | None = Field(default=None, min_length=1, max_length=512)
+    error: str | None = Field(default=None, max_length=64)
+
+
+class WarehouseAuthorizationCreateResponse(BaseModel):
+    id: str
+    status: str
+    requested_scopes: list[str]
+    authorization_url: str
+    expires_at: datetime
+    max_expires_at: datetime
+
+
+class WarehouseAuthorizationRead(BaseModel):
+    id: str
+    knowledge_base_id: int
+    status: str
+    requested_scopes: list[str]
+    scopes: list[str]
+    path_prefixes: list[str]
+    warehouse_authorization_id: str | None = None
+    warehouse_credential_id: str | None = None
+    request_expires_at: datetime
+    expires_at: datetime | None = None
+    created_at: datetime
+
+
+class WarehouseAuthorizationListResponse(BaseModel):
+    items: list[WarehouseAuthorizationRead]
+    next_page_token: str | None = None
+
+
+class WarehouseAuthorizationCompleteResponse(BaseModel):
+    id: str
+    knowledge_base_id: int
+    status: str
+    scopes: list[str] = Field(default_factory=list)
+    path_prefixes: list[str] = Field(default_factory=list)
+    expires_at: datetime | None = None
 
 
 class UploadResponse(BaseModel):

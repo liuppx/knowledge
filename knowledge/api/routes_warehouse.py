@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from knowledge.api.deps import get_current_wallet
 from knowledge.core.settings import get_settings
 from knowledge.db.session import get_db
-from knowledge.models import KnowledgeBase, SourceBinding, UploadRecord
+from knowledge.models import KnowledgeBase, SourceBinding, UploadRecord, WarehouseAuthorization
 from knowledge.schemas.warehouse import (
     UploadRecordRead,
     WarehousePreviewResponse,
@@ -34,6 +34,7 @@ from knowledge.schemas.warehouse import (
     WarehouseWriteCredentialResponse,
 )
 from knowledge.services.bindings import BindingService
+from knowledge.adapters.warehouse_assets import build_warehouse_asset_store
 from knowledge.services.document_parsing import build_document_parser
 from knowledge.services.filetypes import infer_file_type
 from knowledge.services.warehouse import build_warehouse_gateway
@@ -41,12 +42,14 @@ from knowledge.services.warehouse_access import WarehouseAccessService
 from knowledge.services.warehouse_bootstrap import WarehouseBootstrapError, WarehouseBootstrapService
 from knowledge.services.warehouse_scope import ensure_current_app_path, warehouse_app_id, warehouse_app_root, warehouse_default_upload_dir
 from knowledge.services.warehouse_tool_credentials import WarehouseToolCredentialError, WarehouseToolCredentialService
+from knowledge.utils.time import utc_now
 
 
 router = APIRouter(prefix="/api/v2/public", tags=["warehouse_sources"])
 tool_router = APIRouter(tags=["warehouse_tool_credentials"])
 logger = logging.getLogger(__name__)
 gateway = build_warehouse_gateway()
+asset_store = build_warehouse_asset_store(gateway)
 warehouse_access_service = WarehouseAccessService(warehouse_gateway=gateway)
 warehouse_tool_credential_service = WarehouseToolCredentialService()
 warehouse_bootstrap_service = WarehouseBootstrapService(warehouse_gateway=gateway)
@@ -489,6 +492,60 @@ def create_binding(
     kb = db.get(KnowledgeBase, kb_id)
     if kb is None or kb.owner_wallet_address != wallet_address:
         raise HTTPException(status_code=404, detail="knowledge base not found")
+    if payload.warehouse_authorization_id:
+        normalized_source_path = "/" + str(payload.source_path or "").strip().lstrip("/")
+        normalized_source_path = normalized_source_path.rstrip("/") or "/"
+        if not normalized_source_path.startswith("/personal/") or "\\" in normalized_source_path or "//" in normalized_source_path or any(segment in {".", ".."} for segment in normalized_source_path.split("/")):
+            raise HTTPException(status_code=400, detail="source_path must be a safe Warehouse personal path")
+        authorization = db.get(WarehouseAuthorization, payload.warehouse_authorization_id)
+        if authorization is None or authorization.owner_wallet_address != wallet_address or authorization.kb_id != kb_id or authorization.status != "active":
+            raise HTTPException(status_code=404, detail="Warehouse authorization not found")
+        if authorization.expires_at is None or authorization.expires_at <= utc_now():
+            raise HTTPException(status_code=403, detail="Warehouse authorization is not active")
+        if "asset:read" not in (authorization.scopes or []) or not any(
+            normalized_source_path == prefix.rstrip("/") or normalized_source_path.startswith(prefix.rstrip("/") + "/")
+            for prefix in authorization.path_prefixes or []
+        ):
+            raise HTTPException(status_code=403, detail="source_path is outside the Warehouse authorization scope")
+        try:
+            resolved = warehouse_access_service.resolve_authorization_access(
+                db,
+                wallet_address,
+                kb_id,
+                authorization.id,
+                normalized_source_path,
+            )
+            if normalized_source_path in {path.rstrip("/") for path in authorization.path_prefixes or []}:
+                entry_type = "directory"
+            else:
+                parent_path = normalized_source_path.rsplit("/", 1)[0] or "/"
+                context = warehouse_access_service.asset_context(wallet_address, resolved)
+                entries = asset_store.list(context, parent_path)
+                entry_type = next(
+                    (entry.entry_type for entry in entries if entry.reference.object_id.rstrip("/") == normalized_source_path.rstrip("/")),
+                    None,
+                )
+            if entry_type is None:
+                raise HTTPException(status_code=404, detail="Warehouse path is not accessible")
+        except HTTPException:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("failed to validate scoped Warehouse path", extra={"kb_id": kb_id, "path": normalized_source_path})
+            raise HTTPException(status_code=503, detail="Warehouse authorization service is unavailable") from exc
+        requested_scope_type = str(payload.scope_type or "auto").strip().lower() or "auto"
+        scope_type = entry_type if requested_scope_type == "auto" else requested_scope_type
+        if scope_type not in {"file", "directory"} or scope_type != entry_type:
+            raise HTTPException(status_code=400, detail="scope_type does not match the Warehouse path")
+        existing = db.scalar(select(SourceBinding).where(SourceBinding.kb_id == kb_id, SourceBinding.source_path == normalized_source_path))
+        if existing is None:
+            existing = SourceBinding(kb_id=kb_id, source_path=normalized_source_path, scope_type=scope_type, warehouse_authorization_id=authorization.id)
+            db.add(existing)
+        else:
+            existing.scope_type = scope_type
+            existing.credential_id = None
+            existing.warehouse_authorization_id = authorization.id
+        db.commit()
+        return SourceBindingResponse.model_validate(_binding_summary_or_404(db, kb, existing.id))
     normalized_source_path = _ensure_current_app_path_or_400(payload.source_path, "source_path")
     credential_id = int(payload.credential_id or 0) or None
     if credential_id is None:
@@ -526,11 +583,13 @@ def create_binding(
             source_path=normalized_source_path,
             scope_type=scope_type,
             credential_id=credential_id,
+            warehouse_authorization_id=None,
         )
         db.add(existing)
     else:
         existing.scope_type = scope_type
         existing.credential_id = credential_id
+        existing.warehouse_authorization_id = None
     db.commit()
     return SourceBindingResponse.model_validate(_binding_summary_or_404(db, kb, existing.id))
 

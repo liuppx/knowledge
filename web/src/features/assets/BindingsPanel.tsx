@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { messageFor } from "../../api/client";
 import type { Binding } from "../../api/endpoints/warehouse";
+import { warehouseApi } from "../../api/endpoints/warehouse";
 import type { TaskType } from "../../api/endpoints/tasks";
 import { TASK_TYPE_LABELS } from "../../api/endpoints/tasks";
 import { useCreateTaskFromBindingsMutation } from "../../api/queries/tasks";
-import { useBindingsQuery, useCreateBindingMutation, useDeleteBindingMutation, useUpdateBindingMutation } from "../../api/queries/warehouse";
+import { useBindingsQuery, useCreateBindingMutation, useDeleteBindingMutation, useUpdateBindingMutation, warehouseKeys } from "../../api/queries/warehouse";
 import { Badge, ConfirmDialog, DataTable, Drawer, EmptyState, ErrorState, LoadingState, formatRelative, useToast } from "../../ui";
 import { WarehouseBrowser, type PickedPath } from "../warehouse/WarehouseBrowser";
 
@@ -19,8 +21,12 @@ export function BindingsPanel({ kbId, appRoot, onTaskCreated }: { kbId: number; 
   const update = useUpdateBindingMutation(kbId);
   const remove = useDeleteBindingMutation(kbId);
   const createTask = useCreateTaskFromBindingsMutation(kbId);
+  const queryClient = useQueryClient();
+  const authorizations = useQuery({ queryKey: ["kbs", kbId, "warehouse-authorizations"], queryFn: () => warehouseApi.authorizations.list(kbId) });
   const [picking, setPicking] = useState(false);
+  const [paths, setPaths] = useState<Record<string, string>>({});
   const [confirm, setConfirm] = useState<Confirm>(null);
+  const authorizationCreateKey = useRef<string | null>(null);
 
   const rows = bindings.data ?? [];
   const enabledCount = rows.filter((binding) => binding.enabled).length;
@@ -32,6 +38,39 @@ export function BindingsPanel({ kbId, appRoot, onTaskCreated }: { kbId: number; 
       toast.success(`已绑定 ${binding.source_path}`);
     } catch (cause) {
       toast.error(messageFor(cause, "绑定失败"));
+    }
+  }
+
+  async function startWarehouseAuthorization() {
+    try {
+      authorizationCreateKey.current ??= crypto.randomUUID();
+      const request = await warehouseApi.authorizations.create(kbId, ["asset:read"], authorizationCreateKey.current);
+      authorizationCreateKey.current = null;
+      window.location.assign(request.authorization_url);
+    } catch (cause) {
+      toast.error(messageFor(cause, "创建 Warehouse 授权请求失败"));
+    }
+  }
+
+  async function bindAuthorizedPath(authorizationId: string, defaultPath: string) {
+    const sourcePath = (paths[authorizationId] ?? defaultPath).trim();
+    try {
+      const binding = await create.mutateAsync({ source_path: sourcePath, scope_type: "auto", warehouse_authorization_id: authorizationId });
+      toast.success(`已绑定 ${binding.source_path}`);
+      await queryClient.invalidateQueries({ queryKey: ["kbs", kbId, "warehouse-authorizations"] });
+    } catch (cause) {
+      toast.error(messageFor(cause, "绑定 Warehouse 路径失败"));
+    }
+  }
+
+  async function revokeAuthorization(authorizationId: string) {
+    try {
+      await warehouseApi.authorizations.revoke(kbId, authorizationId);
+      toast.success("Warehouse 授权已撤销");
+      await queryClient.invalidateQueries({ queryKey: ["kbs", kbId, "warehouse-authorizations"] });
+      await queryClient.invalidateQueries({ queryKey: warehouseKeys.bindings(kbId) });
+    } catch (cause) {
+      toast.error(messageFor(cause, "撤销 Warehouse 授权失败"));
     }
   }
 
@@ -94,6 +133,29 @@ export function BindingsPanel({ kbId, appRoot, onTaskCreated }: { kbId: number; 
         </div>
       </div>
       <p className="muted">绑定是知识库与 Warehouse 目录/文件的长期关系，使用读凭证；之后可按绑定批量导入、重建或删除索引。</p>
+      <div className="panel-subsection">
+        <div className="panel-heading">
+          <div><h3>Warehouse 目录授权</h3><p className="muted">Knowledge 发起请求，随后在 Warehouse 登录并选择目录。批准后可在这里绑定授权范围内的目录或文件。</p></div>
+          <button type="button" className="primary-button" onClick={() => void startWarehouseAuthorization()}>连接 Warehouse 目录</button>
+        </div>
+        {authorizations.isError ? <ErrorState error={authorizations.error} fallback="加载 Warehouse 授权失败" onRetry={() => void authorizations.refetch()} /> : null}
+        {authorizations.data?.items.filter((item) => item.status === "active" || item.status === "revocation_pending").map((authorization) => (
+          <div className="authorization-row" key={authorization.id}>
+            <div><strong>{authorization.status === "active" ? "授权目录" : "撤销待重试"}</strong><span className="muted">{authorization.path_prefixes.join("、")}</span><span className="muted">范围 {authorization.scopes.join("、")} · 到期 {new Date(authorization.expires_at ?? authorization.request_expires_at).toLocaleDateString()}</span></div>
+            <div className="actions">
+              {authorization.status === "active" ? <>
+                <label className="field compact-field">
+                  <span>要绑定的路径</span>
+                  <input value={paths[authorization.id] ?? authorization.path_prefixes[0] ?? ""} onChange={(event) => setPaths((current) => ({ ...current, [authorization.id]: event.target.value }))} />
+                </label>
+                <button type="button" className="outline-button" disabled={create.isPending} onClick={() => void bindAuthorizedPath(authorization.id, authorization.path_prefixes[0] ?? "")}>绑定授权路径</button>
+              </> : null}
+              <button type="button" className="outline-button" onClick={() => void revokeAuthorization(authorization.id)}>撤销</button>
+            </div>
+          </div>
+        ))}
+        {authorizations.data && !authorizations.data.items.some((item) => item.status === "active" || item.status === "revocation_pending") ? <p className="muted">还没有可用授权。开始授权后会跳转到 Warehouse，由你确认可访问目录。</p> : null}
+      </div>
       {bindings.isLoading ? <LoadingState /> : null}
       {bindings.isError ? <ErrorState error={bindings.error} fallback="加载绑定失败" onRetry={() => void bindings.refetch()} /> : null}
       {bindings.data ? (
@@ -103,7 +165,7 @@ export function BindingsPanel({ kbId, appRoot, onTaskCreated }: { kbId: number; 
           empty={
             <EmptyState
               title="还没有绑定"
-              description="先在 Warehouse 页配置读凭证，再从目录树中选择要导入的目录或文件。"
+              description="可以通过上方的目录授权连接 Warehouse，再绑定获准范围内的路径。"
               action={
                 <div className="actions">
                   <button type="button" className="primary-button" onClick={() => setPicking(true)}>
@@ -124,7 +186,7 @@ export function BindingsPanel({ kbId, appRoot, onTaskCreated }: { kbId: number; 
                 <div>
                   <span className="mono ellipsis">{binding.source_path}</span>
                   <span className="muted">
-                    {binding.scope_type} · {binding.credential_key_id ? `读凭证 ${binding.credential_key_id}` : "未关联凭证"}
+                    {binding.scope_type} · {binding.warehouse_authorization_id ? "Warehouse 授权" : binding.credential_key_id ? `读凭证 ${binding.credential_key_id}` : "未关联凭证"}
                   </span>
                 </div>
               ),

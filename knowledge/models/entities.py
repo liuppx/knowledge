@@ -130,6 +130,7 @@ class SourceBinding(Base):
     source_path: Mapped[str] = mapped_column(String(1024), nullable=False)
     scope_type: Mapped[str] = mapped_column(String(16), default="file", nullable=False)
     credential_id: Mapped[Optional[int]] = mapped_column(Integer, index=True, nullable=True)
+    warehouse_authorization_id: Mapped[Optional[str]] = mapped_column(ForeignKey("warehouse_authorizations.id", ondelete="SET NULL"), index=True, nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     last_imported_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
@@ -330,6 +331,43 @@ class WarehouseToolCredential(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
 
+class WarehouseAuthorization(Base):
+    __tablename__ = "warehouse_authorizations"
+    __table_args__ = (
+        UniqueConstraint("owner_wallet_address", "kb_id", "create_idempotency_hash", name="uq_warehouse_authorization_owner_kb_idempotency"),
+        UniqueConstraint("warehouse_authorization_id", name="uq_warehouse_authorization_remote_id"),
+        UniqueConstraint("warehouse_request_id", name="uq_warehouse_authorization_request_id"),
+        Index("ix_warehouse_authorizations_owner_kb_status", "owner_wallet_address", "kb_id", "status"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    owner_wallet_address: Mapped[str] = mapped_column(ForeignKey("wallet_users.wallet_address", ondelete="CASCADE"), index=True, nullable=False)
+    kb_id: Mapped[int] = mapped_column(ForeignKey("knowledge_bases.id", ondelete="CASCADE"), index=True, nullable=False)
+    warehouse_authorization_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    warehouse_request_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    warehouse_credential_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    authorization_url: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    encrypted_secret: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    requested_scopes: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    scopes: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    path_prefixes: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    requested_expires_in: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="pending", nullable=False)
+    state_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    encrypted_state: Mapped[str] = mapped_column(Text, nullable=False)
+    encrypted_code_verifier: Mapped[str] = mapped_column(Text, nullable=False)
+    complete_idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    complete_idempotency_hash: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    create_idempotency_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    request_expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    max_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_used_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
 class LongTermMemory(Base):
     __tablename__ = "memories_long_term"
 
@@ -395,6 +433,7 @@ class Source(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     sync_status: Mapped[str] = mapped_column(String(32), default=SOURCE_SYNC_STATUSES[0], nullable=False)
     missing_policy: Mapped[str] = mapped_column(String(64), default=SOURCE_MISSING_POLICIES[0], nullable=False)
+    warehouse_authorization_id: Mapped[Optional[str]] = mapped_column(ForeignKey("warehouse_authorizations.id", ondelete="SET NULL"), index=True, nullable=True)
     last_seen_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     last_synced_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)

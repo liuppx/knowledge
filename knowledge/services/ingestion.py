@@ -210,7 +210,20 @@ class IngestionService:
     def _iter_files(self, db: Session, task: ImportTask, source_path: str) -> list[WarehouseFileEntry]:
         resolved = self._resolve_read_access_for_task_path(db, task, source_path)
         try:
-            entries = self.warehouse_gateway.browse(task.owner_wallet_address, source_path, auth=resolved.auth)
+            if resolved.authorization_record is not None:
+                context = self.warehouse_access_service.asset_context(task.owner_wallet_address, resolved)
+                entries = [
+                    WarehouseFileEntry(
+                        path=item.reference.object_id,
+                        name=item.name,
+                        entry_type=item.entry_type,
+                        size=int(item.reference.size or 0),
+                        modified_at=item.reference.modified_at,
+                    )
+                    for item in self.asset_store.list(context, source_path)
+                ]
+            else:
+                entries = self.warehouse_gateway.browse(task.owner_wallet_address, source_path, auth=resolved.auth)
             self.warehouse_access_service.mark_access_success(resolved)
         except Exception as exc:  # noqa: BLE001
             if self.warehouse_access_service.is_auth_error(exc):

@@ -21,9 +21,30 @@ export type UploadRecord = Schema<"UploadRecordRead">;
 export type BootstrapChallenge = Schema<"WarehouseBootstrapChallengeResponse">;
 export type BootstrapInitializeRequest = Schema<"WarehouseBootstrapInitializeRequest">;
 export type BootstrapInitializeResponse = Schema<"WarehouseBootstrapInitializeResponse">;
-export type Binding = Schema<"SourceBindingResponse">;
-export type BindingCreateRequest = Schema<"SourceBindingCreateRequest">;
+export type Binding = Schema<"SourceBindingResponse"> & { warehouse_authorization_id?: string | null };
+export type BindingCreateRequest = Omit<Schema<"SourceBindingCreateRequest">, "warehouse_authorization_id"> & { warehouse_authorization_id?: string | null };
 export type BindingUpdateRequest = Schema<"SourceBindingUpdateRequest">;
+export type WarehouseAuthorization = {
+  id: string;
+  knowledge_base_id: number;
+  status: string;
+  requested_scopes: string[];
+  scopes: string[];
+  path_prefixes: string[];
+  warehouse_authorization_id?: string | null;
+  warehouse_credential_id?: string | null;
+  request_expires_at: string;
+  expires_at?: string | null;
+  created_at: string;
+};
+export type WarehouseAuthorizationCreate = {
+  id: string;
+  status: string;
+  requested_scopes: string[];
+  authorization_url: string;
+  expires_at: string;
+  max_expires_at: string;
+};
 
 /** Which credential a browse/preview call uses: a read credential id, or the write credential. */
 export type BrowseAccess = { credentialId?: number | null; useWriteCredential?: boolean };
@@ -69,5 +90,21 @@ export const warehouseApi = {
     update: (kbId: number, bindingId: number, payload: BindingUpdateRequest) =>
       request<Binding>(`/api/v2/public/knowledge/${kbId}/bindings/${bindingId}`, { method: "PATCH", json: payload }),
     remove: (kbId: number, bindingId: number) => request<unknown>(`/api/v2/public/knowledge/${kbId}/bindings/${bindingId}`, { method: "DELETE" }),
+  },
+  authorizations: {
+    list: (kbId: number) => request<{ items: WarehouseAuthorization[]; next_page_token: string | null }>(`/api/v2/public/knowledge/${kbId}/warehouse/authorizations`),
+    create: (kbId: number, scopes: Array<"asset:read" | "asset:write"> = ["asset:read"], idempotencyKey: string = crypto.randomUUID()) =>
+      request<WarehouseAuthorizationCreate>(`/api/v2/public/knowledge/${kbId}/warehouse/authorizations`, {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        json: { scopes, expires_in: 2592000 },
+      }),
+    complete: (payload: { state: string; authorization_code?: string; error?: string }) =>
+      request<{ id: string; knowledge_base_id: number; status: string; scopes: string[]; path_prefixes: string[]; expires_at: string | null }>(
+        "/api/v2/public/warehouse/authorizations:complete",
+        { method: "POST", headers: { "Idempotency-Key": payload.state }, json: payload },
+      ),
+    revoke: (kbId: number, authorizationId: string) =>
+      request<WarehouseAuthorization>(`/api/v2/public/knowledge/${kbId}/warehouse/authorizations/${authorizationId}:revoke`, { method: "POST" }),
   },
 };

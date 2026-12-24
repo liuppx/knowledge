@@ -111,6 +111,7 @@ class Settings(BaseSettings):
     warehouse_gateway_mode: str = ""
     warehouse_base_url: str = "https://webdav.yeying.pub"
     warehouse_api_base_url: str = ""
+    warehouse_public_base_url: str = ""
     warehouse_webdav_prefix: str = "/dav"
     object_storage_endpoint: str = "http://127.0.0.1:6066"
     object_storage_region: str = "us-east-1"
@@ -120,6 +121,9 @@ class Settings(BaseSettings):
     warehouse_app_id: str = "knowledge.yeying.pub"
     warehouse_apps_prefix: str = "/apps"
     warehouse_mock_root: str = str(_PROJECT_ROOT / ".mock_warehouse")
+    warehouse_oauth_client_id: str = ""
+    warehouse_oauth_client_secret: str = ""
+    warehouse_authorization_redirect_uri: str = ""
     token_encryption_secret: str = ""
 
     vector_store_mode: str = "db"

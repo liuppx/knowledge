@@ -1,12 +1,12 @@
 # Warehouse 应用授权 API 契约
 
-状态：跨服务设计稿，尚未实现
+状态：跨服务实现已在本地完成，尚待双仓 PR 更新与 CI 验证，尚未部署
 
-日期：2026-12-24
+日期：2026-12-23
 
 本契约定义 Knowledge 如何从知识库工作流发起 Warehouse 资产授权。路径遵循夜莺社区《后端接口规范》的版本、分类、资源命名和动作命名要求。Knowledge 的成功响应沿用其现有 JSON 字段风格，Warehouse 新接口沿用 Warehouse 现有 camelCase 成功字段。两侧的新错误响应统一使用 `code`、`message` 和 `request_id`。
 
-本文是实现依据，不代表接口已经上线。Knowledge OpenAPI 和 Warehouse OpenAPI 应在各自实现时更新，不能提前把设计稿接口导出为已实现接口。
+本文记录当前实现契约。API 定义已同步到 Knowledge 和 Warehouse OpenAPI。PR 合并和部署完成前，不能将此流程描述为已在生产环境上线。
 
 ## 1. 目标流程
 
@@ -75,8 +75,9 @@ Idempotency-Key: <客户端生成的唯一值>
   "id": "wauth_01J...",
   "status": "pending",
   "requested_scopes": ["asset:read"],
-  "authorization_url": "https://warehouse.example/authorize?request_id=...",
-  "expires_at": "2026-12-24T10:10:00Z"
+  "authorization_url": "https://warehouse.example/authorize?requestid=...",
+  "expires_at": "2026-12-24T10:10:00Z",
+  "max_expires_at": "2027-01-23T10:00:00Z"
 }
 ```
 
@@ -84,9 +85,9 @@ Idempotency-Key: <客户端生成的唯一值>
 
 ### 3.2 完成授权
 
-`POST /api/v2/public/knowledge/{kbid}/warehouse/authorizations/{authorizationid}:complete`
+`POST /api/v2/public/warehouse/authorizations:complete`
 
-鉴权使用 Knowledge 用户 Bearer JWT。`authorizationid` 必须属于当前用户和知识库。
+鉴权使用 Knowledge 用户 Bearer JWT。Knowledge 按 `state` 查找待完成记录，并验证该记录属于当前钱包用户。回调页不需要知道内部授权记录 ID 或知识库 ID。
 
 请求头：
 
@@ -94,6 +95,8 @@ Idempotency-Key: <客户端生成的唯一值>
 Authorization: Bearer <Knowledge JWT>
 Idempotency-Key: <与本次完成操作绑定的唯一值>
 ```
+
+浏览器使用本次授权请求的随机 `state` 作为稳定幂等键，确保回调重试得到同一结果。
 
 授权成功时请求体：
 
@@ -120,6 +123,7 @@ Idempotency-Key: <与本次完成操作绑定的唯一值>
 ```json
 {
   "id": "wauth_01J...",
+  "knowledge_base_id": 42,
   "status": "active",
   "scopes": ["asset:read"],
   "path_prefixes": ["/personal/research/project-a"],
@@ -127,7 +131,7 @@ Idempotency-Key: <与本次完成操作绑定的唯一值>
 }
 ```
 
-用户拒绝是完整的授权流程结果，返回 `200 OK` 和 `status: "denied"`，不创建本地凭证。其他状态为 `pending`、`active`、`expired` 和 `revoked`。
+用户拒绝是完整的授权流程结果，返回 `200 OK` 和 `status: "denied"`，不创建本地凭证。其他状态包括 `pending`、`active`、`expired`、`revoked`、`revocation_pending` 和 `failed`。
 
 ### 3.3 查询授权
 
@@ -199,17 +203,29 @@ Warehouse 新接口均属于 `public`。路径使用小写资源段和冒号动�
 Warehouse 必须从 client 注册记录中校验 `redirectUri`，不得接受任意回调地址。授权请求本身不设置路径，Warehouse 授权页面要求用户选择一个或多个当前用户可访问的目录。
 Knowledge 生成至少 128 位随机 `state`，并按 PKCE S256 生成 verifier/challenge。待授权请求有效期为 10 分钟。Warehouse 每个 client 必须设置固定的有效 redirect URI allowlist。
 
+`expiresIn` 表示用户批准后的凭证最长有效期，与 10 分钟的待审批请求有效期分开计算。批准请求中的 `expiresAt` 必须晚于当前时间，且不晚于创建请求时由 `expiresIn` 得出的上限。
+
 成功响应 `201 Created`：
 
 ```json
 {
   "id": "war_01J...",
-  "authorizationUrl": "https://warehouse.example/authorize?request_id=...",
-  "expiresAt": "2026-12-24T10:10:00Z"
+  "requestId": "<至少 256 位随机、不含敏感信息的 opaque 值>",
+  "authorizationUrl": "https://warehouse.example/authorize?requestid=...",
+  "expiresAt": "2026-12-24T10:10:00Z",
+  "maxExpiresAt": "2027-01-23T10:00:00Z"
 }
 ```
 
-### 4.2 查询授权请求和授权记录
+`requestId` 与数据库授权 ID 分离，至少有 256 位随机熵。Warehouse UI 通过该值读取待审批摘要。该接口只返回应用名称、申请 scopes、过期时间和 pending 状态，不泄露用户资料、PKCE challenge、Knowledge state 或凭证信息。请求 ID 不代表批准，批准仍要求 Warehouse 用户 JWT。
+
+### 4.2 查询待审批请求
+
+`GET /api/v1/public/integrations/requests/{requestid}`
+
+鉴权使用 Warehouse 用户 JWT。请求尚无 owner，因此任何已登录用户都可以读取最小的申请摘要。批准时当前用户成为 owner，并须通过 Warehouse 自身的资产路径权限检查。响应包含请求有效期 `expiresAt` 和凭证有效期上限 `maxExpiresAt`。
+
+### 4.3 查询授权请求和授权记录
 
 `GET /api/v1/public/integrations/authorizations`
 
@@ -236,11 +252,13 @@ Knowledge 生成至少 128 位随机 `state`，并按 PKCE S256 生成 verifier/
 
 不得在查询响应中返回 Tool secret。
 
-### 4.3 用户批准
+### 4.4 用户批准
 
 `POST /api/v1/public/integrations/authorizations/{authorizationid}:approve`
 
-鉴权使用 Warehouse 用户 JWT。用户必须明确点击授权确认。`scopes` 只能等于或小于请求的 scopes，`pathPrefixes` 必须是用户选择且有权访问的路径，`expiresAt` 不得晚于请求有效期。
+鉴权使用 Warehouse 用户 JWT。用户必须明确点击授权确认。`scopes` 只能等于或小于请求的 scopes，`pathPrefixes` 必须是用户选择且有权访问的路径，`expiresAt` 不得晚于 `maxExpiresAt`。
+
+请求需要 `Idempotency-Key`。同一 key 和请求体的短时重试返回同一个 redirect URL。相同 key 配不同请求体或不同 key 重复批准均返回 `409 CONFLICT`。
 
 请求体：
 
@@ -258,19 +276,21 @@ Knowledge 生成至少 128 位随机 `state`，并按 PKCE S256 生成 verifier/
 {
   "id": "war_01J...",
   "status": "approved",
-  "redirectUrl": "https://knowledge.example/warehouse/authorize/callback?code=...&state=..."
+  "redirectUrl": "https://knowledge.example/warehouse/authorize/callback#code=...&state=..."
 }
 ```
 
+code 和 state 放在 URL fragment 中，避免进入 HTTP 请求日志和 Referer。Knowledge 回调页读取 fragment 后应立即清除地址栏参数。
+
 Warehouse 仅能构造指向已登记 `redirectUri` 的 `redirectUrl`。授权 code 由安全随机数生成，有效期为 60 秒，只能使用一次，并绑定 client、redirect URI、PKCE challenge 和用户最终批准的范围。
 
-### 4.4 用户拒绝
+### 4.5 用户拒绝
 
 `POST /api/v1/public/integrations/authorizations/{authorizationid}:deny`
 
 鉴权使用 Warehouse 用户 JWT。成功响应为 `200 OK`，状态为 `denied`，并返回指向已登记 Knowledge redirect URI 的 `redirectUrl`。拒绝不签发 code 或凭证。
 
-### 4.5 交换授权码
+### 4.6 交换授权码
 
 `POST /api/v1/public/integrations/codes:exchange`
 
@@ -301,11 +321,17 @@ Warehouse 仅能构造指向已登记 `redirectUri` 的 `redirectUrl`。授权 c
 
 Knowledge 必须校验返回范围不超过请求，并将 secret 加密写入数据库。若数据库提交失败，Knowledge 应以应用身份调用撤销接口清理 Warehouse 凭证，并记录可恢复的失败状态。
 
-### 4.6 撤销授权
+### 4.7 撤销授权
 
 `POST /api/v1/public/integrations/authorizations/{authorizationid}:revoke`
 
-鉴权使用 Warehouse OAuth confidential client。Warehouse 只允许 client 撤销自己拥有的授权。操作幂等，不返回或重新签发 secret。
+鉴权使用 Warehouse 用户 JWT。Warehouse 只允许当前授权 owner 撤销。操作幂等，不返回或重新签发 secret。撤销时必须原子地撤销关联 Tool credential。
+
+Knowledge OAuth confidential client 通过独立路径撤销自己创建的授权：
+
+`POST /api/v1/public/integrations/clients/authorizations/{authorizationid}:revoke`
+
+该接口使用 HTTP Basic，不接受用户 JWT。两个主体使用分开的路由，避免鉴权方式分派歧义。
 
 成功响应：
 
@@ -364,6 +390,10 @@ authorization_redirect_uri = "https://knowledge.example/warehouse/authorize/call
 
 client secret 只保存在 Knowledge 服务端配置，不进入 Web bundle、API 响应或日志。当前 `warehouse_app_id` 用于资产路径命名，不能兼作 OAuth client ID。
 
+Warehouse 部署模板需要设置 `integrations.public_url`，登记 `knowledge` client 的名称、secret SHA-256 摘要、固定 redirect URI 和允许 scopes。Warehouse 不保存明文 client secret。`WAREHOUSE_INTEGRATION_EXCHANGE_MASTER_KEY` 提供独立的 base64 编码 AES-256 key，用于加密批准重试响应和 10 分钟内的 code exchange 响应。该密钥不能使用 Tool credential secret hash，也不能复用其他服务的 JWT key。
+
+部署时可用 `openssl rand -base64 32` 生成独立 master key。将 Knowledge 服务端使用的 client secret 输入 `printf '%s' "$KNOWLEDGE_OAUTH_CLIENT_SECRET" | openssl dgst -sha256 -binary | base64`，把输出填入 Warehouse 模板的 `secret_hash`。不要把明文 client secret 或 master key 提交到仓库。
+
 Knowledge 的本地授权记录至少保存：用户钱包、知识库 ID、Warehouse authorization ID、Tool credential ID、加密 secret、已批准的 scopes、路径前缀、到期时间和本地状态。授权记录按知识库和用户隔离，不能继续使用当前按钱包唯一的一条 Tool credential 模型。
 
 待授权请求需保存随机 `state`、PKCE verifier、请求 scopes、幂等键和过期时间。PKCE verifier 仅保存在后端，并在授权完成、拒绝或过期后清除。
@@ -381,7 +411,7 @@ Knowledge 的本地授权记录至少保存：用户钱包、知识库 ID、Ware
 
 ## 8. 当前阻塞与验收
 
-当前 Warehouse 具备用户自助创建 Tool credential 的接口，但尚无本文定义的跨应用授权请求、Warehouse 用户批准页和一次性授权码交换 API。因此 Knowledge 不能仅靠自身改动完成此流程。
+跨应用授权代码已在 Knowledge 和 Warehouse 本地实现，API 定义已写入两边 OpenAPI。Warehouse 独立和集群模式都注册授权路由。Knowledge 回调页通过 `state` 完成关联，不向浏览器提供授权记录 ID、PKCE verifier 或 Tool secret。合并、配置登记和部署尚未完成，当前不能视为生产已上线。
 
 上线前必须验证：
 

@@ -29,6 +29,7 @@ from knowledge.api.routes_service_search import router as service_search_router
 from knowledge.api.routes_sources import router as sources_router
 from knowledge.api.routes_tasks import router as tasks_router
 from knowledge.api.routes_warehouse import router as warehouse_router, tool_router as warehouse_tool_router
+from knowledge.api.routes_warehouse_authorizations import router as warehouse_authorizations_router
 from knowledge.core.settings import get_settings
 from knowledge.api.errors import (
     REQUEST_ID_PATTERN,
@@ -290,6 +291,7 @@ app.include_router(agent_runs_router)
 app.include_router(analysis_runs_router)
 app.include_router(warehouse_router)
 app.include_router(warehouse_tool_router)
+app.include_router(warehouse_authorizations_router)
 app.include_router(tasks_router)
 app.include_router(documents_router)
 app.include_router(evidence_router)

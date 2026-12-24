@@ -12,6 +12,7 @@ import { ProductionPage } from "../features/production/ProductionPage";
 import { ReleasePage } from "../features/release/ReleasePage";
 import { SearchPage } from "../features/search/SearchPage";
 import { WarehousePage } from "../features/warehouse/WarehousePage";
+import { WarehouseAuthorizationCallbackPage } from "../features/warehouse/WarehouseAuthorizationCallbackPage";
 import { AppShell } from "./AppShell";
 import { RequireAuth } from "./RequireAuth";
 import { RequireAdmin } from "./RequireAdmin";
@@ -42,6 +43,7 @@ export const routes: RouteObject[] = [
             ],
           },
           { path: "warehouse", element: <WarehousePage /> },
+          { path: "warehouse/authorize/callback", element: <WarehouseAuthorizationCallbackPage /> },
           { path: "runs", element: <RunsPage /> },
           {
             element: <RequireAdmin />,

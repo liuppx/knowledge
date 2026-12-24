@@ -11,6 +11,7 @@ class SourceCreateRequest(BaseModel):
     scope_type: str = "directory"
     enabled: bool = True
     missing_policy: str = "mark_missing"
+    warehouse_authorization_id: str | None = None
 
 
 class SourceRead(BaseModel):
@@ -22,6 +23,7 @@ class SourceRead(BaseModel):
     enabled: bool
     sync_status: str
     missing_policy: str
+    warehouse_authorization_id: str | None = None
     last_seen_at: datetime | None = None
     last_synced_at: datetime | None = None
     created_at: datetime

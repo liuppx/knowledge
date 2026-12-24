@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from knowledge.core.settings import get_settings
-from knowledge.models import SourceBinding, WarehouseAccessCredential, WarehouseToolCredential
+from knowledge.models import Source, SourceBinding, WarehouseAccessCredential, WarehouseAuthorization, WarehouseToolCredential
 from knowledge.ports.storage import AssetAccessContext
 from knowledge.adapters.warehouse_tool import WarehouseToolAuthorization
 from knowledge.services.warehouse import WarehouseGateway, WarehouseRequestAuth, build_warehouse_gateway
@@ -27,21 +27,38 @@ REVOKED_LOCAL_CREDENTIAL_STATUS = "revoked_local"
 
 @dataclass
 class ResolvedWarehouseAccess:
-    auth: WarehouseRequestAuth
-    credential: WarehouseAccessCredential
+    auth: WarehouseRequestAuth | None
+    credential: WarehouseAccessCredential | None
     binding: SourceBinding | None = None
     tool_credential: WarehouseToolCredential | None = None
+    authorization_record: WarehouseAuthorization | None = None
+    authorization_path: str | None = None
 
 
 class WarehouseAccessService:
-    def __init__(self, warehouse_gateway: WarehouseGateway | None = None) -> None:
-        self.settings = get_settings()
+    def __init__(self, warehouse_gateway: WarehouseGateway | None = None, *, settings=None) -> None:
+        self.settings = settings or get_settings()
         self.fernet = Fernet(self.settings.token_encryption_secret.encode("utf-8"))
         self.warehouse_gateway = warehouse_gateway or build_warehouse_gateway()
 
     def asset_context(self, wallet_address: str, resolved: ResolvedWarehouseAccess) -> AssetAccessContext:
         """Convert a Knowledge-resolved credential into an adapter context."""
         tool_credential = resolved.tool_credential
+        authorization_record = resolved.authorization_record
+        if authorization_record is not None:
+            if authorization_record.status != "active" or authorization_record.expires_at is None or authorization_record.expires_at <= utc_now():
+                raise ValueError("Warehouse authorization is not active")
+            authorized_path = resolved.authorization_path or (resolved.binding.source_path if resolved.binding else "")
+            if not authorized_path and authorization_record.path_prefixes:
+                authorized_path = authorization_record.path_prefixes[0]
+            credential_root = self._authorization_root_for_path(authorization_record, authorized_path)
+            if credential_root is None:
+                raise ValueError("Warehouse authorization does not cover the resolved asset root")
+            return AssetAccessContext(
+                owner_id=wallet_address.lower(),
+                authorization=WarehouseToolAuthorization(self._authorization_secret(authorization_record)),
+                credential_root=credential_root,
+            )
         if tool_credential is not None:
             if not any(
                 normalize_warehouse_path(resolved.credential.root_path) == normalize_warehouse_path(prefix)
@@ -212,12 +229,26 @@ class WarehouseAccessService:
         return normalized_path == credential_root or normalized_path.startswith(f"{credential_root}/")
 
     def resolve_binding_read_access(self, db: Session, wallet_address: str, binding: SourceBinding) -> ResolvedWarehouseAccess:
+        if binding.warehouse_authorization_id:
+            authorization = self._get_active_authorization(db, wallet_address, binding.warehouse_authorization_id, binding.kb_id, binding.source_path)
+            return ResolvedWarehouseAccess(auth=None, credential=None, binding=binding, authorization_record=authorization, authorization_path=binding.source_path)
         if binding.credential_id is None:
             raise ValueError(f"binding {binding.id} is missing credential_id")
         credential = self.get_read_credential(db, wallet_address, int(binding.credential_id))
         if not self.credential_covers_path(credential, binding.source_path):
             raise ValueError(f"binding path exceeds credential scope: {binding.source_path}")
         return self._resolved_access(db, credential, binding=binding)
+
+    def resolve_authorization_access(
+        self,
+        db: Session,
+        wallet_address: str,
+        kb_id: int,
+        authorization_id: str,
+        path: str,
+    ) -> ResolvedWarehouseAccess:
+        authorization = self._get_active_authorization(db, wallet_address, authorization_id, kb_id, path)
+        return ResolvedWarehouseAccess(auth=None, credential=None, authorization_record=authorization, authorization_path=path)
 
     def resolve_explicit_access(
         self,
@@ -274,7 +305,13 @@ class WarehouseAccessService:
         explicit_credential_id: int | None = None,
         allow_write_fallback: bool = False,
     ) -> ResolvedWarehouseAccess:
-        normalized_path = ensure_current_app_path(path, "path", self.settings)
+        normalized_path = normalize_warehouse_path(path)
+        authorized = self._authorized_access_for_path(db, wallet_address, kb_id, normalized_path, preferred_binding_ids=preferred_binding_ids)
+        if authorized is not None:
+            return authorized
+        if normalized_path.startswith("/personal/"):
+            raise ValueError(f"Warehouse authorization does not cover asset path: {normalized_path}")
+        normalized_path = ensure_current_app_path(normalized_path, "path", self.settings)
         explicit = self.resolve_explicit_access(db, wallet_address, normalized_path, explicit_credential_id)
         if explicit is not None:
             return explicit
@@ -301,7 +338,7 @@ class WarehouseAccessService:
             select(SourceBinding)
             .where(SourceBinding.kb_id == kb_id)
             .where(SourceBinding.enabled.is_(True))
-            .where(SourceBinding.credential_id.is_not(None))
+            .where((SourceBinding.credential_id.is_not(None)) | (SourceBinding.warehouse_authorization_id.is_not(None)))
         )
         if preferred_binding_ids:
             stmt = stmt.where(SourceBinding.id.in_(preferred_binding_ids))
@@ -369,11 +406,91 @@ class WarehouseAccessService:
         return False, None
 
     def mark_access_success(self, resolved: ResolvedWarehouseAccess) -> None:
-        resolved.credential.last_used_at = utc_now()
-        resolved.credential.status = ACTIVE_CREDENTIAL_STATUS
+        if resolved.authorization_record is not None:
+            resolved.authorization_record.last_used_at = utc_now()
+            return
+        if resolved.credential is not None:
+            resolved.credential.last_used_at = utc_now()
+            resolved.credential.status = ACTIVE_CREDENTIAL_STATUS
 
     def mark_access_invalid(self, resolved: ResolvedWarehouseAccess) -> None:
-        resolved.credential.status = INVALID_CREDENTIAL_STATUS
+        if resolved.authorization_record is not None:
+            resolved.authorization_record.status = "invalid"
+        elif resolved.credential is not None:
+            resolved.credential.status = INVALID_CREDENTIAL_STATUS
+
+    def _authorized_access_for_path(
+        self,
+        db: Session,
+        wallet_address: str,
+        kb_id: int,
+        path: str,
+        *,
+        preferred_binding_ids: list[int] | None = None,
+    ) -> ResolvedWarehouseAccess | None:
+        normalized = normalize_warehouse_path(path)
+        bindings = list(db.scalars(
+            select(SourceBinding)
+            .where(SourceBinding.kb_id == kb_id)
+            .where(SourceBinding.enabled.is_(True))
+            .where(SourceBinding.warehouse_authorization_id.is_not(None))
+        ).all())
+        if preferred_binding_ids is not None:
+            bindings = [binding for binding in bindings if binding.id in preferred_binding_ids]
+        for binding in sorted(bindings, key=lambda row: len(normalize_warehouse_path(row.source_path)), reverse=True):
+            prefix = normalize_warehouse_path(binding.source_path)
+            in_binding = normalized == prefix or (binding.scope_type == "directory" and normalized.startswith(f"{prefix}/"))
+            if in_binding:
+                authorization = self._get_active_authorization(db, wallet_address, binding.warehouse_authorization_id, kb_id, normalized)
+                return ResolvedWarehouseAccess(auth=None, credential=None, binding=binding, authorization_record=authorization, authorization_path=normalized)
+        sources = [] if preferred_binding_ids is not None else list(db.scalars(
+            select(Source)
+            .where(Source.kb_id == kb_id)
+            .where(Source.enabled.is_(True))
+            .where(Source.warehouse_authorization_id.is_not(None))
+        ).all())
+        for source in sorted(sources, key=lambda row: len(normalize_warehouse_path(row.source_path)), reverse=True):
+            prefix = normalize_warehouse_path(source.source_path)
+            in_source = normalized == prefix or (source.scope_type == "directory" and normalized.startswith(f"{prefix}/"))
+            if in_source:
+                authorization = self._get_active_authorization(db, wallet_address, source.warehouse_authorization_id, kb_id, normalized)
+                return ResolvedWarehouseAccess(auth=None, credential=None, authorization_record=authorization, authorization_path=normalized)
+        return None
+
+    def _get_active_authorization(self, db: Session, wallet_address: str, authorization_id: str, kb_id: int, path: str) -> WarehouseAuthorization:
+        authorization = db.scalar(
+            select(WarehouseAuthorization)
+            .where(WarehouseAuthorization.id == authorization_id)
+            .where(WarehouseAuthorization.owner_wallet_address == wallet_address.lower())
+            .where(WarehouseAuthorization.kb_id == kb_id)
+        )
+        if authorization is None or authorization.status != "active" or authorization.expires_at is None or authorization.expires_at <= utc_now():
+            raise ValueError("Warehouse authorization is not active")
+        if "asset:read" not in (authorization.scopes or []) or not self._authorization_covers_path(authorization, path):
+            raise ValueError(f"Warehouse authorization does not cover asset path: {path}")
+        return authorization
+
+    @staticmethod
+    def _authorization_covers_path(authorization: WarehouseAuthorization, path: str) -> bool:
+        normalized = normalize_warehouse_path(path)
+        if not normalized.startswith("/personal/") or "\\" in normalized or "//" in normalized or any(segment in {".", ".."} for segment in normalized.split("/")):
+            return False
+        return any(normalized == normalize_warehouse_path(prefix) or normalized.startswith(f"{normalize_warehouse_path(prefix)}/") for prefix in authorization.path_prefixes or [])
+
+    @classmethod
+    def _authorization_root_for_path(cls, authorization: WarehouseAuthorization, path: str) -> str | None:
+        normalized = normalize_warehouse_path(path)
+        if not cls._authorization_covers_path(authorization, normalized):
+            return None
+        matching = [
+            normalize_warehouse_path(prefix)
+            for prefix in authorization.path_prefixes or []
+            if normalized == normalize_warehouse_path(prefix) or normalized.startswith(f"{normalize_warehouse_path(prefix)}/")
+        ]
+        return max(matching, key=len) if matching else None
+
+    def _authorization_secret(self, authorization: WarehouseAuthorization) -> str:
+        return self.fernet.decrypt(authorization.encrypted_secret.encode("utf-8")).decode("utf-8")
 
     @staticmethod
     def is_auth_error(exc: Exception) -> bool:

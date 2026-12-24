@@ -7867,6 +7867,635 @@ paths:
         requests: 120
         window_seconds: 60
         scope: wallet address when authenticated, client IP otherwise
+  /api/v2/public/knowledge/{kbid}/warehouse/authorizations:
+    post:
+      tags:
+      - warehouse_authorizations
+      summary: Create Warehouse Authorization
+      operationId: create_warehouse_authorization_api_v2_public_knowledge__kbid__warehouse_authorizations_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: kbid
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          title: Kbid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 8
+          maxLength: 128
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WarehouseAuthorizationCreateRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WarehouseAuthorizationCreateResponse'
+        '422':
+          description: Request validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Invalid argument
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '410':
+          description: Gone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Payload too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-api-category: public
+      x-authentication:
+        type: bearer
+        description: A Knowledge access token for the current wallet is required.
+      x-rate-limit:
+        requests: 120
+        window_seconds: 60
+        scope: wallet address when authenticated, client IP otherwise
+    get:
+      tags:
+      - warehouse_authorizations
+      summary: List Warehouse Authorizations
+      operationId: list_warehouse_authorizations_api_v2_public_knowledge__kbid__warehouse_authorizations_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: kbid
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          title: Kbid
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Page Size
+      - name: page_token
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 128
+          - type: 'null'
+          title: Page Token
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WarehouseAuthorizationListResponse'
+        '422':
+          description: Request validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Invalid argument
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '410':
+          description: Gone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Payload too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-api-category: public
+      x-authentication:
+        type: bearer
+        description: A Knowledge access token for the current wallet is required.
+      x-rate-limit:
+        requests: 120
+        window_seconds: 60
+        scope: wallet address when authenticated, client IP otherwise
+  /api/v2/public/knowledge/{kbid}/warehouse/authorizations/{authorizationid}:
+    get:
+      tags:
+      - warehouse_authorizations
+      summary: Get Warehouse Authorization
+      operationId: get_warehouse_authorization_api_v2_public_knowledge__kbid__warehouse_authorizations__authorizationid__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: kbid
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          title: Kbid
+      - name: authorizationid
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 8
+          maxLength: 64
+          title: Authorizationid
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WarehouseAuthorizationRead'
+        '422':
+          description: Request validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Invalid argument
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '410':
+          description: Gone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Payload too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-api-category: public
+      x-authentication:
+        type: bearer
+        description: A Knowledge access token for the current wallet is required.
+      x-rate-limit:
+        requests: 120
+        window_seconds: 60
+        scope: wallet address when authenticated, client IP otherwise
+  /api/v2/public/knowledge/{kbid}/warehouse/authorizations/{authorizationid}:revoke:
+    post:
+      tags:
+      - warehouse_authorizations
+      summary: Revoke Warehouse Authorization
+      operationId: revoke_warehouse_authorization_api_v2_public_knowledge__kbid__warehouse_authorizations__authorizationid__revoke_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: kbid
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          title: Kbid
+      - name: authorizationid
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 8
+          maxLength: 64
+          title: Authorizationid
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WarehouseAuthorizationRead'
+        '422':
+          description: Request validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Invalid argument
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '410':
+          description: Gone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Payload too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-api-category: public
+      x-authentication:
+        type: bearer
+        description: A Knowledge access token for the current wallet is required.
+      x-rate-limit:
+        requests: 120
+        window_seconds: 60
+        scope: wallet address when authenticated, client IP otherwise
+  /api/v2/public/warehouse/authorizations:complete:
+    post:
+      tags:
+      - warehouse_authorizations
+      summary: Complete Warehouse Authorization
+      operationId: complete_warehouse_authorization_api_v2_public_warehouse_authorizations_complete_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 8
+          maxLength: 128
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WarehouseAuthorizationCompleteRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WarehouseAuthorizationCompleteResponse'
+        '422':
+          description: Request validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Invalid argument
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '410':
+          description: Gone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Payload too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-api-category: public
+      x-authentication:
+        type: bearer
+        description: A Knowledge access token for the current wallet is required.
+      x-rate-limit:
+        requests: 120
+        window_seconds: 60
+        scope: wallet address when authenticated, client IP otherwise
   /api/v2/public/knowledge/{kbid}/tasks:import:
     post:
       tags:
@@ -24953,6 +25582,13 @@ components:
           - type: integer
           - type: 'null'
           title: Credential Id
+        warehouse_authorization_id:
+          anyOf:
+          - type: string
+            maxLength: 64
+            minLength: 8
+          - type: 'null'
+          title: Warehouse Authorization Id
       type: object
       required:
       - source_path
@@ -24979,6 +25615,11 @@ components:
           - type: integer
           - type: 'null'
           title: Credential Id
+        warehouse_authorization_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Warehouse Authorization Id
         credential_kind:
           anyOf:
           - type: string
@@ -25096,6 +25737,11 @@ components:
           type: string
           title: Missing Policy
           default: mark_missing
+        warehouse_authorization_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Warehouse Authorization Id
       type: object
       required:
       - source_path
@@ -25201,6 +25847,11 @@ components:
         missing_policy:
           type: string
           title: Missing Policy
+        warehouse_authorization_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Warehouse Authorization Id
         last_seen_at:
           anyOf:
           - type: string
@@ -25930,6 +26581,197 @@ components:
       - session_id
       - presentation
       title: WalletIdentityLoginVerifyRequest
+    WarehouseAuthorizationCompleteRequest:
+      properties:
+        state:
+          type: string
+          maxLength: 128
+          minLength: 22
+          title: State
+        authorization_code:
+          anyOf:
+          - type: string
+            maxLength: 512
+            minLength: 1
+          - type: 'null'
+          title: Authorization Code
+        error:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Error
+      type: object
+      required:
+      - state
+      title: WarehouseAuthorizationCompleteRequest
+    WarehouseAuthorizationCompleteResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+        knowledge_base_id:
+          type: integer
+          title: Knowledge Base Id
+        status:
+          type: string
+          title: Status
+        scopes:
+          items:
+            type: string
+          type: array
+          title: Scopes
+        path_prefixes:
+          items:
+            type: string
+          type: array
+          title: Path Prefixes
+        expires_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Expires At
+      type: object
+      required:
+      - id
+      - knowledge_base_id
+      - status
+      title: WarehouseAuthorizationCompleteResponse
+    WarehouseAuthorizationCreateRequest:
+      properties:
+        scopes:
+          items:
+            type: string
+            enum:
+            - asset:read
+            - asset:write
+          type: array
+          maxItems: 2
+          minItems: 1
+          title: Scopes
+        expires_in:
+          type: integer
+          enum:
+          - 86400
+          - 604800
+          - 2592000
+          title: Expires In
+          default: 2592000
+      type: object
+      required:
+      - scopes
+      title: WarehouseAuthorizationCreateRequest
+    WarehouseAuthorizationCreateResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+        status:
+          type: string
+          title: Status
+        requested_scopes:
+          items:
+            type: string
+          type: array
+          title: Requested Scopes
+        authorization_url:
+          type: string
+          title: Authorization Url
+        expires_at:
+          type: string
+          format: date-time
+          title: Expires At
+        max_expires_at:
+          type: string
+          format: date-time
+          title: Max Expires At
+      type: object
+      required:
+      - id
+      - status
+      - requested_scopes
+      - authorization_url
+      - expires_at
+      - max_expires_at
+      title: WarehouseAuthorizationCreateResponse
+    WarehouseAuthorizationListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/WarehouseAuthorizationRead'
+          type: array
+          title: Items
+        next_page_token:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Page Token
+      type: object
+      required:
+      - items
+      title: WarehouseAuthorizationListResponse
+    WarehouseAuthorizationRead:
+      properties:
+        id:
+          type: string
+          title: Id
+        knowledge_base_id:
+          type: integer
+          title: Knowledge Base Id
+        status:
+          type: string
+          title: Status
+        requested_scopes:
+          items:
+            type: string
+          type: array
+          title: Requested Scopes
+        scopes:
+          items:
+            type: string
+          type: array
+          title: Scopes
+        path_prefixes:
+          items:
+            type: string
+          type: array
+          title: Path Prefixes
+        warehouse_authorization_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Warehouse Authorization Id
+        warehouse_credential_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Warehouse Credential Id
+        request_expires_at:
+          type: string
+          format: date-time
+          title: Request Expires At
+        expires_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Expires At
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - knowledge_base_id
+      - status
+      - requested_scopes
+      - scopes
+      - path_prefixes
+      - request_expires_at
+      - created_at
+      title: WarehouseAuthorizationRead
     WarehouseBootstrapChallengeResponse:
       properties:
         wallet_address:

@@ -36,6 +36,7 @@ from knowledge.models.entities import (
     WalletUser,
     WarehouseAccessCredential,
     WarehouseToolCredential,
+    WarehouseAuthorization,
     WorkerStatus,
 )
 from knowledge.models.ontology import (
@@ -91,6 +92,7 @@ __all__ = [
     "WalletUser",
     "WarehouseAccessCredential",
     "WarehouseToolCredential",
+    "WarehouseAuthorization",
     "WorkerStatus",
     "OntologyConflictResolution",
     "OntologyAssertion",
