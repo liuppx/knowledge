@@ -388,9 +388,9 @@ oauth_client_secret = ""
 authorization_redirect_uri = "https://knowledge.example/warehouse/authorize/callback"
 ```
 
-client secret 只保存在 Knowledge 服务端配置，不进入 Web bundle、API 响应或日志。当前 `warehouse_app_id` 用于资产路径命名，不能兼作 OAuth client ID。
+client secret 只保存在 Knowledge 服务端配置，不进入 Web bundle、API 响应或日志。生产部署时，Knowledge 的配置位于 `/opt/deploy/knowledge/knowledge.toml`。当前 `warehouse_app_id` 用于资产路径命名，不能兼作 OAuth client ID。
 
-Warehouse 部署模板需要设置 `integrations.public_url`，登记 `knowledge` client 的名称、secret SHA-256 摘要、固定 redirect URI 和允许 scopes。Warehouse 不保存明文 client secret。`WAREHOUSE_INTEGRATION_EXCHANGE_MASTER_KEY` 提供独立的 base64 编码 AES-256 key，用于加密批准重试响应和 10 分钟内的 code exchange 响应。该密钥不能使用 Tool credential secret hash，也不能复用其他服务的 JWT key。
+Warehouse 的配置位于 `/opt/deploy/warehouse/config.yaml`，需要设置 `integrations.public_url`，登记 `knowledge` client 的名称、secret SHA-256 摘要、固定 redirect URI 和允许 scopes，并配置 `integrations.exchange_master_key`。Warehouse 不保存明文 client secret。这个字段使用独立的 base64 编码 AES-256 key，用于加密批准重试响应和 10 分钟内的 code exchange 响应。该密钥不能使用 Tool credential secret hash，也不能复用其他服务的 JWT key。密钥属于 Warehouse 自身配置，生产 `config.yaml` 应限制为服务运行用户可读，建议权限为 `0600`，并在升级时保持原值。
 
 部署时可用 `openssl rand -base64 32` 生成独立 master key。将 Knowledge 服务端使用的 client secret 输入 `printf '%s' "$KNOWLEDGE_OAUTH_CLIENT_SECRET" | openssl dgst -sha256 -binary | base64`，把输出填入 Warehouse 模板的 `secret_hash`。不要把明文 client secret 或 master key 提交到仓库。
 
