@@ -13,7 +13,7 @@ from knowledge.services.filetypes import infer_file_type
 from knowledge.services.source_connectors import build_source_connector, build_source_connector_for_type
 from knowledge.services.warehouse import WarehouseFileEntry, WarehouseGateway, build_warehouse_gateway
 from knowledge.services.warehouse_access import ResolvedWarehouseAccess, WarehouseAccessService
-from knowledge.services.warehouse_scope import ensure_current_app_path, normalize_warehouse_path, warehouse_app_root
+from knowledge.services.warehouse_scope import ensure_current_app_path, is_current_app_path, normalize_authorized_path, normalize_warehouse_path, warehouse_app_root
 
 
 class SourcePathMissingError(Exception):
@@ -58,7 +58,7 @@ class AssetInventoryService:
         if connector is not None:
             return self._list_connector_asset_snapshots(connector, source_path, scope_type)
 
-        normalized_source_path = self._normalize_source_path(db, wallet_address, source_path, kb_id)
+        normalized_source_path = self._normalize_source_path(source_path, kb_id)
         normalized_scope_type = str(scope_type or "directory").strip().lower() or "directory"
         exists, entry_type = self.path_exists(db, wallet_address, normalized_source_path, kb_id=kb_id)
         if not exists:
@@ -94,7 +94,7 @@ class AssetInventoryService:
                 return True, assets[0].entry_type
             return True, "directory"
 
-        normalized_path = self._normalize_source_path(db, wallet_address, path, kb_id)
+        normalized_path = self._normalize_source_path(path, kb_id)
         app_root = warehouse_app_root(self.settings)
         if kb_id is None:
             resolved = self.warehouse_access_service.resolve_write_access(db, wallet_address, normalized_path)
@@ -164,7 +164,7 @@ class AssetInventoryService:
         path: str,
         kb_id: int | None = None,
     ) -> ResolvedWarehouseAccess:
-        normalized_path = self._normalize_source_path(db, wallet_address, path, kb_id)
+        normalized_path = self._normalize_source_path(path, kb_id)
         if kb_id is None:
             return self.warehouse_access_service.resolve_write_access(db, wallet_address, normalized_path)
         return self.warehouse_access_service.resolve_path_read_access(
@@ -175,18 +175,10 @@ class AssetInventoryService:
             allow_write_fallback=True,
         )
 
-    def _normalize_source_path(self, db: Session, wallet_address: str, path: str, kb_id: int | None) -> str:
-        if kb_id is not None:
-            from knowledge.services.warehouse_scope import normalize_warehouse_path
-
-            normalized = normalize_warehouse_path(path)
-            if normalized.startswith("/personal/"):
-                return normalized
-            try:
-                self.warehouse_access_service.resolve_path_read_access(db, wallet_address, kb_id, normalized)
-                return normalized
-            except ValueError:
-                pass
+    def _normalize_source_path(self, path: str, kb_id: int | None) -> str:
+        # Knowledge-base reads resolve the actual grant in resolve_path_read_access.
+        if kb_id is not None and not is_current_app_path(path, self.settings):
+            return normalize_authorized_path(path)
         return ensure_current_app_path(path, "source_path", self.settings)
 
     def _browse_with_resolved_access(

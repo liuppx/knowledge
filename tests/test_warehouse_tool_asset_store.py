@@ -170,3 +170,15 @@ def test_tool_adapter_rejects_truncated_read_results():
     with pytest.raises(AssetStoreError) as raised:
         store.read(context, "/apps/knowledge/large.csv")
     assert raised.value.code == "too_large"
+
+
+@pytest.mark.parametrize("directory", ["/apps/chat/docs", "/services/reports/", "/personal/notes"])
+def test_list_requests_children_of_the_directory(directory):
+    def handler(request):
+        body = json.loads(request.content)
+        assert body["name"] == "warehouse.object.list"
+        assert body["arguments"] == {"prefix": directory.rstrip("/") + "/", "delimiter": "/"}
+        return httpx.Response(200, json={"result": {"objects": [], "prefixes": []}})
+
+    store, context = make_store(handler)
+    assert store.list(context, directory) == []

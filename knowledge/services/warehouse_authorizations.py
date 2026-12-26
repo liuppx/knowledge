@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from knowledge.core.settings import Settings, get_settings
 from knowledge.models import KnowledgeBase, WarehouseAuthorization
+from knowledge.services.warehouse_scope import normalize_authorized_path
 from knowledge.utils.time import utc_now
 
 
@@ -128,8 +129,9 @@ class WarehouseAuthorizationService:
         try:
             response = self._request(
                 "POST",
-                "/api/v1/public/integrations/authorizations",
+                "/api/v2/public/integrations/authorizations",
                 json={
+                    "appId": self.settings.warehouse_oauth_client_id,
                     "redirectUri": self.settings.warehouse_authorization_redirect_uri,
                     "state": state,
                     "codeChallenge": challenge,
@@ -143,8 +145,9 @@ class WarehouseAuthorizationService:
             authorization_url = str(response.get("authorizationUrl") or "")
             if not authorization_url or not self._is_warehouse_url(authorization_url):
                 raise WarehouseAuthorizationError(502, "SERVICE_UNAVAILABLE", "Warehouse returned an invalid authorization URL")
-            if not response.get("requestId") or not response.get("expiresAt") or not response.get("maxExpiresAt"):
+            if not response.get("id") or not response.get("requestId") or not response.get("expiresAt") or not response.get("maxExpiresAt"):
                 raise WarehouseAuthorizationError(502, "SERVICE_UNAVAILABLE", "Warehouse returned an incomplete authorization request")
+            local.warehouse_authorization_id = str(response["id"])
             local.warehouse_request_id = str(response["requestId"])
             local.authorization_url = authorization_url
             local.request_expires_at = self._parse_datetime(response["expiresAt"])
@@ -206,30 +209,45 @@ class WarehouseAuthorizationService:
         try:
             response = self._request(
                 "POST",
-                "/api/v1/public/integrations/codes:exchange",
+                "/api/v2/public/integrations/codes:exchange",
                 json={
                     "code": authorization_code,
+                    "appId": self.settings.warehouse_oauth_client_id,
                     "redirectUri": self.settings.warehouse_authorization_redirect_uri,
                     "codeVerifier": verifier,
                 },
                 headers={"Idempotency-Key": local.complete_idempotency_key, "X-Request-ID": request_id},
                 expected=(200,),
             )
-            returned_scopes = sorted(set(str(item) for item in response.get("scopes", [])))
-            returned_paths = sorted(set(str(item) for item in response.get("pathPrefixes", [])))
+            raw_scopes = response.get("scopes")
+            if not isinstance(raw_scopes, list) or not all(isinstance(item, str) for item in raw_scopes):
+                raise WarehouseAuthorizationError(502, "SERVICE_UNAVAILABLE", "Warehouse returned invalid scopes")
+            returned_scopes = sorted(set(raw_scopes))
+            returned_paths = response.get("pathPrefixes")
             if not returned_scopes or not set(returned_scopes).issubset(set(local.requested_scopes)) or not returned_paths:
                 raise WarehouseAuthorizationError(502, "SERVICE_UNAVAILABLE", "Warehouse returned an authorization outside the requested scope")
             credential_id = str(response.get("credentialId") or "")
             secret = str(response.get("secret") or "")
             remote_authorization_id = str(response.get("authorizationId") or "")
+            if remote_authorization_id != local.warehouse_authorization_id:
+                raise WarehouseAuthorizationError(502, "SERVICE_UNAVAILABLE", "Warehouse returned a different authorization")
             if not credential_id or not secret or not remote_authorization_id or not response.get("expiresAt"):
                 raise WarehouseAuthorizationError(502, "SERVICE_UNAVAILABLE", "Warehouse returned an incomplete Tool credential")
-            if any(not self._valid_personal_path(path) for path in returned_paths):
-                raise WarehouseAuthorizationError(502, "SERVICE_UNAVAILABLE", "Warehouse returned an invalid asset path")
+            try:
+                if not isinstance(returned_paths, list) or len(returned_paths) > 20:
+                    raise ValueError("invalid directory list")
+                returned_paths = sorted(normalize_authorized_path(path) for path in returned_paths)
+                if any(
+                    child == root or child.startswith(root + "/")
+                    for index, root in enumerate(returned_paths)
+                    for child in returned_paths[index + 1:]
+                ):
+                    raise ValueError("overlapping directories")
+            except ValueError as exc:
+                raise WarehouseAuthorizationError(502, "SERVICE_UNAVAILABLE", "Warehouse returned an invalid asset path") from exc
             expires_at = self._parse_datetime(response.get("expiresAt"))
             if expires_at <= utc_now() or (local.max_expires_at is not None and expires_at > local.max_expires_at + timedelta(seconds=5)):
                 raise WarehouseAuthorizationError(502, "SERVICE_UNAVAILABLE", "Warehouse returned an invalid credential expiry")
-            local.warehouse_authorization_id = remote_authorization_id
             local.warehouse_credential_id = credential_id
             local.encrypted_secret = self._encrypt(secret)
             local.scopes = returned_scopes
@@ -289,26 +307,28 @@ class WarehouseAuthorizationService:
         item = self.get(db, wallet_address, kb_id, authorization_id)
         if item.status == "revoked":
             return item
-        item.status = "revoked"
+        # Stop local reads before the remote call. Preserve the encrypted
+        # credential only as long as we need it to retry this grant's revocation.
         item.encrypted_state = ""
         item.encrypted_code_verifier = ""
+        if item.warehouse_authorization_id and item.encrypted_secret:
+            item.status = "revocation_pending"
+            item.updated_at = utc_now()
+            db.commit()
+            db.refresh(item)
+            result = self._request(
+                "POST",
+                f"/api/v2/public/integrations/clients/authorizations/{item.warehouse_authorization_id}:revoke",
+                headers={"X-Request-ID": request_id, "Authorization": f"Bearer {self._decrypt(item.encrypted_secret)}"},
+                expected=(200,),
+            )
+            if result.get("id") != item.warehouse_authorization_id or result.get("status") != "revoked":
+                raise WarehouseAuthorizationError(503, "SERVICE_UNAVAILABLE", "Warehouse did not confirm revocation")
+        item.status = "revoked"
         item.encrypted_secret = ""
         item.updated_at = utc_now()
         db.commit()
         db.refresh(item)
-        if item.warehouse_authorization_id:
-            try:
-                self._request(
-                    "POST",
-                    f"/api/v1/public/integrations/clients/authorizations/{item.warehouse_authorization_id}:revoke",
-                    headers={"X-Request-ID": request_id},
-                    expected=(200, 404),
-                )
-            except WarehouseAuthorizationError:
-                item.status = "revocation_pending"
-                item.updated_at = utc_now()
-                db.commit()
-                raise
         return item
 
     def secret(self, item: WarehouseAuthorization) -> str:
@@ -325,7 +345,6 @@ class WarehouseAuthorizationService:
                 f"{base_url}{path}",
                 json=json,
                 headers=request_headers,
-                auth=(self.settings.warehouse_oauth_client_id, self.settings.warehouse_oauth_client_secret),
             )
         except (httpx.TimeoutException, httpx.NetworkError) as exc:
             raise WarehouseAuthorizationError(503, "SERVICE_UNAVAILABLE", "Warehouse authorization service is unavailable") from exc
@@ -344,7 +363,7 @@ class WarehouseAuthorizationService:
         return payload
 
     def _require_client_config(self) -> None:
-        if not self.settings.warehouse_oauth_client_id or not self.settings.warehouse_oauth_client_secret or not self.settings.warehouse_authorization_redirect_uri:
+        if not self.settings.warehouse_oauth_client_id or not self.settings.warehouse_authorization_redirect_uri:
             raise WarehouseAuthorizationError(503, "SERVICE_UNAVAILABLE", "Warehouse application authorization is not configured")
         api_origin = urlparse(self.settings.warehouse_api_base_url or self.settings.warehouse_base_url)
         if not self._secure_origin(api_origin):
@@ -409,8 +428,3 @@ class WarehouseAuthorizationService:
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=timezone.utc)
         return parsed.astimezone(timezone.utc).replace(tzinfo=None)
-
-    @staticmethod
-    def _valid_personal_path(value: str) -> bool:
-        normalized = "/" + str(value).strip().lstrip("/")
-        return normalized.startswith("/personal/") and "\\" not in normalized and "//" not in normalized and not any(segment in {".", ".."} for segment in normalized.split("/"))

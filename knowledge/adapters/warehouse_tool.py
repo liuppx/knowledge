@@ -30,7 +30,7 @@ class WarehouseToolAssetStore:
         self.client = client or httpx.Client(timeout=httpx.Timeout(30.0, read=60.0, write=30.0))
 
     def list(self, context: AssetAccessContext, prefix: str) -> list[AssetEntry]:
-        result = self._call(context, "warehouse.object.list", {"prefix": prefix, "delimiter": "/"})
+        result = self._call(context, "warehouse.object.list", {"prefix": prefix.rstrip("/") + "/", "delimiter": "/"})
         entries = [self._entry(row, "file") for row in result.get("objects", [])]
         entries.extend(
             AssetEntry(

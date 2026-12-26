@@ -122,7 +122,6 @@ class Settings(BaseSettings):
     warehouse_apps_prefix: str = "/apps"
     warehouse_mock_root: str = str(_PROJECT_ROOT / ".mock_warehouse")
     warehouse_oauth_client_id: str = ""
-    warehouse_oauth_client_secret: str = ""
     warehouse_authorization_redirect_uri: str = ""
     token_encryption_secret: str = ""
 

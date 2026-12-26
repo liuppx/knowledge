@@ -115,6 +115,9 @@ input[type="search"] { appearance: none; }
 .authorization-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; padding: 14px 0; border-top: 1px solid var(--line); }
 .authorization-row > div:first-child { display: grid; gap: 4px; min-width: 0; }
 .authorization-row .muted { overflow-wrap: anywhere; }
+.authorization-paths { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.authorization-paths button { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; text-align: left; overflow-wrap: anywhere; }
+.authorization-paths button:hover, .authorization-paths button[aria-pressed="true"] { border-color: var(--brand); color: var(--brand); }
 .compact-field { min-width: min(360px, 45vw); }
 .compact-field input { min-height: 36px; }
 

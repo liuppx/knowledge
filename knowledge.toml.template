@@ -16,11 +16,6 @@
 #   openssl rand -hex 32
 # Generate the Fernet-compatible token encryption secret:
 #   python3 -c 'import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())'
-# Generate the confidential Warehouse OAuth client secret:
-#   export KNOWLEDGE_OAUTH_CLIENT_SECRET="$(openssl rand -base64 32)"
-# Copy that value only to warehouse_oauth_client_secret below. Register its
-# SHA-256 digest in Warehouse config.yaml with:
-#   printf '%s' "$KNOWLEDGE_OAUTH_CLIENT_SECRET" | openssl dgst -sha256 -binary | base64
 # Never commit generated values or replace an existing production key unless a
 # documented key rotation is in progress.
 
@@ -66,9 +61,8 @@ warehouse_apps_prefix = "/apps"
 warehouse_api_base_url = ""
 warehouse_public_base_url = ""     # Warehouse browser origin that hosts /authorize
 warehouse_mock_root = ".mock_warehouse"
-warehouse_oauth_client_id = ""     # Registered confidential client ID in Warehouse
-warehouse_oauth_client_secret = "" # generate with: openssl rand -base64 32
-warehouse_authorization_redirect_uri = "" # Registered HTTPS Knowledge callback URL
+warehouse_oauth_client_id = ""     # Published Node app ID (applications.uid), no shared client secret
+warehouse_authorization_redirect_uri = "" # Exact HTTPS callback registered in Node, e.g. https://knowledge.example/warehouse/authorize/callback
 s3_endpoint_url = ""             # legacy alias; prefer object_storage_endpoint
 s3_region = ""                   # legacy alias; prefer object_storage_region
 token_encryption_secret = ""         # generate with the Python command above; stable across releases

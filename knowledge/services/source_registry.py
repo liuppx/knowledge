@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from knowledge.models import KnowledgeBase, Source, WarehouseAuthorization
 from knowledge.models.entities import SOURCE_MISSING_POLICIES
-from knowledge.services.warehouse_scope import ensure_current_app_path
+from knowledge.services.warehouse_scope import authorized_path_root, ensure_current_app_path, normalize_authorized_path
 from knowledge.utils.time import utc_now
 
 
@@ -47,17 +47,16 @@ class SourceRegistryService:
     ) -> Source:
         kb = self.get_kb_or_404(db, wallet_address, kb_id)
         normalized_source_type = str(source_type or "warehouse").strip() or "warehouse"
-        if normalized_source_type == "warehouse" and warehouse_authorization_id:
-            normalized_path = "/" + str(source_path or "").strip().lstrip("/")
-            normalized_path = normalized_path.rstrip("/") or "/"
-            if not normalized_path.startswith("/personal/") or "\\" in normalized_path or "//" in normalized_path or any(segment in {".", ".."} for segment in normalized_path.split("/")):
-                raise ValueError("source_path must be a safe Warehouse personal path")
+        if warehouse_authorization_id and normalized_source_type != "warehouse":
+            raise ValueError("Warehouse authorizations require a Warehouse source")
+        if warehouse_authorization_id:
+            normalized_path = normalize_authorized_path(source_path)
             authorization = db.get(WarehouseAuthorization, warehouse_authorization_id)
             if authorization is None or authorization.owner_wallet_address != wallet_address.lower() or authorization.kb_id != kb.id or authorization.status != "active":
                 raise ValueError("Warehouse authorization is not active for this knowledge base")
             if authorization.expires_at is None or authorization.expires_at <= utc_now() or "asset:read" not in (authorization.scopes or []):
                 raise ValueError("Warehouse authorization does not allow asset reads")
-            if not any(normalized_path == prefix.rstrip("/") or normalized_path.startswith(prefix.rstrip("/") + "/") for prefix in authorization.path_prefixes or []):
+            if authorized_path_root(normalized_path, authorization.path_prefixes or []) is None:
                 raise ValueError("source_path is outside the Warehouse authorization scope")
         elif normalized_source_type == "warehouse":
             normalized_path = ensure_current_app_path(source_path, "source_path")

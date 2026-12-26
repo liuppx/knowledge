@@ -14,7 +14,7 @@ from knowledge.models import Source, SourceBinding, WarehouseAccessCredential, W
 from knowledge.ports.storage import AssetAccessContext
 from knowledge.adapters.warehouse_tool import WarehouseToolAuthorization
 from knowledge.services.warehouse import WarehouseGateway, WarehouseRequestAuth, build_warehouse_gateway
-from knowledge.services.warehouse_scope import ensure_current_app_path, normalize_warehouse_path, warehouse_app_root
+from knowledge.services.warehouse_scope import authorized_path_root, ensure_current_app_path, is_current_app_path, normalize_warehouse_path, warehouse_app_root
 from knowledge.utils.time import utc_now
 
 
@@ -51,7 +51,7 @@ class WarehouseAccessService:
             authorized_path = resolved.authorization_path or (resolved.binding.source_path if resolved.binding else "")
             if not authorized_path and authorization_record.path_prefixes:
                 authorized_path = authorization_record.path_prefixes[0]
-            credential_root = self._authorization_root_for_path(authorization_record, authorized_path)
+            credential_root = authorized_path_root(authorized_path, authorization_record.path_prefixes or [])
             if credential_root is None:
                 raise ValueError("Warehouse authorization does not cover the resolved asset root")
             return AssetAccessContext(
@@ -309,9 +309,8 @@ class WarehouseAccessService:
         authorized = self._authorized_access_for_path(db, wallet_address, kb_id, normalized_path, preferred_binding_ids=preferred_binding_ids)
         if authorized is not None:
             return authorized
-        if normalized_path.startswith("/personal/"):
+        if not is_current_app_path(normalized_path, self.settings):
             raise ValueError(f"Warehouse authorization does not cover asset path: {normalized_path}")
-        normalized_path = ensure_current_app_path(normalized_path, "path", self.settings)
         explicit = self.resolve_explicit_access(db, wallet_address, normalized_path, explicit_credential_id)
         if explicit is not None:
             return explicit
@@ -466,28 +465,9 @@ class WarehouseAccessService:
         )
         if authorization is None or authorization.status != "active" or authorization.expires_at is None or authorization.expires_at <= utc_now():
             raise ValueError("Warehouse authorization is not active")
-        if "asset:read" not in (authorization.scopes or []) or not self._authorization_covers_path(authorization, path):
+        if "asset:read" not in (authorization.scopes or []) or authorized_path_root(path, authorization.path_prefixes or []) is None:
             raise ValueError(f"Warehouse authorization does not cover asset path: {path}")
         return authorization
-
-    @staticmethod
-    def _authorization_covers_path(authorization: WarehouseAuthorization, path: str) -> bool:
-        normalized = normalize_warehouse_path(path)
-        if not normalized.startswith("/personal/") or "\\" in normalized or "//" in normalized or any(segment in {".", ".."} for segment in normalized.split("/")):
-            return False
-        return any(normalized == normalize_warehouse_path(prefix) or normalized.startswith(f"{normalize_warehouse_path(prefix)}/") for prefix in authorization.path_prefixes or [])
-
-    @classmethod
-    def _authorization_root_for_path(cls, authorization: WarehouseAuthorization, path: str) -> str | None:
-        normalized = normalize_warehouse_path(path)
-        if not cls._authorization_covers_path(authorization, normalized):
-            return None
-        matching = [
-            normalize_warehouse_path(prefix)
-            for prefix in authorization.path_prefixes or []
-            if normalized == normalize_warehouse_path(prefix) or normalized.startswith(f"{normalize_warehouse_path(prefix)}/")
-        ]
-        return max(matching, key=len) if matching else None
 
     def _authorization_secret(self, authorization: WarehouseAuthorization) -> str:
         return self.fernet.decrypt(authorization.encrypted_secret.encode("utf-8")).decode("utf-8")

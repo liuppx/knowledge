@@ -1,9 +1,8 @@
 # Warehouse 集成收敛方案
 
-状态：阶段一完成；阶段二 Tool credential 绑定与资产运行时接线已实现并通过自动化验证
-日期：2026-11-08
+当前已实现资产端口、Tool adapter 和按知识库授权的目录接入。
 
-跨应用用户授权的目标 API 见[Warehouse 应用授权 API 契约](Warehouse应用授权API契约.md)。现有 Tool credential 接线不等同于该授权流程，Warehouse 侧授权请求、用户确认和一次性 code 交换接口尚未实现。
+跨应用用户授权的通用 API 见[Warehouse 应用授权 API 契约](Warehouse应用授权API契约.md)以及 Warehouse 的[社区应用授权 API 契约](https://github.com/yeying-community/warehouse/blob/main/docs/integrations/%E5%BA%94%E7%94%A8%E6%8E%88%E6%9D%83API%E5%A5%91%E7%BA%A6.md)。Knowledge 是首个消费方，Chat、Agent 和后续社区产品在 Node 应用中心分别登记应用和回调后可复用该流程。现有 Tool credential 接线提供运行时访问能力，不能替代用户确认、一次性 code 交换和可撤销授权记录。
 
 ## 决策
 
@@ -48,7 +47,13 @@ Knowledge 的 Agent Run Artifact、manifest、表格输入读取、Evidence 构�
 - 把 Run、Evidence 和导入服务的二进制读写移到资产端口。
 - 保持现有数据模型和用户流程，验证行为兼容。
 
-### 阶段二：Warehouse Tool adapter 与用户凭证接线（已实现，待验证）
+### 阶段二　按知识库授权与 Tool adapter
+
+新接入以「资产与导入 → 绑定 → 连接 Warehouse 目录」为入口。Warehouse 查询 Node 的应用 ID、精确回调和上架状态，每次申请独立保存。Knowledge 通过 PKCE 完成授权，用户可以选择个人、应用和服务空间中的具体目录。此流程不传递两个产品的用户 JWT，不维护逐应用共享 secret。绑定和来源显式引用授权 ID，按授权读取时不回退到旧凭证。
+
+#### 早期手工凭证与旧存储流程
+
+以下钱包 JWT 交接和旧 AK/SK 兼容策略仅描述早期手工接线。
 
 - 已根据 Warehouse 已发布的 HTTP Tool schema 实现 metadata、list、read、put 和条件写入，代码位于 `knowledge/adapters/warehouse_tool.py`。
 - HTTP 请求使用 `POST /api/v1/public/tools/warehouse/call`，Tool 名分别为 `warehouse.object.stat/list/read/put`；adapter 不直接调用底层 assets API。

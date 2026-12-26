@@ -8,6 +8,12 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from fastapi import HTTPException
+
+from knowledge.api.routes_warehouse import create_binding
+from knowledge.schemas.warehouse import SourceBindingCreateRequest
+from knowledge.services.source_registry import SourceRegistryService
+from knowledge.services.warehouse_scope import authorized_path_root, normalize_authorized_path
 from knowledge.core.settings import Settings
 from knowledge.db.session import SessionLocal
 from knowledge.models import KnowledgeBase, SourceBinding, WalletUser, WarehouseAuthorization
@@ -21,7 +27,6 @@ def _settings() -> Settings:
         warehouse_api_base_url="https://warehouse.example",
         warehouse_public_base_url="https://warehouse.example",
         warehouse_oauth_client_id="knowledge-test",
-        warehouse_oauth_client_secret="client-secret-test",
         warehouse_authorization_redirect_uri="https://knowledge.example/warehouse/authorize/callback",
         token_encryption_secret=base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii"),
     )
@@ -42,6 +47,13 @@ def test_authorization_create_exchange_replay_and_path_scoped_asset_access():
 
     def respond(request: httpx.Request) -> httpx.Response:
         calls.append(request)
+        if request.url.path.endswith("/clients/authorizations/war_warehouse_test:revoke"):
+            assert request.headers["Authorization"] == "Bearer wts_sensitive_once"
+            if sum(req.url.path.endswith(":revoke") for req in calls) == 1:
+                return httpx.Response(503, json={"code": "SERVICE_UNAVAILABLE"})
+            return httpx.Response(200, json={"id": "war_warehouse_test", "status": "revoked"})
+        assert "Authorization" not in request.headers
+        assert json.loads(request.content)["appId"] == "knowledge-test"
         if request.url.path.endswith("/integrations/authorizations"):
             body = json.loads(request.content)
             assert body["redirectUri"] == "https://knowledge.example/warehouse/authorize/callback"
@@ -66,7 +78,7 @@ def test_authorization_create_exchange_replay_and_path_scoped_asset_access():
                     "credentialId": "wt_warehouse_test",
                     "secret": "wts_sensitive_once",
                     "scopes": ["asset:read"],
-                    "pathPrefixes": ["/personal/research", "/personal/archive"],
+                    "pathPrefixes": ["/personal/research", "/personal/archive", "/apps/chat/docs", "/services/reports"],
                     "expiresAt": (utc_now() + timedelta(days=30)).isoformat() + "Z",
                 },
             )
@@ -134,6 +146,48 @@ def test_authorization_create_exchange_replay_and_path_scoped_asset_access():
         with pytest.raises(ValueError, match="does not cover"):
             access_service.resolve_path_read_access(db, wallet, kb_id, "/personal/private/notes.md")
 
+        app_binding = create_binding(
+            kb_id, SourceBindingCreateRequest(source_path="/apps/chat/docs/", warehouse_authorization_id=active.id),
+            wallet_address=wallet, db=db,
+        )
+        assert app_binding.scope_type == "directory"
+        assert app_binding.warehouse_authorization_id == active.id
+        registry = SourceRegistryService()
+        source = registry.create_source(
+            db, wallet, kb_id, "warehouse", "/services/reports", "directory", True, "mark_missing", active.id,
+        )
+        for root in (app_binding.source_path, source.source_path):
+            access = access_service.resolve_path_read_access(db, wallet, kb_id, root + "/notes.md")
+            context = access_service.asset_context(wallet, access)
+            assert context.credential_root == root
+            assert context.fallback_authorization is None
+            with pytest.raises(ValueError):
+                access_service.resolve_path_read_access(db, wallet, kb_id, root + "-other/notes.md")
+            with pytest.raises(ValueError):
+                access_service.resolve_authorization_access(db, wallet, kb_id + 1, active.id, root)
+            with pytest.raises(ValueError):
+                access_service.resolve_authorization_access(db, "other-wallet", kb_id, active.id, root)
+        with pytest.raises(HTTPException) as denied:
+            create_binding(
+                kb_id, SourceBindingCreateRequest(source_path="/apps/chat/docs2", warehouse_authorization_id=active.id),
+                wallet_address=wallet, db=db,
+            )
+        assert denied.value.status_code == 403
+        with pytest.raises(ValueError, match="outside"):
+            registry.create_source(db, wallet, kb_id, "warehouse", "/services/reports2", "directory", True, "mark_missing", active.id)
+        with pytest.raises(WarehouseAuthorizationError):
+            service.revoke(db, wallet, kb_id, active.id, "revoke-1")
+        assert active.status == "revocation_pending" and active.encrypted_secret
+        with pytest.raises(WarehouseAuthorizationError):
+            service.secret(active)
+        revoked = service.revoke(db, wallet, kb_id, active.id, "revoke-2")
+        assert revoked.status == "revoked" and not revoked.encrypted_secret
+        for root in (app_binding.source_path, source.source_path):
+            with pytest.raises(ValueError, match="not active"):
+                access_service.resolve_path_read_access(db, wallet, kb_id, root + "/notes.md", allow_write_fallback=True)
+
+        db.delete(source)
+        db.delete(db.get(SourceBinding, app_binding.id))
         db.delete(binding)
         db.delete(second_binding)
         db.delete(active)
@@ -244,3 +298,14 @@ def test_authorization_creation_retries_with_same_state_and_pkce_verifier():
         db.delete(db.get(WalletUser, wallet))
         db.commit()
     client.close()
+
+
+@pytest.mark.parametrize("path", [
+    "/personal", "/personal/", "/apps", "/apps/", "/services", "/services/", "/other/demo",
+    "/apps/demo/../other", "/services/./demo", "/personal//docs", "/apps/demo//",
+    "apps/demo", "//apps/demo", "/apps/demo\\other",
+])
+def test_authorization_paths_require_concrete_asset_directories(path):
+    with pytest.raises(ValueError):
+        normalize_authorized_path(path)
+    assert authorized_path_root("/apps/demo/report.md", [path]) is None

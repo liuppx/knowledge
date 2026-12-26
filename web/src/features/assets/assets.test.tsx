@@ -88,6 +88,27 @@ describe("assets workbench", () => {
     expect(await screen.findByRole("dialog")).toHaveTextContent("任务 #11");
   });
 
+  it("binds a selected directory to the correct multi-space authorization", async () => {
+    loginAs();
+    const scope = {
+      id: "wauth_multi", status: "active", path_prefixes: ["/personal/docs", "/apps/demo/docs", "/services/demo/docs"],
+      scopes: ["asset:read"], expires_at: "2027-02-01T00:00:00Z",
+    };
+    const calls = mockFetch([
+      ...base,
+      ({ path }) => path === "/api/v2/public/knowledge/7/warehouse/authorizations" ? { items: [scope], next_page_token: null } : undefined,
+      ({ path, method, body }) => path === "/api/v2/public/knowledge/7/bindings" ? (method === "GET" ? [] : body) : undefined,
+    ]);
+    renderRoutes(routes, "/knowledge/7/assets");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "/services/demo/docs" }));
+    expect(screen.getByLabelText("要绑定的路径")).toHaveValue("/services/demo/docs");
+    await user.click(screen.getByRole("button", { name: "绑定授权路径" }));
+    await waitFor(() => expect(calls.find((call) => call.method === "POST" && call.url.endsWith("/bindings"))?.body).toEqual({
+      source_path: "/services/demo/docs", scope_type: "auto", warehouse_authorization_id: "wauth_multi",
+    }));
+  });
+
   it("toggles a binding and unbinds after confirmation", async () => {
     loginAs();
     const calls = mockFetch([

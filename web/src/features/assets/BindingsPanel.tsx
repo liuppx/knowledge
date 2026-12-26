@@ -67,10 +67,11 @@ export function BindingsPanel({ kbId, appRoot, onTaskCreated }: { kbId: number; 
     try {
       await warehouseApi.authorizations.revoke(kbId, authorizationId);
       toast.success("Warehouse 授权已撤销");
-      await queryClient.invalidateQueries({ queryKey: ["kbs", kbId, "warehouse-authorizations"] });
-      await queryClient.invalidateQueries({ queryKey: warehouseKeys.bindings(kbId) });
     } catch (cause) {
       toast.error(messageFor(cause, "撤销 Warehouse 授权失败"));
+    } finally {
+      await queryClient.invalidateQueries({ queryKey: ["kbs", kbId, "warehouse-authorizations"] });
+      await queryClient.invalidateQueries({ queryKey: warehouseKeys.bindings(kbId) });
     }
   }
 
@@ -141,7 +142,24 @@ export function BindingsPanel({ kbId, appRoot, onTaskCreated }: { kbId: number; 
         {authorizations.isError ? <ErrorState error={authorizations.error} fallback="加载 Warehouse 授权失败" onRetry={() => void authorizations.refetch()} /> : null}
         {authorizations.data?.items.filter((item) => item.status === "active" || item.status === "revocation_pending").map((authorization) => (
           <div className="authorization-row" key={authorization.id}>
-            <div><strong>{authorization.status === "active" ? "授权目录" : "撤销待重试"}</strong><span className="muted">{authorization.path_prefixes.join("、")}</span><span className="muted">范围 {authorization.scopes.join("、")} · 到期 {new Date(authorization.expires_at ?? authorization.request_expires_at).toLocaleDateString()}</span></div>
+            <div>
+              <strong>{authorization.status === "active" ? "授权目录" : "撤销待重试"}</strong>
+              {authorization.status === "active" && authorization.path_prefixes.length > 1 ? (
+                <div className="authorization-paths" role="group" aria-label="选择授权目录">
+                  {authorization.path_prefixes.map((prefix) => (
+                    <button
+                      key={prefix}
+                      type="button"
+                      aria-pressed={(paths[authorization.id] ?? authorization.path_prefixes[0]) === prefix}
+                      onClick={() => setPaths((current) => ({ ...current, [authorization.id]: prefix }))}
+                    >
+                      {prefix}
+                    </button>
+                  ))}
+                </div>
+              ) : <span className="muted">{authorization.path_prefixes.join("、")}</span>}
+              <span className="muted">范围 {authorization.scopes.join("、")} · 到期 {new Date(authorization.expires_at ?? authorization.request_expires_at).toLocaleDateString()}</span>
+            </div>
             <div className="actions">
               {authorization.status === "active" ? <>
                 <label className="field compact-field">

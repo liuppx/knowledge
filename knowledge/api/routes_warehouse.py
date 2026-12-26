@@ -40,7 +40,7 @@ from knowledge.services.filetypes import infer_file_type
 from knowledge.services.warehouse import build_warehouse_gateway
 from knowledge.services.warehouse_access import WarehouseAccessService
 from knowledge.services.warehouse_bootstrap import WarehouseBootstrapError, WarehouseBootstrapService
-from knowledge.services.warehouse_scope import ensure_current_app_path, warehouse_app_id, warehouse_app_root, warehouse_default_upload_dir
+from knowledge.services.warehouse_scope import authorized_path_root, ensure_current_app_path, normalize_authorized_path, warehouse_app_id, warehouse_app_root, warehouse_default_upload_dir
 from knowledge.services.warehouse_tool_credentials import WarehouseToolCredentialError, WarehouseToolCredentialService
 from knowledge.utils.time import utc_now
 
@@ -493,19 +493,17 @@ def create_binding(
     if kb is None or kb.owner_wallet_address != wallet_address:
         raise HTTPException(status_code=404, detail="knowledge base not found")
     if payload.warehouse_authorization_id:
-        normalized_source_path = "/" + str(payload.source_path or "").strip().lstrip("/")
-        normalized_source_path = normalized_source_path.rstrip("/") or "/"
-        if not normalized_source_path.startswith("/personal/") or "\\" in normalized_source_path or "//" in normalized_source_path or any(segment in {".", ".."} for segment in normalized_source_path.split("/")):
-            raise HTTPException(status_code=400, detail="source_path must be a safe Warehouse personal path")
+        try:
+            normalized_source_path = normalize_authorized_path(payload.source_path)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         authorization = db.get(WarehouseAuthorization, payload.warehouse_authorization_id)
         if authorization is None or authorization.owner_wallet_address != wallet_address or authorization.kb_id != kb_id or authorization.status != "active":
             raise HTTPException(status_code=404, detail="Warehouse authorization not found")
         if authorization.expires_at is None or authorization.expires_at <= utc_now():
             raise HTTPException(status_code=403, detail="Warehouse authorization is not active")
-        if "asset:read" not in (authorization.scopes or []) or not any(
-            normalized_source_path == prefix.rstrip("/") or normalized_source_path.startswith(prefix.rstrip("/") + "/")
-            for prefix in authorization.path_prefixes or []
-        ):
+        root = authorized_path_root(normalized_source_path, authorization.path_prefixes or [])
+        if "asset:read" not in (authorization.scopes or []) or root is None:
             raise HTTPException(status_code=403, detail="source_path is outside the Warehouse authorization scope")
         try:
             resolved = warehouse_access_service.resolve_authorization_access(
@@ -515,7 +513,7 @@ def create_binding(
                 authorization.id,
                 normalized_source_path,
             )
-            if normalized_source_path in {path.rstrip("/") for path in authorization.path_prefixes or []}:
+            if normalized_source_path == root:
                 entry_type = "directory"
             else:
                 parent_path = normalized_source_path.rsplit("/", 1)[0] or "/"

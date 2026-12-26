@@ -48,7 +48,7 @@
 - [API 接入文档](integrations/API接入文档.md)：外部服务的认证、推荐调用顺序和稳定性建议。
 - [控制面 API 文档](integrations/控制面API文档.md)：控制台和治理场景的接口说明。
 - [Warehouse 集成收敛方案](integrations/Warehouse集成收敛方案.md)：资产端口、Tool 凭证与集成阶段。
-- [Warehouse 应用授权 API 契约](integrations/Warehouse应用授权API契约.md)：Knowledge 发起、Warehouse 用户确认的跨服务授权流程和 API 设计稿，尚未实现。
+- [Warehouse 应用授权 API 契约](integrations/Warehouse应用授权API契约.md)：在 Node 登记应用，从知识库发起目录授权、绑定、导入和撤销。
 - [Warehouse 集成要求](integrations/Warehouse集成要求.md)：Knowledge 对 Warehouse 的契约要求、阻塞项和联调探针。
 - [Warehouse 凭证使用说明](integrations/Warehouse凭证使用说明.md)：读写凭证的导入与使用。
 - [Warehouse 鉴权与绑定重构说明](integrations/Warehouse鉴权与绑定重构说明.md)：凭证与绑定模型的重构背景。
