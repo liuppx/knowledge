@@ -56,7 +56,7 @@ describe("knowledge base management", () => {
     expect(readLastKbId()).toBeNull();
   });
 
-  it("guides a new KB to add a source before publishing", async () => {
+  it("guides a new KB to import an authorized directory", async () => {
     loginAs();
     mockFetch([
       ({ path }) => (path === "/api/v2/public/knowledge/7" ? KB(7, "Handbook") : undefined),
@@ -66,14 +66,14 @@ describe("knowledge base management", () => {
     renderRoutes(routes, "/knowledge/7/overview");
 
     expect(await screen.findByRole("heading", { level: 1, name: "Handbook" })).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: "添加资料来源" })).toHaveAttribute("href", "/knowledge/7/assets?tab=sources");
+    expect(await screen.findByRole("link", { name: "导入资料" })).toHaveAttribute("href", "/knowledge/7/assets?tab=bindings");
     expect(screen.queryByRole("link", { name: "发布第一个版本" })).not.toBeInTheDocument();
   });
 
   it.each([
     ["has_enabled_sources", "扫描资料来源", "assets?tab=sources"],
     ["has_scanned_assets", "构建证据", "production?tab=evidence"],
-    ["has_evidence", "生成候选知识", "production?tab=evidence"],
+    ["has_evidence", "立即检索", "search"],
     ["has_pending_candidates", "审核候选知识", "production?tab=candidates"],
     ["has_publishable_content", "发布第一个版本", "release"],
   ])("links to the next action for %s", async (flag, action, path) => {

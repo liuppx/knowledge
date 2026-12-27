@@ -47,7 +47,7 @@ export function AssetsPage() {
         <div>
           <p className="eyebrow">Assets &amp; import</p>
           <h1>资产与导入</h1>
-          <p className="muted">导入后，在「任务」查看进度，在「文档」查看结果。</p>
+          <p className="muted">绑定并导入后会自动生成可检索的证据。你可以在「任务」查看进度。</p>
         </div>
       </header>
       <nav className="tabs" aria-label="资产与导入">

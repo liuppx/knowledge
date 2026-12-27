@@ -24144,6 +24144,10 @@ components:
           type: integer
           title: Document Count
           default: 0
+        searchable_document_count:
+          type: integer
+          title: Searchable Document Count
+          default: 0
         chunk_count:
           type: integer
           title: Chunk Count
@@ -24302,6 +24306,11 @@ components:
         id:
           type: integer
           title: Id
+        binding_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Binding Id
         kb_id:
           type: integer
           title: Kb Id

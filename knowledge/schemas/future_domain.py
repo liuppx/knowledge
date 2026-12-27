@@ -16,6 +16,7 @@ class SourceCreateRequest(BaseModel):
 
 class SourceRead(BaseModel):
     id: int
+    binding_id: int | None = None
     kb_id: int
     source_type: str
     source_path: str

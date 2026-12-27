@@ -104,7 +104,7 @@ class WarehouseAccessService:
             return ResolvedWarehouseAccess(grant, normalized, binding)
         if preferred_binding_ids is None:
             sources = db.scalars(select(Source).where(
-                Source.kb_id == kb_id, Source.enabled.is_(True), Source.source_type == "warehouse",
+                Source.kb_id == kb_id, Source.enabled.is_(True), Source.source_type == "warehouse", Source.binding_id.is_(None),
             ))
             for source in sorted(sources, key=lambda row: len(row.source_path), reverse=True):
                 prefix = source.source_path.rstrip("/")

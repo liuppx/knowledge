@@ -65,6 +65,11 @@ class SourceRegistryService:
             .where(Source.source_path == normalized_path)
         )
         if existing is not None:
+            if existing.binding_id is not None:
+                if (existing.warehouse_authorization_id != warehouse_authorization_id
+                        or existing.scope_type != scope_type or existing.enabled != enabled):
+                    raise ValueError("请在「绑定」中管理此 Warehouse 来源")
+                return existing
             existing.warehouse_authorization_id = warehouse_authorization_id
             existing.scope_type = str(scope_type or "directory").strip() or "directory"
             existing.enabled = bool(enabled)
@@ -99,6 +104,8 @@ class SourceRegistryService:
     ) -> Source:
         source = self.get_source_or_404(db, wallet_address, kb_id, source_id)
         if enabled is not None:
+            if source.binding_id is not None and enabled != source.enabled:
+                raise ValueError("请在「绑定」中启用或停用此来源")
             source.enabled = bool(enabled)
             if not source.enabled:
                 source.sync_status = "disabled"

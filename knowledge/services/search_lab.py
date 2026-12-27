@@ -179,7 +179,7 @@ class SearchLabService:
         evidence_counts = dict(
             db.execute(
                 select(EvidenceUnit.asset_id, func.count(EvidenceUnit.id))
-                .where(EvidenceUnit.kb_id == kb_id)
+                .where(EvidenceUnit.kb_id == kb_id, EvidenceUnit.vector_status != "superseded")
                 .group_by(EvidenceUnit.asset_id)
             ).all()
         )

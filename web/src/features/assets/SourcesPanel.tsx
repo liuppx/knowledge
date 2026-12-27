@@ -52,7 +52,7 @@ export function SourcesPanel({ kbId }: { kbId: number }) {
       const result = await scan.mutateAsync(source.id);
       const stats = result.stats;
       setScannedSourceId(source.id);
-      toast.success(`扫描完成：${stats.total_assets} 个资产（可用 ${stats.available_assets}，变更 ${stats.changed_assets}，缺失 ${stats.missing_assets}）`);
+      toast.success(`扫描完成：${stats.total_assets} 个资产（新发现 ${stats.discovered_assets}，可用 ${stats.available_assets}，变更 ${stats.changed_assets}，缺失 ${stats.missing_assets}）`);
     } catch (cause) {
       toast.error(messageFor(cause, "扫描失败"));
     }
@@ -61,7 +61,7 @@ export function SourcesPanel({ kbId }: { kbId: number }) {
   return (
     <section className="panel">
       <h2>来源</h2>
-      <p className="muted">添加文件或目录后，点击对应行的「扫描」。扫描找到文件后，就可以构建证据。</p>
+      <p className="muted">从「绑定」导入的资料会自动生成证据。手动添加的来源需要先扫描，再构建证据。</p>
       <form className={selected ? "form-row source-form with-directory" : "form-row"} onSubmit={submit} aria-label="添加来源">
         <select value={type} onChange={(event) => { setType(event.target.value); setPath(""); setSelection(""); }} aria-label="来源类型">
           {SOURCE_TYPES.map((item) => (
@@ -123,7 +123,9 @@ export function SourcesPanel({ kbId }: { kbId: number }) {
               key: "enabled",
               header: "启用",
               width: "70px",
-              render: (source) => (
+              render: (source) => source.binding_id ? (
+                <Link className="text-link" to={`/knowledge/${kbId}/assets?tab=bindings`}>管理绑定</Link>
+              ) : (
                 <input
                   type="checkbox"
                   checked={source.enabled}
@@ -141,9 +143,13 @@ export function SourcesPanel({ kbId }: { kbId: number }) {
               align: "right",
               render: (source) => (
                 <div className="actions">
-                  <button type="button" className="outline-button" onClick={() => void runScan(source)} disabled={scan.isPending}>
-                    扫描
-                  </button>
+                  {source.binding_id ? (
+                    <Link className="text-link" to={`/knowledge/${kbId}/search`}>检索</Link>
+                  ) : (
+                    <button type="button" className="outline-button" onClick={() => void runScan(source)} disabled={scan.isPending}>
+                      扫描
+                    </button>
+                  )}
                   <button type="button" className="outline-button" onClick={() => setAssetsFor(source)}>
                     资产
                   </button>

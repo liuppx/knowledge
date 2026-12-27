@@ -33,7 +33,7 @@ class CandidateExtractionService:
         evidence_units = list(
             db.scalars(
                 select(EvidenceUnit)
-                .where(EvidenceUnit.kb_id == kb_id)
+                .where(EvidenceUnit.kb_id == kb_id, EvidenceUnit.vector_status != "superseded")
                 .where(EvidenceUnit.asset_id == asset.id)
                 .order_by(EvidenceUnit.id.asc())
             ).all()
@@ -49,7 +49,7 @@ class CandidateExtractionService:
             db.scalars(
                 select(EvidenceUnit)
                 .join(SourceAsset, SourceAsset.id == EvidenceUnit.asset_id)
-                .where(EvidenceUnit.kb_id == kb_id)
+                .where(EvidenceUnit.kb_id == kb_id, EvidenceUnit.vector_status != "superseded")
                 .where(SourceAsset.source_id == source.id)
                 .order_by(EvidenceUnit.id.asc())
             ).all()

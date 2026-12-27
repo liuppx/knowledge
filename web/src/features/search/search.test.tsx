@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -27,12 +27,14 @@ describe("search lab", () => {
     loginAs();
     const calls = mockFetch([
       ...base,
+      ({ path }) => path === "/api/v2/public/knowledge/8/retrieval/logs" ? [] : undefined,
+      ({ path }) => path === "/api/v2/public/knowledge/8/governance/sources" ? { kb_id: 8, status_counts: {}, sources: [], assets: [] } : undefined,
       ({ path, method, body }) =>
         path === "/api/v2/public/knowledge/7/search:compare" && method === "POST"
           ? { kb_id: 7, query: (body as { query: string }).query, current_release: RELEASE, retrieval_log_id: 31, formal_only: { ...empty("formal_only"), hits: [FORMAL_HIT] }, evidence_only: { ...empty("evidence_only"), hits: [EVIDENCE_HIT] }, formal_first: { ...empty("formal_first"), hits: [FORMAL_HIT, EVIDENCE_HIT] } }
           : undefined,
     ]);
-    renderRoutes(routes, "/knowledge/7/search");
+    const { router } = renderRoutes(routes, "/knowledge/7/search");
     const user = userEvent.setup();
 
     await user.type(screen.getByLabelText("查询"), "读凭证");
@@ -46,6 +48,10 @@ describe("search lab", () => {
     expect(within(formalFirst).getAllByRole("link", { name: "读凭证用途" })[0]).toHaveAttribute("href", "/knowledge/7/production?item=5");
     expect(within(formalFirst).getByRole("link", { name: "Evidence #12" })).toHaveAttribute("href", "/knowledge/7/production?evidence=12");
     expect(within(formalFirst).getByText("已变更")).toBeInTheDocument();
+
+    await act(async () => { await router.navigate("/knowledge/8/search"); });
+    expect(screen.queryByRole("link", { name: "Evidence #12" })).toBeNull();
+    expect(screen.getByLabelText("查询")).toHaveValue("");
   });
 
   it("explains next steps when nothing is hit and the KB is unpublished", async () => {
@@ -58,8 +64,8 @@ describe("search lab", () => {
     await user.click(screen.getByRole("button", { name: "运行对比" }));
 
     expect(await screen.findByText("没有命中")).toBeInTheDocument();
-    expect(screen.getByText(/还没有发布版本/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "去发布" })).toHaveAttribute("href", "/knowledge/7/release");
+    expect(screen.getByText(/无需发布/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "查看导入任务" })).toHaveAttribute("href", "/knowledge/7/assets?tab=tasks");
   });
 
   it("shows retrieval logs with hybrid/rerank signals and source health", async () => {

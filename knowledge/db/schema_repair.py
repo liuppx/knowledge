@@ -12,6 +12,7 @@ from knowledge.db.base import Base
 
 
 _MISSING_COLUMNS: tuple[tuple[str, sa.Column], ...] = (
+    ("sources", sa.Column("binding_id", sa.Integer(), nullable=True)),
     ("agent_runs", sa.Column("retry_of_run_id", sa.String(length=64), nullable=True)),
     ("agent_runs", sa.Column("attempt", sa.Integer(), nullable=False, server_default="1")),
     ("agent_runs", sa.Column("claimed_by", sa.String(length=128), nullable=True)),
@@ -137,6 +138,12 @@ def repair_adopted_schema(connection: Connection) -> None:
                 ),
             )
             inspector = sa.inspect(connection)
+
+    if connection.dialect.name == "postgresql" and not any(
+        fk["constrained_columns"] == ["binding_id"] for fk in inspector.get_foreign_keys("sources")
+    ):
+        operations.create_foreign_key("fk_sources_binding_id", "sources", "source_bindings",
+                                      ["binding_id"], ["id"], ondelete="SET NULL")
 
     for table_name, index_name, columns, unique in _MISSING_INDEXES:
         if not inspector.has_table(table_name):

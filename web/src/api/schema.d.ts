@@ -5084,6 +5084,11 @@ export interface components {
              */
             document_count: number;
             /**
+             * Searchable Document Count
+             * @default 0
+             */
+            searchable_document_count: number;
+            /**
              * Chunk Count
              * @default 0
              */
@@ -5178,6 +5183,8 @@ export interface components {
         SourceRead: {
             /** Id */
             id: number;
+            /** Binding Id */
+            binding_id?: number | null;
             /** Kb Id */
             kb_id: number;
             /** Source Type */

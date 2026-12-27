@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from knowledge.adapters.warehouse_tool import build_warehouse_asset_store
 from knowledge.api.deps import get_current_wallet
 from knowledge.db.session import get_db
-from knowledge.models import KnowledgeBase, SourceBinding
+from knowledge.models import KnowledgeBase, Source, SourceBinding
 from knowledge.ports.storage import AssetStoreError
 from knowledge.schemas.warehouse import (
     SourceBindingCreateRequest,
@@ -95,8 +95,16 @@ def create_binding(
     else:
         existing.scope_type = scope_type
         existing.warehouse_authorization_id = authorization.id
+        source = _bound_source(db, existing)
+        if source:
+            source.scope_type = scope_type
+            source.warehouse_authorization_id = authorization.id if existing.enabled else None
     db.commit()
     return SourceBindingResponse.model_validate(_binding_summary_or_404(db, kb, existing.id))
+
+
+def _bound_source(db: Session, binding: SourceBinding) -> Source | None:
+    return db.scalar(select(Source).where(Source.kb_id == binding.kb_id, Source.binding_id == binding.id))
 
 
 @router.delete('/knowledge/{kbid}/bindings/{bindingid}')
@@ -112,6 +120,11 @@ def delete_binding(
     binding = db.get(SourceBinding, binding_id)
     if binding is None or binding.kb_id != kb_id:
         raise HTTPException(status_code=404, detail="binding not found")
+    source = _bound_source(db, binding)
+    if source:
+        source.enabled = False
+        source.sync_status = "disabled"
+        source.warehouse_authorization_id = None
     db.delete(binding)
     db.commit()
     return {"ok": True}
@@ -132,6 +145,11 @@ def update_binding(
     if binding is None or binding.kb_id != kb_id:
         raise HTTPException(status_code=404, detail="binding not found")
     binding.enabled = bool(payload.enabled)
+    source = _bound_source(db, binding)
+    if source:
+        source.enabled = binding.enabled
+        source.sync_status = "pending_sync" if binding.enabled else "disabled"
+        source.warehouse_authorization_id = binding.warehouse_authorization_id if binding.enabled else None
     db.commit()
     return SourceBindingResponse.model_validate(_binding_summary_or_404(db, kb, binding.id))
 

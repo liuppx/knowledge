@@ -54,6 +54,31 @@ describe("assets workbench", () => {
     await waitFor(() => expect(calls.some((call) => call.method === "POST" && call.url === "/api/v2/public/tasks/2:retry")).toBe(true));
   });
 
+  it("opens search for a completed import with evidence", async () => {
+    loginAs();
+    mockFetch([
+      ({ path }) => path === "/api/v2/public/tasks" ? [TASK(12, "succeeded", { stats_json: { searchable_evidence_count: 7 } })] : undefined,
+      ({ path }) => path.endsWith("/tasks/12/items") ? [] : undefined,
+    ]);
+    renderRoutes(routes, "/knowledge/7/assets?task=12");
+    expect(await screen.findByText("已生成 7 条可检索证据")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "立即检索" })).toHaveAttribute("href", "/knowledge/7/search");
+  });
+
+  it("only offers immediate search on a binding with evidence", async () => {
+    loginAs();
+    mockFetch([
+      ({ path }) => path.endsWith("/warehouse/authorizations") ? { items: [] } : undefined,
+      ({ path }) => path.endsWith("/bindings") ? [0, 1].map((count) => ({
+        id: count + 1, kb_id: 7, source_path: `/personal/docs${count}`, scope_type: "directory",
+        enabled: true, document_count: 1, searchable_document_count: count, sync_status: count ? "indexed" : "pending_sync",
+      })) : undefined,
+    ]);
+    renderRoutes(routes, "/knowledge/7/assets");
+    expect(await screen.findByRole("link", { name: "立即检索" })).toHaveAttribute("href", "/knowledge/7/search");
+    expect(screen.getByRole("button", { name: "更新导入" })).toBeDisabled();
+  });
+
   it("routes imports to authorized bindings without asking for credentials", async () => {
     loginAs();
     const calls = mockFetch([({ path }) => path === "/api/v2/public/tasks" ? [] : undefined]);

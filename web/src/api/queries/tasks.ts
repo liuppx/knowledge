@@ -42,6 +42,8 @@ export function useKbTasks(kbId: number) {
     void client.invalidateQueries({ queryKey: documentKeys.list(kbId) });
     void client.invalidateQueries({ queryKey: warehouseKeys.bindings(kbId) });
     void client.invalidateQueries({ queryKey: sourceKeys.list(kbId) });
+    void client.invalidateQueries({ queryKey: sourceKeys.allAssets(kbId) });
+    void client.invalidateQueries({ queryKey: ["kbs", kbId, "evidence"] });
     void client.invalidateQueries({ queryKey: kbKeys.stats(kbId) });
     void client.invalidateQueries({ queryKey: kbKeys.workbench(kbId) });
   }, [kbTasks, kbId, client]);

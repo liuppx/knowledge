@@ -4,7 +4,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from knowledge.models import (
+    EvidenceUnit,
     ImportedDocument,
+    Source,
+    SourceAsset,
     ImportTask,
     KnowledgeBase,
     SourceBinding,
@@ -83,6 +86,15 @@ class BindingService:
             for authorization in db.scalars(select(WarehouseAuthorization).where(WarehouseAuthorization.kb_id == kb.id, WarehouseAuthorization.owner_wallet_address == kb.owner_wallet_address, WarehouseAuthorization.id.in_(authorization_ids))).all()
         } if authorization_ids else {}
 
+        searchable_paths = set(db.scalars(
+            select(SourceAsset.asset_path)
+            .join(EvidenceUnit, EvidenceUnit.asset_id == SourceAsset.id)
+            .join(Source, Source.id == SourceAsset.source_id)
+            .where(Source.kb_id == kb.id, Source.source_type == "warehouse")
+            .where(SourceAsset.kb_id == kb.id, EvidenceUnit.kb_id == kb.id,
+                   EvidenceUnit.vector_status == "indexed")
+            .distinct()
+        ))
         summaries: list[dict] = []
         for binding in bindings:
             matching_documents = [document for document in documents if self.binding_covers_path(binding, document.source_path)]
@@ -90,6 +102,7 @@ class BindingService:
             latest_task = matching_tasks[0] if matching_tasks else None
             active_task_count = sum(1 for task in matching_tasks if task.status in ACTIVE_TASK_STATUSES)
             document_count = len(matching_documents)
+            searchable_count = sum(doc.source_path in searchable_paths for doc in matching_documents)
             chunk_count = sum(int(document.chunk_count or 0) for document in matching_documents)
             last_document_indexed_at = max(
                 (document.last_indexed_at for document in matching_documents if document.last_indexed_at is not None),
@@ -103,6 +116,8 @@ class BindingService:
                 latest_task=latest_task,
                 authorization=authorization,
             )
+            if sync_status == "indexed" and searchable_count < document_count:
+                sync_status, status_reason = "pending_sync", "请导入以补齐检索索引"
             summaries.append(
                 {
                     "id": binding.id,
@@ -116,6 +131,7 @@ class BindingService:
                     "sync_status": sync_status,
                     "status_reason": status_reason,
                     "document_count": document_count,
+                    "searchable_document_count": searchable_count,
                     "chunk_count": chunk_count,
                     "last_document_indexed_at": last_document_indexed_at,
                     "latest_task_id": latest_task.id if latest_task is not None else None,

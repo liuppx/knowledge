@@ -2,12 +2,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from knowledge.adapters.warehouse_tool import build_warehouse_asset_store
 from knowledge.core.settings import get_settings
-from knowledge.models import EvidenceUnit, KnowledgeBase, Source, SourceAsset
+from knowledge.models import (
+    EvidenceUnit, KnowledgeBase, KnowledgeItemCandidate, KnowledgeItemEvidenceLink,
+    Source, SourceAsset, UnitEmbeddingRecord,
+)
 from knowledge.ports import DocumentChunkerPort, DocumentParserPort, SourceAssetRef
 from knowledge.services.document_chunking import build_document_chunker
 from knowledge.services.document_parsing import build_document_parser
@@ -32,6 +35,30 @@ class EvidenceBuildStats:
     def __post_init__(self) -> None:
         if self.failed_asset_ids is None:
             self.failed_asset_ids = []
+
+
+def retire_evidence(db: Session, kb_id: int, units: list[EvidenceUnit]) -> None:
+    """Stop recalling old text, keeping immutable citations for prior reviews/releases."""
+    if not units:
+        return
+    ids = [unit.id for unit in units]
+    db.execute(delete(UnitEmbeddingRecord).where(
+        UnitEmbeddingRecord.kb_id == kb_id, UnitEmbeddingRecord.unit_kind == "evidence",
+        UnitEmbeddingRecord.unit_id.in_(ids),
+    ))
+    linked = set(db.scalars(select(KnowledgeItemEvidenceLink.evidence_unit_id).where(
+        KnowledgeItemEvidenceLink.evidence_unit_id.in_(ids),
+    )))
+    candidates = set(db.scalars(select(KnowledgeItemCandidate.created_from_job_id).where(
+        KnowledgeItemCandidate.kb_id == kb_id,
+        KnowledgeItemCandidate.created_from_job_id.in_([f"extract:evidence:{uid}" for uid in ids]),
+    )))
+    for unit in units:
+        if unit.id in linked or f"extract:evidence:{unit.id}" in candidates:
+            unit.vector_status = "superseded"
+        else:
+            db.delete(unit)
+    db.flush()
 
 
 class EvidencePipelineService:
@@ -84,7 +111,7 @@ class EvidencePipelineService:
         stmt = (
             select(EvidenceUnit)
             .join(SourceAsset, SourceAsset.id == EvidenceUnit.asset_id)
-            .where(EvidenceUnit.kb_id == kb.id)
+            .where(EvidenceUnit.kb_id == kb.id, EvidenceUnit.vector_status != "superseded")
             .order_by(EvidenceUnit.asset_id.asc(), EvidenceUnit.id.asc())
         )
         if source_id is not None:
@@ -194,15 +221,13 @@ class EvidencePipelineService:
         existing = list(
             db.scalars(
                 select(EvidenceUnit)
-                .where(EvidenceUnit.asset_id == asset.id)
+                .where(EvidenceUnit.asset_id == asset.id, EvidenceUnit.vector_status != "superseded")
                 .order_by(EvidenceUnit.id.asc())
             ).all()
         )
         vector_ids = [self._vector_id_for_evidence(evidence.id) for evidence in existing]
         self.vector_store.delete_vectors(vector_ids)
-        for evidence in existing:
-            db.delete(evidence)
-        db.flush()
+        retire_evidence(db, asset.kb_id, existing)
 
     def _index_evidence_units(
         self,

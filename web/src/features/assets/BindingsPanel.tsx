@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 
 import { messageFor } from "../../api/client";
 import { canReadDirectory, type Binding } from "../../api/endpoints/warehouse";
@@ -77,7 +78,8 @@ export function BindingsPanel({ kbId, onTaskCreated }: { kbId: number; onTaskCre
           {rows.map((binding) => {
             const expanded = expandedId === binding.id;
             const unavailable = !canRead(binding);
-            const disabled = !binding.enabled || unavailable || createTask.isPending || update.isPending;
+            const searchable = binding.searchable_document_count ?? 0;
+            const disabled = !binding.enabled || unavailable || binding.active_task_count > 0 || createTask.isPending || update.isPending;
             return (
               <div className="binding-item" key={binding.id}>
                 <div className="binding-summary">
@@ -86,12 +88,13 @@ export function BindingsPanel({ kbId, onTaskCreated }: { kbId: number; onTaskCre
                     <div className="binding-state">
                       <Badge status={binding.enabled ? binding.sync_status : "disabled"} title={binding.status_reason ?? undefined} />
                       {grants.isSuccess && unavailable ? <span>请重新连接目录</span> :
-                        <span>{binding.document_count} 篇文档</span>}
+                        <span>{binding.document_count} 篇文档{searchable > 0 ? ` · ${searchable} 篇可检索` : binding.document_count > 0 && binding.sync_status === "pending_sync" ? " · 请导入以补齐检索索引" : ""}</span>}
                     </div>
                   </div>
                   <div className="actions">
-                    <button type="button" className="primary-button" disabled={disabled}
-                      onClick={() => void submitTask("import", [binding.id])}>导入</button>
+                    {searchable > 0 ? <Link className="primary-button kb-action-link" to={`/knowledge/${kbId}/search`}>立即检索</Link> : null}
+                    <button type="button" className={searchable > 0 ? "outline-button" : "primary-button"} disabled={disabled}
+                      onClick={() => void submitTask("import", [binding.id])}>{searchable > 0 ? "更新导入" : "导入"}</button>
                     <button type="button" aria-expanded={expanded} aria-label={`管理 ${binding.source_path}`}
                       onClick={() => setExpandedId(expanded ? null : binding.id)}>{expanded ? "收起" : "管理"}</button>
                   </div>

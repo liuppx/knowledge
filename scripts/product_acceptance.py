@@ -5,7 +5,7 @@ running server) through the whole product loop with a test Warehouse Tool in-pro
 and mock model provider:
 
   login → KB → directory authorization → upload docs → bind → import task →
-  documents visible → source scan → evidence → candidates → accept → items with
+  documents + evidence visible → unpublished search → candidates → accept → items with
   evidence links → publish → search-lab Q01–Q12 → service principal + grant →
   /api/v2/internal/search as a consumer → second-KB isolation check
 
@@ -300,14 +300,29 @@ def run_acceptance(args: argparse.Namespace, resources: ExitStack) -> int:
     bindings = client.get(f"/api/v2/public/knowledge/{kb_id}/bindings")
     report.line(f"- 绑定 sync_status `{bindings[0]['sync_status']}` · document_count {bindings[0]['document_count']}")
 
-    # Evidence → candidates → items.
-    report.section("知识生产：Evidence → 候选 → 正式知识项")
-    source = client.post(f"/api/v2/public/knowledge/{kb_id}/sources", json={"warehouse_authorization_id": grant_id, "source_type": "warehouse", "source_path": target_dir, "scope_type": "directory"})
-    scan = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source['id']}:scan")
-    build = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source['id']}:buildevidence")
+    # No manual source creation, scan, evidence build or vector backfill here.
+    report.section("绑定导入后直接检索")
+    sources = client.get(f"/api/v2/public/knowledge/{kb_id}/sources")
+    source = next((row for row in sources if row.get("binding_id") == binding["id"]), None)
+    report.check("自动登记绑定来源", bool(source and source["warehouse_authorization_id"] == grant_id))
+    if source is None:
+        raise RuntimeError("import did not register the authorized source")
     evidence = client.get(f"/api/v2/public/knowledge/{kb_id}/evidence", params={"source_id": source["id"]})
-    report.line(f"- 扫描资产 {scan['stats']['total_assets']}，构建 Evidence {build['built_evidence_count']}（处理 {build['processed_asset_count']} 资产），Evidence 总数 {len(evidence)}")
-    report.check("Evidence 构建成功", len(evidence) > 0 and not build.get("failed_asset_ids"))
+    report.check("所有文档已可检索", bindings[0]["searchable_document_count"] == len(documents)
+                 and len(evidence) == sum(doc["chunk_count"] for doc in documents) > 0, f"证据 {len(evidence)} 条")
+    report.line(
+        f"- 已索引 {len(documents)} 篇文档，自动生成 {len(evidence)} 条 Evidence。"
+        "下面先在未发布状态下验证原文检索和引用。"
+    )
+    preview = client.post(f"/api/v2/public/knowledge/{kb_id}/search:compare",
+                          json={"query": QUESTIONS[0]["query"], "top_k": 6, "result_view": "audit"})
+    expected = {DOCS[key]["file"] for key in QUESTIONS[0]["expected"]}
+    matched = {Path(ref).name for hit in preview["evidence_only"]["hits"] for ref in hit["source_refs"]} & expected
+    report.check("未发布时检索命中原文引用", bool(matched) and not preview["formal_only"]["hits"]
+                 and bool(preview["formal_first"]["hits"]), ", ".join(sorted(matched)))
+    report.line(f"- Evidence only 引用命中：{', '.join(sorted(matched)) or '无'}。Formal only 命中数 {len(preview['formal_only']['hits'])}。")
+
+    report.section("知识生产：Evidence → 候选 → 正式知识项")
     generated = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source['id']}:generatecandidates")
     candidates = [candidate for candidate in client.get(f"/api/v2/public/knowledge/{kb_id}/candidates") if candidate["review_status"] == "pending_review"]
     report.line(f"- 生成候选 {generated['created_count']}（复用 {generated['reused_count']}），待审核 {len(candidates)}")

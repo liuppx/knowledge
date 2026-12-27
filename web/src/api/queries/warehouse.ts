@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { warehouseApi, type BindingCreateRequest, type BindingUpdateRequest, type DirectoryAccess } from "../endpoints/warehouse";
 import { kbKeys } from "./kbs";
+import { sourceKeys } from "./sources";
 
 export const warehouseKeys = {
   files: (access: DirectoryAccess) => ["warehouse", "files", access.kbId, access.grantId] as const,
@@ -49,6 +50,7 @@ function useInvalidateBindings(kbId: number) {
   const client = useQueryClient();
   return () => {
     void client.invalidateQueries({ queryKey: warehouseKeys.bindings(kbId) });
+    void client.invalidateQueries({ queryKey: sourceKeys.list(kbId) });
     void client.invalidateQueries({ queryKey: kbKeys.workbench(kbId) });
     void client.invalidateQueries({ queryKey: kbKeys.stats(kbId) });
   };

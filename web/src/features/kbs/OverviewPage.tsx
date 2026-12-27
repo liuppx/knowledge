@@ -154,7 +154,7 @@ function nextUnpublishedStep(workflow: Schema<"KBWorkflowResponse">) {
     return { stage: "review", title: "审核候选知识", detail: "核对候选内容和引用证据，确认后形成正式知识项。", path: "production?tab=candidates" };
   }
   if (workflow.has_evidence) {
-    return { stage: "review", title: "生成候选知识", detail: "选择已有证据的来源或资产，在证据页点击「生成候选」。", path: "production?tab=evidence" };
+    return { stage: "review", title: "立即检索", detail: "资料已可检索。输入关键词或问题，查看命中的原文和出处。", path: "search" };
   }
   if (workflow.has_scanned_assets) {
     return { stage: "evidence", title: "构建证据", detail: "选择一个来源或文件，从原资料中提取可引用的证据。", path: "production?tab=evidence" };
@@ -162,7 +162,7 @@ function nextUnpublishedStep(workflow: Schema<"KBWorkflowResponse">) {
   if (workflow.has_enabled_sources) {
     return { stage: "sources", title: "扫描资料来源", detail: "打开来源列表并点击「扫描」，将目录或文件登记为可处理的资产。", path: "assets?tab=sources" };
   }
-  return { stage: "sources", title: "添加资料来源", detail: "可以添加团队的 Warehouse 文件或目录，也可以接入 GitHub 仓库。", path: "assets?tab=sources" };
+  return { stage: "sources", title: "导入资料", detail: "连接 Warehouse 目录，选择「绑定并导入」。导入成功后即可检索原文。", path: "assets?tab=bindings" };
 }
 
 function NextStep({ kbId, workflow, release }: {
@@ -199,7 +199,9 @@ function NextStep({ kbId, workflow, release }: {
         <div className="kb-alternatives">
           <Link className="text-link" to={`${base}/production?tab=items`}>手工录入知识</Link>
           <Link className="text-link" to={`${base}/ontology`}>维护对象与关系</Link>
-          {workflow.has_evidence ? <Link className="text-link" to={`${base}/search`}>试检索证据</Link> : null}
+          {workflow.has_evidence && step.path !== "search" ? <Link className="text-link" to={`${base}/search`}>立即检索</Link> : null}
+          {workflow.has_evidence ? <Link className="text-link" to={`${base}/production?tab=evidence`}>生成候选知识</Link> :
+            <Link className="text-link" to={`${base}/assets?tab=sources`}>添加其他来源</Link>}
         </div>
       ) : null}
     </section>

@@ -252,7 +252,7 @@ class ServiceSearchService:
         rows = db.execute(
             select(EvidenceUnit, SourceAsset)
             .join(SourceAsset, SourceAsset.id == EvidenceUnit.asset_id)
-            .where(EvidenceUnit.kb_id == kb_id)
+            .where(EvidenceUnit.kb_id == kb_id, SourceAsset.kb_id == kb_id, EvidenceUnit.vector_status != "superseded")
             .order_by(EvidenceUnit.asset_id.asc(), EvidenceUnit.id.asc())
         ).all()
         # Availability-passing, non-excluded rows form the pool: lexical hits plus the

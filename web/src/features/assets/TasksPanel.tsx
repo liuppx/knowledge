@@ -92,11 +92,18 @@ export function TasksPanel({ kbId, selectedTaskId, onSelectTask }: Props) {
 
 function TaskDrawer({ task, onClose }: { task: Task | null; onClose: () => void }) {
   const active = task ? isTaskActive(task.status) : false;
+  const searchable = Number(task?.stats_json?.searchable_evidence_count ?? 0);
   const items = useTaskItemsQuery(task?.id ?? null, active);
   return (
     <Drawer open={task !== null} title={task ? `任务 #${task.id} · ${TASK_TYPE_LABELS[task.task_type] ?? task.task_type}` : ""} onClose={onClose} width={760}>
       {task ? (
         <>
+          {searchable > 0 && (task.status === "succeeded" || task.status === "partial_success") ? (
+            <div className="panel-heading">
+              <strong>已生成 {searchable} 条可检索证据</strong>
+              <Link className="primary-button kb-action-link" to={`/knowledge/${task.kb_id}/search`}>立即检索</Link>
+            </div>
+          ) : null}
           <dl className="detail-grid">
             <div>
               <dt>状态</dt>
@@ -134,7 +141,7 @@ function TaskDrawer({ task, onClose }: { task: Task | null; onClose: () => void 
               {task.error_message}
             </p>
           ) : null}
-          {task.stats_json && Object.keys(task.stats_json).length ? <pre className="pre-json">{JSON.stringify(task.stats_json, null, 2)}</pre> : null}
+          {task.stats_json && Object.keys(task.stats_json).length ? <details><summary>任务统计</summary><pre className="pre-json">{JSON.stringify(task.stats_json, null, 2)}</pre></details> : null}
           <h3 style={{ margin: "16px 0 8px" }}>文件明细</h3>
           {items.isLoading ? <LoadingState /> : null}
           {items.isError ? <ErrorState error={items.error} fallback="加载明细失败" /> : null}

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { documentsApi } from "../endpoints/documents";
 import { kbKeys } from "./kbs";
+import { warehouseKeys } from "./warehouse";
 
 export const documentKeys = {
   list: (kbId: number) => ["kbs", kbId, "documents"] as const,
@@ -27,6 +28,8 @@ export function useDeleteDocumentMutation(kbId: number) {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: documentKeys.list(kbId) });
       void client.invalidateQueries({ queryKey: kbKeys.stats(kbId) });
+      void client.invalidateQueries({ queryKey: warehouseKeys.bindings(kbId) });
+      void client.invalidateQueries({ queryKey: ["kbs", kbId, "evidence"] });
       void client.invalidateQueries({ queryKey: kbKeys.workbench(kbId) });
     },
   });

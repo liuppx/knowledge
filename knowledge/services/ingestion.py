@@ -15,6 +15,7 @@ from knowledge.models import (
     ImportTask,
     ImportTaskItem,
     KnowledgeBase,
+    SourceAsset,
     SourceBinding,
 )
 from knowledge.ports.storage import AssetEntry
@@ -23,6 +24,8 @@ from knowledge.services.document_chunking import build_document_chunker
 from knowledge.services.document_parsing import build_document_parser
 from knowledge.services.embedding import EmbeddingProvider, build_embedding_provider
 from knowledge.services.filetypes import infer_file_type
+from knowledge.services.import_evidence import binding_source, remove_document_evidence, retire_imported_documents, sync_document
+from knowledge.services.unit_retrieval import UnitEmbeddingIndexer
 from knowledge.services.vector_store import build_vector_store
 from knowledge.services.warehouse_access import WarehouseAccessService
 from knowledge.services.warehouse_scope import authorized_path_root
@@ -92,6 +95,9 @@ class IngestionService:
         skipped_files = 0
         deleted_files = 0
         unversioned_files = 0
+        indexed_paths: set[str] = set()
+        listings: dict[str, set[str]] = {}
+        deleted_paths: set[str] = set()
         rollback_plan: dict[str, dict] = {}
         try:
             self._raise_if_cancel_requested(db, task, rollback_plan)
@@ -99,7 +105,7 @@ class IngestionService:
                 task.last_stage = "deleting"
                 task.heartbeat_at = utc_now()
                 db.commit()
-                deleted_files = self._handle_delete(db, task, rollback_plan)
+                deleted_files = self._handle_delete(db, task, rollback_plan, deleted_paths)
             else:
                 for source_path in task.source_paths:
                     self._raise_if_cancel_requested(db, task, rollback_plan)
@@ -108,6 +114,7 @@ class IngestionService:
                     db.commit()
                     try:
                         entries = self._iter_files(db, task, source_path)
+                        listings[source_path] = {entry.reference.object_id for entry in entries}
                     except Exception as exc:  # noqa: BLE001
                         failed_files += 1
                         self._record_task_item(
@@ -135,13 +142,16 @@ class IngestionService:
                         try:
                             with db.begin_nested():
                                 chunks_created, item_status, used_version_hint = self._index_file(db, task, file_entry, rollback_plan)
+                            db.commit()
+                            indexed_paths.add(file_entry.reference.object_id)
                             successful_files += 1
                             processed_chunks += chunks_created
                             if item_status == "skipped":
                                 skipped_files += 1
                             if not used_version_hint:
                                 unversioned_files += 1
-                            db.commit()
+                        except TaskCanceledError:
+                            raise
                         except Exception as exc:  # noqa: BLE001
                             db.rollback()
                             failed_files += 1
@@ -163,7 +173,20 @@ class IngestionService:
                             task.heartbeat_at = utc_now()
                             db.commit()
 
-            self._raise_if_cancel_requested(db, task, rollback_plan)
+            # Keep evidence changes uncommitted until the final cancellation check.
+            # The heartbeat and cancel endpoint must remain usable during indexing.
+            evidence_count = 0
+            if listings and (indexed_paths or not failed_files):
+                self._raise_if_cancel_requested(db, task, rollback_plan)
+                task.last_stage = "indexing_evidence"
+                db.commit()
+                evidence_count = self._sync_evidence(db, task, indexed_paths, listings)
+            db.refresh(task, with_for_update=True)
+            self._raise_if_cancel_requested(db, task, rollback_plan, rollback_current_transaction=True)
+            if task.task_type == "delete":
+                retire_imported_documents(db, task.kb_id, deleted_paths)
+            if indexed_paths:
+                task.stats_json = {**task.stats_json, "searchable_evidence_count": evidence_count}
             task.status = "succeeded"
             if failed_files:
                 task.status = "partial_success" if successful_files else "failed"
@@ -195,6 +218,7 @@ class IngestionService:
                 "rollback": exc.rollback_summary,
             }
         except Exception as exc:  # noqa: BLE001
+            db.rollback()
             task.status = "failed"
             task.error_message = str(exc)
             task.last_stage = "failed"
@@ -215,7 +239,52 @@ class IngestionService:
         db.refresh(task)
         return task
 
+    def _sync_evidence(
+        self, db: Session, task: ImportTask, paths: set[str], listings: dict[str, set[str]],
+    ) -> int:
+        # Serialize overlapping directory and single-file imports for this KB.
+        owner = db.scalar(select(KnowledgeBase.owner_wallet_address).where(
+            KnowledgeBase.id == task.kb_id,
+        ).with_for_update())
+        if owner != task.owner_wallet_address:
+            raise ValueError("knowledge base not found")
+        sources = {}
+        indexer = UnitEmbeddingIndexer(self.embedding_provider)
+        count = 0
+        # Reuse the completed listing, including an empty one. A partial path
+        # import must never mark files in sibling directories as missing.
+        for root, listed in listings.items():
+            resolved = self._resolve_read_access_for_task_path(db, task, root)
+            binding = resolved.binding
+            if not binding or root != binding.source_path:
+                continue
+            source = sources[binding.id] = binding_source(db, binding)
+            for asset in db.scalars(select(SourceAsset).where(SourceAsset.source_id == source.id)):
+                if asset.asset_path not in listed:
+                    asset.availability_status = (
+                        "missing_unconfirmed" if source.missing_policy == "retain_index_until_confirmed" else "missing"
+                    )
+                elif asset.asset_path not in paths:
+                    asset.availability_status = "changed"
+        for path in sorted(paths):
+            resolved = self._resolve_read_access_for_task_path(db, task, path)
+            binding = resolved.binding or self._find_related_binding(db, task.kb_id, path)
+            if not binding or binding.warehouse_authorization_id != resolved.authorization_record.id:
+                # A one-off path grant must not create a persistent directory source.
+                continue
+            if binding.id not in sources:
+                sources[binding.id] = binding_source(db, binding)
+            document = db.scalar(select(ImportedDocument).where(
+                ImportedDocument.kb_id == task.kb_id, ImportedDocument.owner_wallet_address == owner,
+                ImportedDocument.source_path == path,
+            ))
+            if document is None:
+                raise ValueError("Imported document no longer exists")
+            count += sync_document(db, sources[binding.id], document, indexer, model=self.settings.embedding_model)
+        return count
+
     def delete_document_index(self, db: Session, document: ImportedDocument) -> None:
+        remove_document_evidence(db, document)
         self._delete_document_state(db, document)
         db.delete(document)
 
@@ -419,12 +488,17 @@ class IngestionService:
         )
         return created, "indexed", has_version_hint
 
-    def _handle_delete(self, db: Session, task: ImportTask, rollback_plan: dict[str, dict]) -> int:
+    def _handle_delete(
+        self, db: Session, task: ImportTask, rollback_plan: dict[str, dict], deleted_paths: set[str],
+    ) -> int:
         documents = self._list_documents_for_delete(db, task)
         deleted = 0
         for document in documents:
             self._capture_document_snapshot(db, task.kb_id, task.owner_wallet_address, document.source_path, rollback_plan)
-            self.delete_document_index(db, document)
+            deleted_paths.add(document.source_path)
+            self._delete_document_state(db, document)
+            db.delete(document)
+            db.flush()
             self._record_task_item(
                 db,
                 task_id=task.id,
@@ -437,7 +511,6 @@ class IngestionService:
                 stage="deleted",
             )
             deleted += 1
-        db.commit()
         return deleted
 
     def _default_config(self) -> dict:
@@ -697,6 +770,7 @@ class IngestionService:
             if current_document is not None:
                 self._delete_document_state(db, current_document)
                 db.delete(current_document)
+                db.flush()
                 removed += 1
 
             binding = db.scalar(

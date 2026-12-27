@@ -11,6 +11,10 @@ import { TraceView, collectSignals, signalTone } from "./TraceView";
 
 export function SearchPage() {
   const kbId = useKbId();
+  return <KbSearch key={kbId} kbId={kbId} />;
+}
+
+function KbSearch({ kbId }: { kbId: number }) {
   const toast = useToast();
   const compare = useCompareMutation(kbId);
   const [query, setQuery] = useState("");
@@ -38,7 +42,7 @@ export function SearchPage() {
         <div>
           <p className="eyebrow">Search lab</p>
           <h1>检索台</h1>
-          <p className="muted">以消费方视角验证：查询 → 命中知识 / Evidence → 引用与 provenance；三种模式并排对比。</p>
+          <p className="muted">输入关键词或问题即可检索已导入的原文。点击证据编号查看出处。</p>
         </div>
       </header>
 
@@ -81,7 +85,7 @@ export function SearchPage() {
                 {result.current_release.version}
               </Badge>
             ) : (
-              <Badge tone="warning">workspace-only（未发布）</Badge>
+              <Badge tone="warning">未发布 · 可检索原文</Badge>
             )}
             {result.retrieval_log_id ? (
               <button type="button" className="text-link as-button" onClick={() => setLogId(result.retrieval_log_id ?? null)}>
@@ -99,19 +103,16 @@ export function SearchPage() {
             title="没有命中"
             description={
               result.current_release
-                ? "三种模式都没有结果。检查是否已导入文档并构建 Evidence；若知识项已确认但未发布，正式模式不会命中。"
-                : "该知识库还没有发布版本：正式模式只检索已发布知识项。可以先确认 Evidence 命中，再发布第一个版本。"
+                ? "请换用文档中的关键词，或检查导入任务是否成功。"
+                : "导入成功后即可检索原文，无需发布。请尝试文档中的关键词，或查看导入任务。"
             }
             action={
               <div className="actions">
                 <Link className="outline-button" to={`/knowledge/${kbId}/assets`}>
                   去导入
                 </Link>
-                <Link className="outline-button" to={`/knowledge/${kbId}/production`}>
-                  去构建 Evidence
-                </Link>
-                <Link className="primary-button" to={`/knowledge/${kbId}/release`}>
-                  去发布
+                <Link className="primary-button" to={`/knowledge/${kbId}/assets?tab=tasks`}>
+                  查看导入任务
                 </Link>
               </div>
             }

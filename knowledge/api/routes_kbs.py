@@ -105,7 +105,7 @@ def _rebuild_source_evidence_if_needed(db: Session, wallet_address: str, kb_id: 
         db.scalars(
             select(Source.id)
             .where(Source.kb_id == kb_id)
-            .where(Source.enabled.is_(True))
+            .where(Source.enabled.is_(True), Source.binding_id.is_(None))
             .order_by(Source.created_at.asc(), Source.id.asc())
         ).all()
     )
@@ -173,7 +173,6 @@ def _delete_kb_resources(db: Session, wallet_address: str, kb_id: int) -> None:
         delete(UnitEmbeddingRecord)
         .where(UnitEmbeddingRecord.kb_id == kb_id)
         .where(UnitEmbeddingRecord.owner_wallet_address == wallet_address)
-        .where(UnitEmbeddingRecord.unit_kind == "memory")
     )
     db.execute(delete(MemoryIngestionEvent).where(MemoryIngestionEvent.kb_id == kb_id).where(MemoryIngestionEvent.owner_wallet_address == wallet_address))
     db.execute(delete(LongTermMemory).where(LongTermMemory.kb_id == kb_id).where(LongTermMemory.owner_wallet_address == wallet_address))
@@ -294,7 +293,7 @@ def kb_workbench(kb_id: Annotated[int, Path(alias='kbid')], wallet_address: str 
         SourceAsset.kb_id == kb_id,
         SourceAsset.availability_status.in_(ELIGIBLE_ASSET_STATUSES),
     )
-    evidence = select(EvidenceUnit.id).where(EvidenceUnit.kb_id == kb_id)
+    evidence = select(EvidenceUnit.id).where(EvidenceUnit.kb_id == kb_id, EvidenceUnit.vector_status != "superseded")
     pending_candidates = select(KnowledgeItemCandidate.id).where(
         KnowledgeItemCandidate.kb_id == kb_id, KnowledgeItemCandidate.review_status == "pending_review"
     )

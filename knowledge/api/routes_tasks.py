@@ -305,7 +305,7 @@ def retry_task(task_id: Annotated[int, Path(alias='taskid')], wallet_address: st
 
 @router.post('/tasks/{taskid}:cancel', response_model=TaskResponse)
 def cancel_task(task_id: Annotated[int, Path(alias='taskid')], wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> dict:
-    task = db.get(ImportTask, task_id)
+    task = db.get(ImportTask, task_id, with_for_update=True)
     if task is None or task.owner_wallet_address != wallet_address:
         raise HTTPException(status_code=404, detail="task not found")
     if task.status in TERMINAL_TASK_STATUSES:

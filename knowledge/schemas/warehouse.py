@@ -44,6 +44,7 @@ class SourceBindingResponse(BaseModel):
     sync_status: str | None = None
     status_reason: str | None = None
     document_count: int = 0
+    searchable_document_count: int = 0
     chunk_count: int = 0
     last_document_indexed_at: datetime | None = None
     latest_task_id: int | None = None

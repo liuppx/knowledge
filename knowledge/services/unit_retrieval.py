@@ -50,9 +50,19 @@ class UnitEmbeddingIndexer:
         embedding_model = get_settings().embedding_model
         rows = db.execute(
             select(EvidenceUnit.id, EvidenceUnit.text)
-            .where(EvidenceUnit.kb_id == kb_id)
+            .where(EvidenceUnit.kb_id == kb_id, EvidenceUnit.vector_status != "superseded")
             .order_by(EvidenceUnit.id.asc())
         ).all()
+        result = self.index_evidence(db, kb_id, owner_wallet_address, rows, embedding_model)
+        db.commit()
+        return result
+
+    def index_evidence(
+        self, db: Session, kb_id: int, owner_wallet_address: str,
+        rows: list[tuple[int, str]], embedding_model: str, *,
+        vectors_by_id: dict[int, list[float]] | None = None, offline: bool = False,
+    ) -> dict:
+        """Join the caller's transaction. Reuse vectors for identical imported text."""
         if not rows:
             return {"kind": "evidence", "kb_id": kb_id, "indexed": 0, "skipped": 0}
 
@@ -63,6 +73,7 @@ class UnitEmbeddingIndexer:
                 .where(UnitEmbeddingRecord.kb_id == kb_id)
                 .where(UnitEmbeddingRecord.unit_kind == "evidence")
                 .where(UnitEmbeddingRecord.embedding_model == embedding_model)
+                .where(UnitEmbeddingRecord.unit_id.in_([row[0] for row in rows]))
             ).all()
         }
 
@@ -80,7 +91,17 @@ class UnitEmbeddingIndexer:
         if not to_embed:
             return {"kind": "evidence", "kb_id": kb_id, "indexed": 0, "skipped": skipped}
 
-        vectors = self._embedding().embed_texts([text for _, text, _ in to_embed])
+        supplied = dict(vectors_by_id or {})
+        missing = [(uid, value) for uid, value, _ in to_embed if not supplied.get(uid)]
+        if missing:
+            if offline:
+                raise ValueError("Imported document has no reusable vectors")
+            generated = self._embedding().embed_texts([value for _, value in missing])
+            for (uid, _), vector in zip(missing, generated, strict=True):
+                supplied[uid] = vector
+        vectors = [supplied[uid] for uid, _, _ in to_embed]
+        if not all(vectors):
+            raise ValueError("Missing evidence vector")
         for (unit_id, _text, digest), vector in zip(to_embed, vectors):
             record = existing.get(unit_id)
             if record is None:
@@ -101,8 +122,11 @@ class UnitEmbeddingIndexer:
                 record.vector_json = vector
                 record.index_status = "indexed"
                 record.owner_wallet_address = owner_wallet_address
-        db.commit()
+        db.flush()
         result = {"kind": "evidence", "kb_id": kb_id, "indexed": len(to_embed), "skipped": skipped}
+
+        if offline:
+            return result
 
         # Postgres is the source of truth; when a Weaviate accelerator is configured,
         # mirror the freshly-embedded vectors into it. Best-effort: a mirror failure is
