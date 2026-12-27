@@ -21,7 +21,7 @@ const TABS = [
   { key: "objects", label: "对象" },
   { key: "relations", label: "关系类型" },
   { key: "assertions", label: "断言审核" },
-  { key: "evidence", label: "Evidence" },
+  { key: "evidence", label: "来源依据" },
   { key: "conflicts", label: "身份冲突" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
@@ -95,7 +95,7 @@ export function OntologyPage() {
         <div>
           <p className="eyebrow">Knowledge 本体</p>
           <h1>本体治理</h1>
-          <p className="muted">用 Evidence 确认业务对象，再维护有方向和有效期的关系事实。</p>
+          <p className="muted">登记可核对的来源依据，用它确认业务对象，再维护有方向和有效期的关系事实。</p>
         </div>
         <Link className="outline-button ontology-release-link" to={`/knowledge/${kbId}/release`}>
           查看发布版本
@@ -103,7 +103,7 @@ export function OntologyPage() {
       </header>
 
       <div className="ontology-flow" aria-label="本体治理流程">
-        <span><b>Evidence</b> 来源依据</span>
+        <span><b>来源依据</b> URI、版本与原文位置</span>
         <span><b>对象身份</b> 稳定标识</span>
         <span><b>关系断言</b> 类型与时态</span>
         <span><b>Release</b> 授权读取</span>
@@ -160,9 +160,9 @@ type Perform = (action: () => Promise<unknown>, successMessage: string, form?: H
 
 function EvidenceOptions({ evidence }: { evidence: OntologyEvidence[] }) {
   return (
-    <select name="evidence_id" aria-label="Evidence" required defaultValue="">
-      <option value="" disabled>选择 Evidence</option>
-      {evidence.map((item) => <option key={item.id} value={item.id}>#{item.id} · {item.uri}</option>)}
+    <select name="evidence_id" aria-label="来源依据" required defaultValue="">
+      <option value="" disabled>选择来源依据</option>
+      {evidence.map((item) => <option key={item.id} value={item.id}>来源依据 #{item.id} · {item.uri}</option>)}
     </select>
   );
 }
@@ -190,7 +190,7 @@ function ObjectsPanel({
     <div className="ontology-workspace">
       <section className="panel ontology-form-panel">
         <div className="panel-heading"><h2>新建对象</h2><Badge status="candidate" /></div>
-        {evidence.length === 0 ? <p className="muted">先在 Evidence 页登记来源，再创建对象。</p> : (
+        {evidence.length === 0 ? <p className="muted">先登记来源依据，再创建对象。</p> : (
           <form className="form-grid" onSubmit={(event: FormEvent<HTMLFormElement>) => {
             event.preventDefault();
             const form = event.currentTarget;
@@ -267,7 +267,7 @@ function ObjectIdentityPanel({
             <EvidenceOptions evidence={evidence} />
             <button type="submit" disabled={saving || evidence.length === 0}>登记标识</button>
           </form>
-          {identifiers.length ? <ul className="ontology-identifier-list">{identifiers.map((item) => <li key={item.id}><code>{item.namespace}:{item.value}</code><small>Evidence #{item.evidence_id}</small></li>)}</ul> : <p className="muted">尚无外部标识。</p>}
+          {identifiers.length ? <ul className="ontology-identifier-list">{identifiers.map((item) => <li key={item.id}><code>{item.namespace}:{item.value}</code><small>来源依据 #{item.evidence_id}</small></li>)}</ul> : <p className="muted">尚无外部标识。</p>}
         </div>
         <div>
           <h3>确认权威对照</h3>
@@ -311,7 +311,7 @@ function ObjectIdentityPanel({
             }), "身份评审已记录", form);
           }}>
             <h3>身份状态评审</h3>
-            <label className="field"><span>评审状态</span><select name="status"><option value="candidate">候选</option><option value="ambiguous">身份不明确</option><option value="insufficient_evidence">证据不足</option></select></label>
+            <label className="field"><span>评审状态</span><select name="status"><option value="candidate">候选</option><option value="ambiguous">身份不明确</option><option value="insufficient_evidence">依据不足</option></select></label>
             <label className="field"><span>理由</span><textarea name="rationale" required rows={2} /></label>
             <EvidenceOptions evidence={evidence} />
             <button type="submit" disabled={saving || evidence.length === 0}>记录评审</button>
@@ -418,7 +418,7 @@ function AssertionsPanel({
     <div className="ontology-workspace ontology-assertions-layout">
       <section className="panel ontology-form-panel">
         <div className="panel-heading"><h2>记录关系事实</h2><Badge status="candidate" /></div>
-        {relations.length === 0 ? <p className="muted">先定义关系类型。</p> : evidence.length === 0 ? <p className="muted">先登记 Evidence。</p> : (
+        {relations.length === 0 ? <p className="muted">先定义关系类型。</p> : evidence.length === 0 ? <p className="muted">先登记来源依据。</p> : (
           <form className="form-grid" onSubmit={(event: FormEvent<HTMLFormElement>) => {
             event.preventDefault();
             const form = event.currentTarget;
@@ -440,7 +440,7 @@ function AssertionsPanel({
             <label className="field"><span>有效开始</span><input name="valid_from" type="datetime-local" /></label>
             <label className="field"><span>有效结束</span><input name="valid_to" type="datetime-local" /></label>
             <label className="field"><span>置信度</span><input name="confidence" type="number" min="0" max="1" step="0.01" defaultValue="1" /></label>
-            <label className="field"><span>Evidence</span><EvidenceOptions evidence={evidence} /></label>
+            <label className="field"><span>来源依据</span><EvidenceOptions evidence={evidence} /></label>
             <button className="primary-button" type="submit" disabled={saving || !selectedRelation || evidence.length === 0}>提交断言</button>
           </form>
         )}
@@ -460,7 +460,7 @@ function AssertionsPanel({
                   <div><small>{item.object_type}</small><strong>{item.object_label}</strong></div>
                   <Badge status={item.status} />
                 </div>
-                <p className="ontology-assertion-meta">{displayDate(item.valid_from)} – {displayDate(item.valid_to)} · 置信度 {item.confidence.toFixed(2)} · Evidence #{item.evidence.id}</p>
+                <p className="ontology-assertion-meta">{displayDate(item.valid_from)} – {displayDate(item.valid_to)} · 置信度 {item.confidence.toFixed(2)} · 来源依据 #{item.evidence.id}</p>
                 <a className="text-link ontology-evidence-link" href={item.evidence.uri} target="_blank" rel="noreferrer">{item.evidence.uri}</a>
                 {(item.reviews ?? []).length ? <ul className="ontology-review-history">{(item.reviews ?? []).map((review) => <li key={review.id}><Badge status={review.status} />{review.rationale}<small>{review.reviewed_by} · {displayDate(review.reviewed_at)}</small></li>)}</ul> : null}
                 {decisionsForRow.length ? (
@@ -492,7 +492,7 @@ function EvidencePanel({ kbId, evidence, saving, perform }: { kbId: number; evid
   return (
     <div className="ontology-workspace ontology-evidence-layout">
       <section className="panel ontology-form-panel">
-        <div className="panel-heading"><h2>登记 Evidence 引用</h2></div>
+        <div className="panel-heading"><h2>登记来源依据</h2></div>
         <form className="form-grid" onSubmit={(event: FormEvent<HTMLFormElement>) => {
           event.preventDefault();
           const form = event.currentTarget;
@@ -501,20 +501,20 @@ function EvidencePanel({ kbId, evidence, saving, perform }: { kbId: number; evid
             source_version: field(form, "source_version"),
             locator: field(form, "locator"),
             checksum: field(form, "checksum"),
-          }), "Evidence 引用已登记", form);
+          }), "来源依据已登记", form);
         }}>
           <label className="field"><span>来源 URI</span><input name="uri" type="url" required placeholder="https://… 或 Warehouse 路径" /></label>
           <label className="field"><span>来源版本</span><input name="source_version" required placeholder="文档版本、提交哈希或发布日期" /></label>
           <label className="field"><span>定位信息</span><textarea name="locator" rows={2} /></label>
           <label className="field"><span>校验值</span><input name="checksum" placeholder="sha256:…" /></label>
-          <button className="primary-button" type="submit" disabled={saving}>登记 Evidence</button>
+          <button className="primary-button" type="submit" disabled={saving}>登记来源依据</button>
         </form>
       </section>
       <section className="panel ontology-list-panel">
         <div className="panel-heading"><h2>来源依据</h2><span className="muted">{evidence.length} 条</span></div>
-        {evidence.length === 0 ? <EmptyState title="还没有 Evidence 引用" description="为对象和关系事实添加可回溯的来源 URI、版本与定位。" /> : (
+        {evidence.length === 0 ? <EmptyState title="还没有来源依据" description="登记资料的 URI、版本和原文位置，再关联到对象、标识或关系事实。" /> : (
           <div className="ontology-evidence-list">{evidence.map((item) => <article className="ontology-evidence-row" key={item.id}>
-            <div><strong>Evidence #{item.id}</strong><span className="mono">{item.source_version}</span></div>
+            <div><strong>来源依据 #{item.id}</strong><span className="mono">{item.source_version}</span></div>
             <a className="text-link" href={item.uri} target="_blank" rel="noreferrer">{item.uri}</a>
             {item.locator ? <p>{item.locator}</p> : null}
             {item.checksum ? <small className="mono">{item.checksum}</small> : null}

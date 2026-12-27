@@ -44,7 +44,7 @@ export function KbManageDialogs({ editing, deleting, onClose, onDeleted }: Props
       <ConfirmDialog
         open={deleting !== null}
         title={`删除知识库「${deleting?.name ?? ""}」？`}
-        description="将移除其来源、文档、Evidence、知识项、发布版本与授权，且不可恢复。依赖该知识库的消费方会立刻失去访问。"
+        description="将移除其来源、文档、资料片段、知识项、发布版本与授权，且不可恢复。依赖该知识库的消费方会立刻失去访问。"
         confirmLabel="删除"
         danger
         busy={busy}

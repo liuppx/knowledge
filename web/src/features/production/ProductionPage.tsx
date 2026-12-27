@@ -6,7 +6,7 @@ import { EvidencePanel } from "./EvidencePanel";
 import { ItemsPanel } from "./ItemsPanel";
 
 const TABS = [
-  { key: "evidence", label: "Evidence" },
+  { key: "evidence", label: "资料片段" },
   { key: "candidates", label: "候选审核" },
   { key: "items", label: "知识项" },
 ] as const;
@@ -61,7 +61,7 @@ export function ProductionPage() {
         <div>
           <p className="eyebrow">Production</p>
           <h1>知识生产</h1>
-          <p className="muted">资产 → Evidence → 候选 → 正式知识项（带修订与证据链）。</p>
+          <p className="muted">资料来源 → 资料片段 → 候选知识 → 正式知识项。审核通过的知识项可以发布并授权使用。</p>
         </div>
       </header>
       <nav className="tabs" aria-label="知识生产">

@@ -50,6 +50,20 @@ describe("ontology workbench", () => {
     expect(await screen.findByText("关系类型已创建")).toBeInTheDocument();
   });
 
+  it("uses source-oriented language for ontology references", async () => {
+    loginAs();
+    mockFetch(EMPTY_ONTOLOGY);
+    renderRoutes(routes, "/knowledge/7/ontology");
+    const user = userEvent.setup();
+
+    expect(screen.getByRole("button", { name: "来源依据" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "来源依据" }));
+
+    expect(await screen.findByRole("heading", { name: "登记来源依据" })).toBeInTheDocument();
+    expect(screen.getByText("还没有来源依据")).toBeInTheDocument();
+    expect(screen.queryByText(/Evidence/)).toBeNull();
+  });
+
   it("renders evidence-backed relation assertions and review history", async () => {
     loginAs();
     mockFetch([
@@ -84,6 +98,7 @@ describe("ontology workbench", () => {
 
     expect(await screen.findByText("Supply Agreement")).toBeInTheDocument();
     expect(screen.getByText("Widget A")).toBeInTheDocument();
+    expect(screen.getByText(/来源依据 #3/)).toBeInTheDocument();
     expect(screen.getByText("Signed agreement lists the product.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "https://example.test/agreement" })).toHaveAttribute("href", "https://example.test/agreement");
   });

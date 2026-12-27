@@ -44,13 +44,15 @@ describe("search lab", () => {
     await waitFor(() => expect(calls.find((call) => call.url === "/api/v2/public/knowledge/7/search:compare")?.body).toEqual({ query: "读凭证", top_k: 5, result_view: "audit", availability_mode: "healthy_only" }));
     expect(await screen.findByText("2026.10.01")).toBeInTheDocument();
     expect(screen.getByText("共 4 条命中")).toBeInTheDocument();
-    const formalFirst = screen.getByRole("heading", { name: "Formal first" }).closest("section")!;
+    const formalFirst = screen.getByRole("heading", { name: "知识优先" }).closest("section")!;
     expect(within(formalFirst).getAllByRole("link", { name: "读凭证用途" })[0]).toHaveAttribute("href", "/knowledge/7/production?item=5");
-    expect(within(formalFirst).getByRole("link", { name: "Evidence #12" })).toHaveAttribute("href", "/knowledge/7/production?evidence=12");
+    expect(within(formalFirst).getByRole("link", { name: "资料片段 #12" })).toHaveAttribute("href", "/knowledge/7/production?evidence=12");
+    expect(screen.getByRole("heading", { name: "已发布知识" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "资料片段" })).toBeInTheDocument();
     expect(within(formalFirst).getByText("已变更")).toBeInTheDocument();
 
     await act(async () => { await router.navigate("/knowledge/8/search"); });
-    expect(screen.queryByRole("link", { name: "Evidence #12" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "资料片段 #12" })).toBeNull();
     expect(screen.getByLabelText("查询")).toHaveValue("");
   });
 

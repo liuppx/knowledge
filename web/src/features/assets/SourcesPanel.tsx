@@ -61,7 +61,7 @@ export function SourcesPanel({ kbId }: { kbId: number }) {
   return (
     <section className="panel">
       <h2>来源</h2>
-      <p className="muted">从「绑定」导入的资料会自动生成证据。手动添加的来源需要先扫描，再构建证据。</p>
+      <p className="muted">从「绑定」导入的资料会自动生成可检索片段。手动添加的来源需要先扫描，再生成资料片段。</p>
       <form className={selected ? "form-row source-form with-directory" : "form-row"} onSubmit={submit} aria-label="添加来源">
         <select value={type} onChange={(event) => { setType(event.target.value); setPath(""); setSelection(""); }} aria-label="来源类型">
           {SOURCE_TYPES.map((item) => (
@@ -96,7 +96,7 @@ export function SourcesPanel({ kbId }: { kbId: number }) {
         {warehouse && directories.length > 0 ? <Link className="text-link" to={`/knowledge/${kbId}/assets?tab=bindings`}>管理目录授权</Link> : null}
         {warehouse && selected && !canAdd ? <span role="alert">请输入所选目录内的路径。</span> : null}
         {scannedSourceId !== null && scan.data?.stats && scan.data.stats.discovered_assets + scan.data.stats.available_assets + scan.data.stats.changed_assets > 0 ? (
-          <Link className="text-link" to={`/knowledge/${kbId}/production?tab=evidence&source=${scannedSourceId}`}>继续构建证据</Link>
+          <Link className="text-link" to={`/knowledge/${kbId}/production?tab=evidence&source=${scannedSourceId}`}>生成资料片段</Link>
         ) : null}
       </div>
       {sources.isLoading ? <LoadingState /> : null}

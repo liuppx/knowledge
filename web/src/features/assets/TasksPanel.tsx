@@ -100,7 +100,10 @@ function TaskDrawer({ task, onClose }: { task: Task | null; onClose: () => void 
         <>
           {searchable > 0 && (task.status === "succeeded" || task.status === "partial_success") ? (
             <div className="panel-heading">
-              <strong>已生成 {searchable} 条可检索证据</strong>
+              <div>
+                <strong>已有资料可检索</strong>
+                <p className="muted">已生成 {searchable} 条资料片段</p>
+              </div>
               <Link className="primary-button kb-action-link" to={`/knowledge/${task.kb_id}/search`}>立即检索</Link>
             </div>
           ) : null}

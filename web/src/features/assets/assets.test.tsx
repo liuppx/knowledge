@@ -54,14 +54,15 @@ describe("assets workbench", () => {
     await waitFor(() => expect(calls.some((call) => call.method === "POST" && call.url === "/api/v2/public/tasks/2:retry")).toBe(true));
   });
 
-  it("opens search for a completed import with evidence", async () => {
+  it("opens search for a completed import with searchable excerpts", async () => {
     loginAs();
     mockFetch([
       ({ path }) => path === "/api/v2/public/tasks" ? [TASK(12, "succeeded", { stats_json: { searchable_evidence_count: 7 } })] : undefined,
       ({ path }) => path.endsWith("/tasks/12/items") ? [] : undefined,
     ]);
     renderRoutes(routes, "/knowledge/7/assets?task=12");
-    expect(await screen.findByText("已生成 7 条可检索证据")).toBeInTheDocument();
+    expect(await screen.findByText("已有资料可检索")).toBeInTheDocument();
+    expect(screen.getByText("已生成 7 条资料片段")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "立即检索" })).toHaveAttribute("href", "/knowledge/7/search");
   });
 

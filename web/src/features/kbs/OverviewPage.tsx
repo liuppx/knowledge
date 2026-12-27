@@ -141,7 +141,7 @@ export function OverviewPage() {
 
 const STEPS = [
   { id: "sources", label: "接入资料" },
-  { id: "evidence", label: "构建证据" },
+  { id: "evidence", label: "整理资料片段" },
   { id: "review", label: "整理知识" },
   { id: "release", label: "发布与授权" },
 ] as const;
@@ -151,13 +151,13 @@ function nextUnpublishedStep(workflow: Schema<"KBWorkflowResponse">) {
     return { stage: "release", title: "发布第一个版本", detail: "将已整理的知识固化为版本，再授权团队应用或智能体读取。", path: "release" };
   }
   if (workflow.has_pending_candidates) {
-    return { stage: "review", title: "审核候选知识", detail: "核对候选内容和引用证据，确认后形成正式知识项。", path: "production?tab=candidates" };
+    return { stage: "review", title: "审核候选知识", detail: "核对候选内容和所引用的资料片段，确认后形成正式知识项。", path: "production?tab=candidates" };
   }
   if (workflow.has_evidence) {
     return { stage: "review", title: "立即检索", detail: "资料已可检索。输入关键词或问题，查看命中的原文和出处。", path: "search" };
   }
   if (workflow.has_scanned_assets) {
-    return { stage: "evidence", title: "构建证据", detail: "选择一个来源或文件，从原资料中提取可引用的证据。", path: "production?tab=evidence" };
+    return { stage: "evidence", title: "整理资料片段", detail: "选择一个来源或文件，从资料中生成可检索的文本片段。", path: "production?tab=evidence" };
   }
   if (workflow.has_enabled_sources) {
     return { stage: "sources", title: "扫描资料来源", detail: "打开来源列表并点击「扫描」，将目录或文件登记为可处理的资产。", path: "assets?tab=sources" };

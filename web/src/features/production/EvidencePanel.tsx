@@ -34,9 +34,9 @@ export function EvidencePanel({ kbId, initialScope = null, selectedEvidenceId, o
     if (!scope) return;
     try {
       const result = await build.mutateAsync(scope);
-      toast.success(`已构建 ${result.built_evidence_count} 条 Evidence（处理 ${result.processed_asset_count} 个资产，跳过 ${result.skipped_asset_count}${result.failed_asset_ids?.length ? `，失败 ${result.failed_asset_ids.length}` : ""}）`);
+      toast.success(`已生成 ${result.built_evidence_count} 条资料片段（处理 ${result.processed_asset_count} 个文件，跳过 ${result.skipped_asset_count}${result.failed_asset_ids?.length ? `，失败 ${result.failed_asset_ids.length}` : ""}）`);
     } catch (cause) {
-      toast.error(messageFor(cause, "构建 Evidence 失败"));
+      toast.error(messageFor(cause, "生成资料片段失败"));
     }
   }
 
@@ -64,41 +64,41 @@ export function EvidencePanel({ kbId, initialScope = null, selectedEvidenceId, o
   return (
     <section className="panel">
       <div className="panel-heading">
-        <h2>Evidence</h2>
+        <h2>资料片段</h2>
         <button type="button" className="outline-button" onClick={() => void runReindex()} disabled={reindex.isPending} title="为混合检索回填单元级向量（幂等）">
           {reindex.isPending ? "回填中…" : "回填向量索引"}
         </button>
       </div>
-      <p className="muted">Evidence 是从资产中抽取的可引用证据单元；先按来源或资产构建，再生成候选知识项。</p>
+      <p className="muted">资料片段是从文件内容中整理出的可检索文本。绑定导入会自动生成，手动添加的来源需要先扫描，再按来源或文件生成片段。你可以直接检索片段，也可以据此整理候选知识。</p>
       <div className="toolbar">
         <ScopePicker kbId={kbId} value={scope} onChange={setScope} />
         <div className="actions">
           <button type="button" className="primary-button" onClick={() => void runBuild()} disabled={!scope || build.isPending}>
-            {build.isPending ? "构建中…" : "构建 Evidence"}
+            {build.isPending ? "生成中…" : "生成资料片段"}
           </button>
-          <button type="button" className="outline-button" onClick={() => void runGenerate()} disabled={!scope || !evidence.data?.length || generate.isPending} title={!evidence.data?.length ? "先构建 Evidence" : undefined}>
+          <button type="button" className="outline-button" onClick={() => void runGenerate()} disabled={!scope || !evidence.data?.length || generate.isPending} title={!evidence.data?.length ? "先生成资料片段" : undefined}>
             {generate.isPending ? "生成中…" : "生成候选"}
           </button>
         </div>
       </div>
       <div className="toolbar">
-        <select aria-label="向量状态" value={vectorStatus} onChange={(event) => setVectorStatus(event.target.value)}>
-          <option value="">全部向量状态</option>
-          <option value="pending">pending</option>
-          <option value="indexed">indexed</option>
-          <option value="failed">failed</option>
+        <select aria-label="索引状态" value={vectorStatus} onChange={(event) => setVectorStatus(event.target.value)}>
+          <option value="">全部索引状态</option>
+          <option value="pending">待索引</option>
+          <option value="indexed">已索引</option>
+          <option value="failed">索引失败</option>
         </select>
-        <input value={evidenceType} onChange={(event) => setEvidenceType(event.target.value)} placeholder="evidence_type 过滤" aria-label="Evidence 类型" />
+        <input value={evidenceType} onChange={(event) => setEvidenceType(event.target.value)} placeholder="按片段类型筛选" aria-label="片段类型" />
       </div>
       {evidence.isLoading ? <LoadingState /> : null}
-      {evidence.isError ? <ErrorState error={evidence.error} fallback="加载 Evidence 失败" onRetry={() => void evidence.refetch()} /> : null}
+      {evidence.isError ? <ErrorState error={evidence.error} fallback="加载资料片段失败" onRetry={() => void evidence.refetch()} /> : null}
       {evidence.data ? (
         <DataTable
           rows={evidence.data}
           rowKey={(unit) => unit.id}
           selectedKey={selectedEvidenceId}
           onRowClick={(unit) => onSelectEvidence(unit.id)}
-          empty={<EmptyState title="还没有 Evidence" description="选择一个来源或资产并点击「构建 Evidence」。来源需先在「资产与导入」中扫描出资产。" />}
+          empty={<EmptyState title="还没有资料片段" description="绑定并导入资料后会自动生成片段。手动添加的来源需要先扫描，再选择来源或文件生成片段。" />}
           columns={[
             { key: "id", header: "#", width: "70px", render: (unit) => unit.id },
             { key: "type", header: "类型", width: "110px", render: (unit) => unit.evidence_type },
@@ -109,9 +109,9 @@ export function EvidencePanel({ kbId, initialScope = null, selectedEvidenceId, o
           ]}
         />
       ) : null}
-      <Drawer open={selectedEvidenceId !== null} title={`Evidence #${selectedEvidenceId ?? ""}`} onClose={() => onSelectEvidence(null)} width={720}>
+      <Drawer open={selectedEvidenceId !== null} title={`资料片段 #${selectedEvidenceId ?? ""}`} onClose={() => onSelectEvidence(null)} width={720}>
         {detail.isLoading ? <LoadingState /> : null}
-        {detail.isError ? <ErrorState error={detail.error} fallback="加载 Evidence 失败" /> : null}
+        {detail.isError ? <ErrorState error={detail.error} fallback="加载资料片段失败" /> : null}
         {detail.data ? (
           <>
             <div className="actions" style={{ marginBottom: 10 }}>

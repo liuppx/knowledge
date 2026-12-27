@@ -49,7 +49,7 @@ const LABELS: Record<string, string> = {
   rejected: "已拒绝",
   disputed: "有争议",
   retracted: "已撤回",
-  insufficient_evidence: "证据不足",
+  insufficient_evidence: "依据不足",
   merged: "已合并",
   candidate: "候选",
   confirmed: "已确认",

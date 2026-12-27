@@ -25,7 +25,7 @@ const MODE_STATUS: Record<LoginMode, string> = {
 
 const KNOWLEDGE_FLOW = [
   { label: "接入资料", detail: "添加文件或仓库", icon: Database },
-  { label: "整理知识", detail: "构建证据并审核候选", icon: FileCheck2 },
+  { label: "整理知识", detail: "从资料片段整理并审核知识", icon: FileCheck2 },
   { label: "发布与授权", detail: "发布版本并授予访问权限", icon: Network },
 ] as const;
 
@@ -151,8 +151,8 @@ export function PassportLoginPage({ onAuthenticated }: Props) {
 
         <div className="auth-story-copy">
           <p className="auth-kicker">从原始资料到可信知识</p>
-          <h1 id="knowledge-story-title">让每条知识，都能回到它的证据。</h1>
-          <p>在一个工作台里接入来源、沉淀证据、验证检索效果，并把经过审核的知识安全发布给团队与智能体。</p>
+          <h1 id="knowledge-story-title">让每条知识，都能追溯到原始资料。</h1>
+          <p>在一个工作台里接入资料来源、检索原文、整理正式知识，并把经过审核的内容安全发布给团队与智能体。</p>
         </div>
 
         <ol className="knowledge-flow" aria-label="Knowledge 工作流">

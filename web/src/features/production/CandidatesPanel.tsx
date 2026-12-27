@@ -48,15 +48,15 @@ export function CandidatesPanel({ kbId, onAccepted }: Props) {
           ))}
         </select>
       </div>
-      <p className="muted">候选来自 Evidence 的自动抽取；接受后成为正式知识项（可在接受前修订标题与陈述），拒绝则保留记录。接受后可在知识项中核对，再前往发布。</p>
-      <div className="kb-alternatives"><Link className="text-link" to={`/knowledge/${kbId}/production?tab=evidence`}>返回 Evidence</Link><Link className="text-link" to={`/knowledge/${kbId}/production?tab=items`}>查看知识项</Link></div>
+      <p className="muted">候选知识从资料片段中整理而来。接受后成为正式知识项，你可以先修改标题和内容，再到知识项中核对并发布。拒绝的候选会保留记录。</p>
+      <div className="kb-alternatives"><Link className="text-link" to={`/knowledge/${kbId}/production?tab=evidence`}>查看资料片段</Link><Link className="text-link" to={`/knowledge/${kbId}/production?tab=items`}>查看知识项</Link></div>
       {candidates.isLoading ? <LoadingState /> : null}
       {candidates.isError ? <ErrorState error={candidates.error} fallback="加载候选失败" onRetry={() => void candidates.refetch()} /> : null}
       {candidates.data ? (
         <DataTable
           rows={rows}
           rowKey={(candidate) => candidate.id}
-          empty={<EmptyState title={status ? "没有该状态的候选" : "还没有候选"} description="在「Evidence」页选择来源或资产并点击「生成候选」。" />}
+          empty={<EmptyState title={status ? "没有该状态的候选" : "还没有候选"} description="在「资料片段」页选择来源或文件，再点击「生成候选」。" />}
           columns={[
             {
               key: "title",
@@ -168,7 +168,7 @@ function AcceptForm({ candidate, busy, onSubmit, onCancel }: { candidate: Candid
         <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="可选" />
       </label>
       <p className="muted">
-        关联 Evidence：{evidenceIds.length ? evidenceIds.map((id) => `#${id}`).join(", ") : "来自候选 provenance，接受后可在知识项中调整"} · 置信度 {candidate.origin_confidence ?? "—"}
+        引用资料片段：{evidenceIds.length ? evidenceIds.map((id) => `#${id}`).join(", ") : "接受后可在知识项中调整"} · 置信度 {candidate.origin_confidence ?? "—"}
       </p>
       <div className="modal-actions">
         <button type="button" className="outline-button" onClick={onCancel} disabled={busy}>

@@ -38,7 +38,7 @@ export function ItemsPanel({ kbId, selectedItemId, onSelectItem, onOpenEvidence 
           手工新建
         </button>
       </div>
-      <p className="muted">正式知识项带修订历史与 Evidence 关联；发布版本只包含这里已确认的知识项。</p>
+      <p className="muted">正式知识项保留修订历史和引用的资料片段，方便核对来源。发布版本只包含已确认的知识项。</p>
       {(items.data ?? []).some((item) => item.lifecycle_status === "confirmed" && item.current_revision_id !== null) ? (
         <div className="kb-alternatives"><Link className="text-link" to={`/knowledge/${kbId}/release`}>去发布与授权</Link></div>
       ) : null}
@@ -99,7 +99,7 @@ export function ItemsPanel({ kbId, selectedItemId, onSelectItem, onOpenEvidence 
             { key: "lifecycle", header: "生命周期", width: "100px", render: (item) => <Badge status={item.lifecycle_status} /> },
             { key: "review", header: "修订审核", width: "110px", render: (item) => <Badge status={item.review_status ?? null} /> },
             { key: "rev", header: "修订", width: "60px", align: "right", render: (item) => item.revision_no ?? "—" },
-            { key: "evidence", header: "Evidence", width: "80px", align: "right", render: (item) => item.evidence_count ?? 0 },
+            { key: "evidence", header: "资料片段", width: "90px", align: "right", render: (item) => item.evidence_count ?? 0 },
             { key: "updated", header: "更新", width: "160px", render: (item) => formatDateTime(item.updated_at) },
           ]}
         />
@@ -224,13 +224,13 @@ function RevisionView({ revision, onOpenEvidence }: { revision: KnowledgeItemRev
         </div>
       </dl>
       {revision.structured_payload_json && Object.keys(revision.structured_payload_json).length ? <pre className="pre-json">{JSON.stringify(revision.structured_payload_json, null, 2)}</pre> : null}
-      <h3 style={{ margin: "16px 0 8px" }}>Evidence 关联（{revision.evidence_links?.length ?? 0}）</h3>
+      <h3 style={{ margin: "16px 0 8px" }}>引用资料片段（{revision.evidence_links?.length ?? 0}）</h3>
       {(revision.evidence_links ?? []).length ? (
         <ul className="link-list">
           {(revision.evidence_links ?? []).map((link) => (
             <li key={link.id}>
-              <button type="button" className="text-link" onClick={() => onOpenEvidence(link.evidence_unit_id)} aria-label={`查看 Evidence ${link.evidence_unit_id}`}>
-                Evidence #{link.evidence_unit_id}
+              <button type="button" className="text-link" onClick={() => onOpenEvidence(link.evidence_unit_id)} aria-label={`查看资料片段 ${link.evidence_unit_id}`}>
+                资料片段 #{link.evidence_unit_id}
               </button>
               <span className="muted">
                 {link.role} · rank {link.rank}
@@ -240,7 +240,7 @@ function RevisionView({ revision, onOpenEvidence }: { revision: KnowledgeItemRev
           ))}
         </ul>
       ) : (
-        <p className="muted">没有关联 Evidence——没有证据链的知识项在检索中无法回查来源，建议编辑补充。</p>
+        <p className="muted">这条知识暂未关联资料片段，检索时无法直接核对来源。建议编辑知识项并补充引用。</p>
       )}
     </>
   );

@@ -15,7 +15,7 @@ describe("PassportLoginPage", () => {
     const user = userEvent.setup();
     renderElement(<PassportLoginPage onAuthenticated={vi.fn()} />);
 
-    expect(screen.getByRole("heading", { level: 1, name: "让每条知识，都能回到它的证据。" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "让每条知识，都能追溯到原始资料。" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "进入 Knowledge" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "钱包身份" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("使用钱包签发的身份凭证完成登录。")).toBeInTheDocument();

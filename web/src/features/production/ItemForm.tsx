@@ -49,7 +49,7 @@ export function ItemForm({ initial, submitLabel, busy, onSubmit, onCancel }: Pro
           </select>
         </label>
         <label className="field">
-          <span>关联 Evidence ID（逗号分隔）</span>
+          <span>关联资料片段编号（逗号分隔）</span>
           <input value={evidenceIds} onChange={(event) => setEvidenceIds(event.target.value)} placeholder="例如 12, 15" className="mono" />
         </label>
       </div>
