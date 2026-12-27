@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Requ
 from sqlalchemy.orm import Session
 
 from knowledge.api.deps import get_current_wallet
+from knowledge.core.origins import request_origin
 from knowledge.db.session import get_db
 from knowledge.models import WarehouseAuthorization
 from knowledge.schemas.warehouse import (
@@ -28,6 +29,13 @@ authorization_service = WarehouseAuthorizationService()
 
 def _raise_service_error(exc: WarehouseAuthorizationError) -> None:
     raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+
+def _public_origin(request: Request) -> str:
+    try:
+        return request_origin(request.url.scheme, request.headers.get("host", ""))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="request origin is invalid") from exc
 
 
 def _read(item: WarehouseAuthorization) -> WarehouseAuthorizationRead:
@@ -71,6 +79,7 @@ def create_warehouse_authorization(
             expires_in=payload.expires_in,
             idempotency_key=idempotency_key,
             request_id=request.state.request_id,
+            public_origin=_public_origin(request),
         )
     except WarehouseAuthorizationError as exc:
         _raise_service_error(exc)
@@ -170,6 +179,7 @@ def complete_warehouse_authorization(
             error=payload.error,
             idempotency_key=idempotency_key,
             request_id=request.state.request_id,
+            public_origin=_public_origin(request),
         )
     except WarehouseAuthorizationError as exc:
         _raise_service_error(exc)

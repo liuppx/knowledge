@@ -149,7 +149,6 @@ def _current_app_binding_status(db: Session, wallet_address: str) -> WarehouseSt
         current_app_root=warehouse_app_root(),
         current_app_upload_dir=warehouse_default_upload_dir(),
         warehouse_base_url=settings.warehouse_base_url,
-        warehouse_api_base_url=settings.warehouse_api_base_url or settings.warehouse_base_url,
     )
 
 

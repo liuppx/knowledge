@@ -6,6 +6,7 @@ import pytest
 from pydantic_settings import SettingsError
 
 from knowledge.core import settings as settings_module
+from knowledge.core.origins import request_origin
 from knowledge.core.settings import (
     ProductionConfigError,
     Settings,
@@ -133,6 +134,7 @@ def test_shipped_toml_template_declares_all_settings() -> None:
     assert set(declared) == set(Settings.model_fields)
     intentional_template_values = {
         "jwt_secret": "replace-with-a-random-secret",
+        "warehouse_base_url": "https://warehouse.example",
         "warehouse_mock_root": ".mock_warehouse",
         "local_file_connector_root": ".local_source_files",
     }
@@ -171,3 +173,57 @@ def test_production_guard_sees_config_file_values(config_dir: Path) -> None:
     assert settings.app_env == "production"
     assert settings.debug is False
     assert settings.model_provider_mode == "openai_compatible"
+
+
+@pytest.mark.parametrize("key", ["warehouse_base_url"])
+@pytest.mark.parametrize("origin", [
+    "http://remote.example", "https://host/api", "https://host?x", "https://host#x",
+    "https://host:65536", "https://user@host", "https://host\\other", "https://host:bad",
+])
+def test_service_origins_reject_non_origins(config_dir: Path, key: str, origin: str):
+    with pytest.raises(ValueError):
+        Settings(**{key: origin})
+
+
+@pytest.mark.parametrize("callback", [
+    "http://knowledge.example/auth/passport/callback",
+    "https://knowledge.example/auth/passport/callback?x=1",
+    "https://user@knowledge.example/auth/passport/callback",
+    "https://knowledge.example/auth/passport/callback",
+    "https://knowledge.example",
+])
+def test_identity_callback_rejects_invalid_urls(config_dir: Path, callback: str):
+    with pytest.raises(ValueError):
+        Settings(identity_redirect_uri=callback)
+
+
+@pytest.mark.parametrize(("scheme", "host", "expected"), [
+    ("https", "knowledge.example", "https://knowledge.example"),
+    ("https", "knowledge.example:8443", "https://knowledge.example:8443"),
+    ("http", "localhost:8002", "http://localhost:8002"),
+])
+def test_public_request_origin(scheme: str, host: str, expected: str):
+    assert request_origin(scheme, host) == expected
+
+
+@pytest.mark.parametrize(("scheme", "host"), [
+    ("http", "knowledge.example"),
+    ("https", "knowledge.example,attacker.example"),
+    ("https", " knowledge.example"),
+    ("https", "knowledge.example/path"),
+])
+def test_public_request_origin_rejects_untrusted_values(scheme: str, host: str):
+    with pytest.raises(ValueError):
+        request_origin(scheme, host)
+
+
+def test_old_settings_not_accepted_at_runtime(config_dir: Path):
+    _write(config_dir, "knowledge.toml", '[warehouse]\nwarehouse_api_base_url = ""\n')
+    with pytest.raises(SettingsError, match="warehouse_api_base_url"):
+        Settings()
+
+
+def test_s3_aliases_are_not_runtime_settings(config_dir: Path):
+    _write(config_dir, "knowledge.toml", '[warehouse]\ns3_endpoint_url = ""\n')
+    with pytest.raises(SettingsError, match="s3_endpoint_url"):
+        Settings()

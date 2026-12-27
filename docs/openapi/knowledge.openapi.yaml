@@ -27097,11 +27097,6 @@ components:
           - type: string
           - type: 'null'
           title: Warehouse Base Url
-        warehouse_api_base_url:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Warehouse Api Base Url
       type: object
       required:
       - wallet_address

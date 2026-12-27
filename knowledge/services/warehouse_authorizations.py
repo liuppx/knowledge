@@ -4,7 +4,7 @@ import base64
 import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 from cryptography.fernet import Fernet
@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from knowledge.core.origins import WAREHOUSE_CALLBACK_PATH, normalize_origin
 from knowledge.core.settings import Settings, get_settings
 from knowledge.models import KnowledgeBase, WarehouseAuthorization
 from knowledge.services.warehouse_scope import normalize_authorized_path
@@ -41,8 +42,9 @@ class WarehouseAuthorizationService:
         expires_in: int,
         idempotency_key: str,
         request_id: str,
+        public_origin: str,
     ) -> WarehouseAuthorization:
-        self._require_client_config()
+        client = self._client_parameters(public_origin)
         kb = db.get(KnowledgeBase, kb_id)
         if kb is None or kb.owner_wallet_address != wallet_address:
             raise WarehouseAuthorizationError(404, "NOT_FOUND", "knowledge base not found")
@@ -131,8 +133,7 @@ class WarehouseAuthorizationService:
                 "POST",
                 "/api/v2/public/integrations/authorizations",
                 json={
-                    "appId": self.settings.warehouse_oauth_client_id,
-                    "redirectUri": self.settings.warehouse_authorization_redirect_uri,
+                    **client,
                     "state": state,
                     "codeChallenge": challenge,
                     "codeChallengeMethod": "S256",
@@ -175,6 +176,7 @@ class WarehouseAuthorizationService:
         error: str | None,
         idempotency_key: str,
         request_id: str,
+        public_origin: str,
     ) -> WarehouseAuthorization:
         if bool(authorization_code) == bool(error):
             raise WarehouseAuthorizationError(400, "INVALID_ARGUMENT", "provide exactly one of authorization_code or error")
@@ -205,6 +207,7 @@ class WarehouseAuthorizationService:
             db.refresh(local)
             return local
 
+        client = self._client_parameters(public_origin)
         verifier = self._decrypt(local.encrypted_code_verifier)
         try:
             response = self._request(
@@ -212,8 +215,7 @@ class WarehouseAuthorizationService:
                 "/api/v2/public/integrations/codes:exchange",
                 json={
                     "code": authorization_code,
-                    "appId": self.settings.warehouse_oauth_client_id,
-                    "redirectUri": self.settings.warehouse_authorization_redirect_uri,
+                    **client,
                     "codeVerifier": verifier,
                 },
                 headers={"Idempotency-Key": local.complete_idempotency_key, "X-Request-ID": request_id},
@@ -337,7 +339,7 @@ class WarehouseAuthorizationService:
         return self._decrypt(item.encrypted_secret)
 
     def _request(self, method: str, path: str, *, json: dict | None = None, headers: dict[str, str] | None = None, expected: tuple[int, ...]) -> dict:
-        base_url = (self.settings.warehouse_api_base_url or self.settings.warehouse_base_url).rstrip("/")
+        base_url = self.settings.warehouse_base_url
         request_headers = {"Accept": "application/json", **(headers or {})}
         try:
             response = self.client.request(
@@ -362,36 +364,37 @@ class WarehouseAuthorizationService:
             raise WarehouseAuthorizationError(503, "SERVICE_UNAVAILABLE", "Warehouse returned an invalid response")
         return payload
 
-    def _require_client_config(self) -> None:
-        if not self.settings.warehouse_oauth_client_id or not self.settings.warehouse_authorization_redirect_uri:
+    def _client_parameters(self, public_origin: str) -> dict[str, str]:
+        if not self.settings.identity_app_id or not self.settings.warehouse_base_url:
             raise WarehouseAuthorizationError(503, "SERVICE_UNAVAILABLE", "Warehouse application authorization is not configured")
-        api_origin = urlparse(self.settings.warehouse_api_base_url or self.settings.warehouse_base_url)
-        if not self._secure_origin(api_origin):
-            raise WarehouseAuthorizationError(503, "SERVICE_UNAVAILABLE", "Warehouse application authorization requires a secure API origin")
-        callback = urlparse(self.settings.warehouse_authorization_redirect_uri)
-        if not self._secure_origin(callback):
-            raise WarehouseAuthorizationError(503, "SERVICE_UNAVAILABLE", "Warehouse callback configuration is invalid")
+        try:
+            origin = normalize_origin(public_origin)
+            normalize_origin(self.settings.warehouse_base_url)
+        except ValueError as exc:
+            raise WarehouseAuthorizationError(503, "SERVICE_UNAVAILABLE", "Warehouse authorization origins are invalid") from exc
+        return {
+            "appId": self.settings.identity_app_id,
+            "redirectUri": origin + WAREHOUSE_CALLBACK_PATH,
+        }
 
     def _is_warehouse_url(self, value: str) -> bool:
-        expected = urlparse((self.settings.warehouse_public_base_url or self.settings.warehouse_api_base_url or self.settings.warehouse_base_url).rstrip("/"))
-        actual = urlparse(value)
-        return bool(
-            self._secure_origin(expected)
-            and self._secure_origin(actual)
-            and actual.scheme == expected.scheme
-            and actual.netloc == expected.netloc
-            and actual.path == "/authorize"
-            and not actual.username
-            and not actual.password
-            and not actual.fragment
-        )
-
-    @staticmethod
-    def _secure_origin(parsed) -> bool:
-        if not parsed.hostname or not parsed.netloc or parsed.username or parsed.password:
+        try:
+            actual = urlsplit(value)
+        except ValueError:
             return False
-        return parsed.scheme == "https" or (
-            parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+        try:
+            expected = normalize_origin(self.settings.warehouse_base_url)
+            actual_origin = normalize_origin(f"{actual.scheme}://{actual.netloc}")
+        except ValueError:
+            return False
+        query = parse_qs(actual.query, keep_blank_values=True)
+        return bool(
+            actual_origin == expected
+            and actual.path == "/authorize"
+            and query.get("requestid")
+            and len(query["requestid"]) == 1
+            and query["requestid"][0]
+            and not actual.fragment
         )
 
     def _encrypt(self, value: str) -> str:

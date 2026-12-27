@@ -6093,8 +6093,6 @@ export interface components {
             current_app_upload_dir?: string | null;
             /** Warehouse Base Url */
             warehouse_base_url?: string | null;
-            /** Warehouse Api Base Url */
-            warehouse_api_base_url?: string | null;
         };
         /** WarehouseToolCredentialConnectRequest */
         WarehouseToolCredentialConnectRequest: {

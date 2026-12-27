@@ -72,37 +72,8 @@ validate_configuration() {
         return 1
     }
     config_python="$(resolve_config_python)" || return 1
-    "$config_python" "$validator" "$config_file" "$settings_source"
-}
-
-copy_preserving_mode() {
-    local source="$1" destination="$2" temporary_file
-    mkdir -p "$(dirname "$destination")"
-    temporary_file="${destination}.upgrade-tmp.$$"
-    cp -p -- "$source" "$temporary_file"
-    mv -f -- "$temporary_file" "$destination"
-}
-
-copy_configuration() {
-    local copied=0 source_file destination_file
-    local toml_pattern='^[[:space:]]*[A-Za-z_][A-Za-z0-9_-]*[[:space:]]*='
-
-    require_configuration_source "$current_dir"
-
-    if has_active_setting "$current_dir/knowledge.toml" "$toml_pattern"; then
-        source_file="$current_dir/knowledge.toml"
-    else
-        source_file=""
-    fi
-
-    if [[ -n "$source_file" ]]; then
-        destination_file="$target_dir/knowledge.toml"
-        copy_preserving_mode "$source_file" "$destination_file"
-        printf 'Copied TOML host configuration from %s\n' "$source_file"
-        copied=1
-    fi
-
-    [[ "$copied" -eq 1 ]]
+    shift
+    "$config_python" "$validator" "$config_file" "$settings_source" --upgrade "$@"
 }
 
 case "$phase" in
@@ -117,7 +88,8 @@ case "$phase" in
         exit 0
         ;;
     copy-config)
-        copy_configuration
+        require_configuration_source "$current_dir"
+        validate_configuration "$current_dir" --output "$target_dir/knowledge.toml"
         ;;
     *)
         usage

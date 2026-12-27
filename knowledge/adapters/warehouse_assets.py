@@ -177,7 +177,7 @@ class AdaptiveWarehouseAssetStore:
 
 def build_warehouse_asset_store(gateway: WarehouseGateway) -> AdaptiveWarehouseAssetStore:
     settings = get_settings()
-    base_url = settings.warehouse_api_base_url or settings.warehouse_base_url
+    base_url = settings.warehouse_base_url
     return AdaptiveWarehouseAssetStore(
         LegacyWarehouseAssetStore(gateway),
         WarehouseToolAssetStore(base_url),

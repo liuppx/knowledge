@@ -17,6 +17,8 @@ from pydantic_settings import (
     SettingsError,
 )
 
+from knowledge.core.origins import callback_origin, normalize_origin
+
 DEFAULT_JWT_SECRET = "change-me-in-production"
 # Known placeholder secrets shipped in templates. None of these
 # may be used once the service runs outside a development environment.
@@ -110,19 +112,12 @@ class Settings(BaseSettings):
     # storage gateway below; keep this only for legacy tests/transitional setups.
     warehouse_gateway_mode: str = ""
     warehouse_base_url: str = "https://webdav.yeying.pub"
-    warehouse_api_base_url: str = ""
-    warehouse_public_base_url: str = ""
     warehouse_webdav_prefix: str = "/dav"
     object_storage_endpoint: str = "http://127.0.0.1:6066"
     object_storage_region: str = "us-east-1"
-    # Backward-compatible aliases for existing deployments.
-    s3_endpoint_url: str = ""
-    s3_region: str = ""
     warehouse_app_id: str = "knowledge.yeying.pub"
     warehouse_apps_prefix: str = "/apps"
     warehouse_mock_root: str = str(_PROJECT_ROOT / ".mock_warehouse")
-    warehouse_oauth_client_id: str = ""
-    warehouse_authorization_redirect_uri: str = ""
     token_encryption_secret: str = ""
 
     vector_store_mode: str = "db"
@@ -204,6 +199,18 @@ class Settings(BaseSettings):
     worker_max_active_tasks_per_user: int = 1
     worker_task_heartbeat_interval_seconds: int = 15
 
+    @field_validator("warehouse_base_url")
+    @classmethod
+    def normalize_warehouse_origin(cls, value: str) -> str:
+        return normalize_origin(value)
+
+    @field_validator("identity_redirect_uri")
+    @classmethod
+    def validate_identity_callback(cls, value: str) -> str:
+        if value:
+            callback_origin(value)
+        return value
+
     @field_validator("database_url")
     @classmethod
     def validate_postgresql_database_url(cls, value: str) -> str:
@@ -256,10 +263,6 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     settings = Settings()
     token_secret_explicit = bool(settings.token_encryption_secret)
-    if settings.s3_endpoint_url:
-        settings.object_storage_endpoint = settings.s3_endpoint_url
-    if settings.s3_region:
-        settings.object_storage_region = settings.s3_region
     if not settings.token_encryption_secret:
         digest = hashlib.sha256(settings.jwt_secret.encode("utf-8")).digest()
         settings.token_encryption_secret = base64.urlsafe_b64encode(digest).decode("utf-8")

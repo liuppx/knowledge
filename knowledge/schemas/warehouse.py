@@ -74,7 +74,6 @@ class WarehouseStatusResponse(BaseModel):
     current_app_root: str | None = None
     current_app_upload_dir: str | None = None
     warehouse_base_url: str | None = None
-    warehouse_api_base_url: str | None = None
 
 
 class WarehouseToolCredentialConnectRequest(BaseModel):

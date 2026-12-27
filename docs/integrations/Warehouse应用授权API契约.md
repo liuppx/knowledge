@@ -190,15 +190,16 @@ Idempotency-Key: <与本次完成操作绑定的唯一值>
 ## 5. 部署与配置
 
 1. 先升级 Node，确保 `POST /api/v1/public/identity/authorize/validate` 对目标应用及回调返回匹配的 `appId`、`redirectUri` 和 `data.isOnline=true`。在 Node 应用中心将 `https://knowledge.tidukongjian.com/warehouse/authorize/callback` 登记为 Knowledge 的回调并上架。该页面用于资产授权，与钱包登录和历史 passport 地址分开。
-2. 部署 Warehouse 后端和 Web，确保代理同时转发 `/api/v2/public/integrations/` 和原有的 `/api/v1/`。设置 `identity.node_url`、`integrations.public_url` 和独立的 `integrations.exchange_master_key`。移除旧 `integrations.clients`。首装时用 `openssl rand -base64 32` 生成交换加密密钥，升级保留原值。
-3. 部署 Knowledge 后端、Worker 和 Web。按 [knowledge.toml.template](../../knowledge.toml.template) 更新 `/opt/deploy/knowledge/knowledge.toml`。先移除旧字段 `warehouse_oauth_client_secret`，未知配置项会阻止服务启动。将下方示例域名替换为实际地址。
+2. 部署 Warehouse 后端和 Web，确保代理同时转发 `/api/v2/public/integrations/` 和原有的 `/api/v1/`。设置 `identity.node_url` 和独立的 `integrations.exchange_master_key`。代理必须覆盖 `Host` 与 `X-Forwarded-Proto`，授权页和分享链接会使用这两个头生成公开地址。移除旧 `integrations.clients`。首装时用 `openssl rand -base64 32` 生成交换加密密钥，升级保留原值。
+3. 部署 Knowledge 后端、Worker 和 Web。按 [knowledge.toml.template](../../knowledge.toml.template) 更新 `/opt/deploy/knowledge/knowledge.toml`。Knowledge 用 `[application].identity_app_id` 作为 Node 应用 ID，并从当前经过可信代理的 HTTPS 请求来源生成固定的 `/warehouse/authorize/callback`。Node 必须登记该完整回调。若保留 Passport 登录选项，`identity_redirect_uri` 必须是已登记的 `/api/v2/public/auth/passport/callback`。升级脚本会校验并移除旧 Warehouse URL、客户端 ID 和授权回调字段。
 
 ```toml
+[application]
+identity_app_id = "<Knowledge 在 Node 的 applications.uid>"
+identity_redirect_uri = "https://knowledge.example/api/v2/public/auth/passport/callback"
+
 [warehouse]
-warehouse_api_base_url = "https://warehouse.example"
-warehouse_public_base_url = "https://warehouse.example"
-warehouse_oauth_client_id = "<Knowledge 在 Node 的 applications.uid>"
-warehouse_authorization_redirect_uri = "https://knowledge.tidukongjian.com/warehouse/authorize/callback"
+warehouse_base_url = "https://warehouse.example"
 token_encryption_secret = "<Knowledge 自己的 Fernet 密钥>"
 ```
 

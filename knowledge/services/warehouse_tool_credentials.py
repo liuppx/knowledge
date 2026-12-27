@@ -41,7 +41,7 @@ class WarehouseToolCredentialService:
 
     @property
     def base_url(self) -> str:
-        return (self.settings.warehouse_api_base_url or self.settings.warehouse_base_url).rstrip("/")
+        return self.settings.warehouse_base_url
 
     def connect(self, db: Session, wallet_address: str, warehouse_jwt: str) -> ToolCredentialSummary:
         wallet = wallet_address.strip().lower()

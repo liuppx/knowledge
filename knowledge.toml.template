@@ -34,9 +34,12 @@ challenge_ttl_seconds = 300
 # Fixed Node origin. Wallet Identity issuer metadata, JWKS, and credential status
 # are discovered online from this HTTPS origin. No local trust bundle is used.
 identity_node_url = ""
-# Node application ID used by the server-side Passkey authorization-code flow.
+# Node applications.uid for optional Passport authorization-code login and
+# Warehouse authorization. Wallet Identity presentation login does not use it.
 identity_app_id = ""
-# Must match the callback URL registered on Node for Passkey authorization.
+# Must match the registered HTTPS Passport callback at
+# /api/v2/public/auth/passport/callback. Wallet Identity presentation login does
+# not use this callback.
 identity_redirect_uri = ""
 passport_session_ttl_seconds = 300
 
@@ -52,19 +55,14 @@ ontology_identity_enabled = true        # set false to disable authenticated ont
 
 [warehouse]
 warehouse_gateway_mode = ""          # legacy switch; production leaves this empty
-warehouse_base_url = "https://webdav.yeying.pub"
+# One HTTPS origin for Warehouse Web, API and Tool requests. S3 has its own endpoint.
+warehouse_base_url = "https://warehouse.example"
 warehouse_webdav_prefix = "/dav"
 object_storage_endpoint = "http://127.0.0.1:6066"
 object_storage_region = "us-east-1"
 warehouse_app_id = "knowledge.yeying.pub"
 warehouse_apps_prefix = "/apps"
-warehouse_api_base_url = ""
-warehouse_public_base_url = ""     # Warehouse browser origin that hosts /authorize
 warehouse_mock_root = ".mock_warehouse"
-warehouse_oauth_client_id = ""     # Published Node app ID (applications.uid), no shared client secret
-warehouse_authorization_redirect_uri = "" # Exact HTTPS callback registered in Node, e.g. https://knowledge.example/warehouse/authorize/callback
-s3_endpoint_url = ""             # legacy alias; prefer object_storage_endpoint
-s3_region = ""                   # legacy alias; prefer object_storage_region
 token_encryption_secret = ""         # generate with the Python command above; stable across releases
 
 [vector_store]

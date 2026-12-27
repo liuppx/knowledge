@@ -58,6 +58,7 @@ start_api() {
   api_host="${api_binding%%$'\n'*}"
   api_port="${api_binding#*$'\n'}"
   nohup env PYTHONUNBUFFERED=1 "$python_bin" -m uvicorn knowledge.main:app --host "$api_host" --port "$api_port" \
+    --proxy-headers --forwarded-allow-ips=127.0.0.1 \
     >>"$log_dir/api.log" 2>&1 &
   echo $! >"$api_pid_file"
   wait_for_startup API "$api_pid_file"
