@@ -1,10 +1,9 @@
-import { FormEvent, useState } from "react";
+import { Link } from "react-router-dom";
 
 import { messageFor } from "../../api/client";
-import { RETRYABLE_TASK_STATUSES, TASK_TYPE_LABELS, describeTaskQueue, isTaskActive, type Task, type TaskType } from "../../api/endpoints/tasks";
-import { useCancelTaskMutation, useCreateTaskMutation, useKbTasks, useRetryTaskMutation, useTaskItemsQuery } from "../../api/queries/tasks";
-import { useReadCredentialsQuery, useWriteCredentialQuery } from "../../api/queries/warehouse";
-import { Badge, ConfirmDialog, DataTable, Drawer, EmptyState, ErrorState, LoadingState, formatDateTime, formatDuration, useToast } from "../../ui";
+import { RETRYABLE_TASK_STATUSES, TASK_TYPE_LABELS, describeTaskQueue, isTaskActive, type Task } from "../../api/endpoints/tasks";
+import { useCancelTaskMutation, useKbTasks, useRetryTaskMutation, useTaskItemsQuery } from "../../api/queries/tasks";
+import { Badge, DataTable, Drawer, EmptyState, ErrorState, LoadingState, formatDateTime, formatDuration, useToast } from "../../ui";
 
 type Props = { kbId: number; selectedTaskId: number | null; onSelectTask: (taskId: number | null) => void };
 
@@ -13,7 +12,6 @@ export function TasksPanel({ kbId, selectedTaskId, onSelectTask }: Props) {
   const tasks = useKbTasks(kbId);
   const retry = useRetryTaskMutation();
   const cancel = useCancelTaskMutation();
-  const [manual, setManual] = useState(false);
 
   const selected = tasks.kbTasks.find((task) => task.id === selectedTaskId) ?? null;
 
@@ -34,10 +32,7 @@ export function TasksPanel({ kbId, selectedTaskId, onSelectTask }: Props) {
           {tasks.hasActive ? <Badge status="running">有任务进行中，每 3 秒刷新</Badge> : null}
         </div>
       </div>
-      <button type="button" className="warehouse-more" aria-expanded={manual} onClick={() => setManual(!manual)}>
-        {manual ? "收起手动任务" : "按存储路径手动创建任务"}
-      </button>
-      {manual ? <ManualTaskForm kbId={kbId} onSelectTask={onSelectTask} /> : null}
+      <Link className="warehouse-more" to={`/knowledge/${kbId}/assets?tab=bindings`}>从已授权目录导入</Link>
       {tasks.isLoading ? <LoadingState /> : null}
       {tasks.isError ? <ErrorState error={tasks.error} fallback="加载任务失败" onRetry={() => void tasks.refetch()} /> : null}
       {tasks.data ? (
@@ -92,74 +87,6 @@ export function TasksPanel({ kbId, selectedTaskId, onSelectTask }: Props) {
       ) : null}
       <TaskDrawer task={selected} onClose={() => onSelectTask(null)} />
     </section>
-  );
-}
-
-function ManualTaskForm({ kbId, onSelectTask }: Pick<Props, "kbId" | "onSelectTask">) {
-  const toast = useToast();
-  const create = useCreateTaskMutation(kbId);
-  const readCredentials = useReadCredentialsQuery();
-  const writeCredential = useWriteCredentialQuery();
-  const [sourcePath, setSourcePath] = useState("");
-  const [credential, setCredential] = useState<string>("");
-  const [confirmDelete, setConfirmDelete] = useState(false);
-
-  async function submit(type: TaskType) {
-    if (!sourcePath.trim() || create.isPending) return;
-    try {
-      const task = await create.mutateAsync({ type, payload: { source_paths: [sourcePath.trim()], credential_id: credential ? Number(credential) : null } });
-      toast.success(`${TASK_TYPE_LABELS[type]}任务 #${task.id} 已创建`);
-      onSelectTask(task.id);
-    } catch (cause) {
-      toast.error(messageFor(cause, "创建任务失败"));
-    }
-  }
-
-  return (
-    <>
-      <form
-        className="form-row"
-        aria-label="创建任务"
-        onSubmit={(event: FormEvent) => {
-          event.preventDefault();
-          void submit("import");
-        }}
-      >
-        <input value={sourcePath} onChange={(event) => setSourcePath(event.target.value)} placeholder="Warehouse 路径，例如 /apps/knowledge.yeying.pub/uploads/demo.md" aria-label="源路径" className="mono" />
-        <select value={credential} onChange={(event) => setCredential(event.target.value)} aria-label="凭证">
-          <option value="">默认凭证</option>
-          {(readCredentials.data ?? []).map((item) => (
-            <option key={item.id} value={item.id}>
-              读凭证 · {item.key_id}
-            </option>
-          ))}
-          {writeCredential.data?.credential ? <option value={writeCredential.data.credential.id}>写凭证 · {writeCredential.data.credential.key_id}</option> : null}
-        </select>
-        <div className="actions">
-          <button type="submit" className="primary-button" disabled={!sourcePath.trim() || create.isPending}>
-            导入
-          </button>
-          <button type="button" className="outline-button" onClick={() => void submit("reindex")} disabled={!sourcePath.trim() || create.isPending}>
-            重建索引
-          </button>
-          <button type="button" className="outline-button" onClick={() => setConfirmDelete(true)} disabled={!sourcePath.trim() || create.isPending}>
-            删除索引
-          </button>
-        </div>
-      </form>
-      <ConfirmDialog
-        open={confirmDelete}
-        title="删除该路径的索引？"
-        description={`将为 ${sourcePath} 创建删除任务并清理对应已索引文档；Warehouse 原文件不会被删除。`}
-        confirmLabel="创建删除任务"
-        danger
-        onConfirm={() => {
-          setConfirmDelete(false);
-          void submit("delete");
-        }}
-        onCancel={() => setConfirmDelete(false)}
-      />
-    </>
   );
 }
 

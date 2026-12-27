@@ -128,7 +128,7 @@ class LegacyWarehouseAssetStore:
 
 
 class AdaptiveWarehouseAssetStore:
-    """Use the scoped HTTP Tool credential when available, retaining legacy large-file access."""
+    """Choose one transport from the resolved authorization for the entire operation."""
 
     def __init__(self, legacy: LegacyWarehouseAssetStore, tool: WarehouseToolAssetStore) -> None:
         self.legacy = legacy
@@ -141,38 +141,15 @@ class AdaptiveWarehouseAssetStore:
         return self._store(context).stat(context, reference)
 
     def read(self, context: AssetAccessContext, reference: AssetReference | str) -> bytes:
-        store = self._store(context)
-        if store is self.tool:
-            try:
-                return store.read(context, reference)
-            except AssetStoreError as exc:
-                if exc.code != "too_large" or context.fallback_authorization is None:
-                    raise
-                return self.legacy.read(self._legacy_context(context), reference)
-        return store.read(context, reference)
+        return self._store(context).read(context, reference)
 
     def write(self, context: AssetAccessContext, target_dir: str, file_name: str, content: bytes, content_type: str | None = None, *, overwrite: bool = False, if_match: str | None = None) -> AssetReference:
-        store = self._store(context)
-        if store is self.tool:
-            try:
-                return store.write(context, target_dir, file_name, content, content_type, overwrite=overwrite, if_match=if_match)
-            except AssetStoreError as exc:
-                if exc.code != "too_large" or context.fallback_authorization is None:
-                    raise
-                return self.legacy.write(self._legacy_context(context), target_dir, file_name, content, content_type, overwrite=overwrite, if_match=if_match)
-        return store.write(context, target_dir, file_name, content, content_type, overwrite=overwrite, if_match=if_match)
+        return self._store(context).write(
+            context, target_dir, file_name, content, content_type, overwrite=overwrite, if_match=if_match,
+        )
 
     def _store(self, context: AssetAccessContext):
         return self.tool if isinstance(context.authorization, WarehouseToolAuthorization) else self.legacy
-
-    @staticmethod
-    def _legacy_context(context: AssetAccessContext) -> AssetAccessContext:
-        return AssetAccessContext(
-            owner_id=context.owner_id,
-            authorization=context.fallback_authorization,
-            credential_root=context.credential_root,
-            trace_id=context.trace_id,
-        )
 
 
 def build_warehouse_asset_store(gateway: WarehouseGateway) -> AdaptiveWarehouseAssetStore:

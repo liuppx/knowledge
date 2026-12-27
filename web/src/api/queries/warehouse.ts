@@ -1,84 +1,35 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { warehouseApi, type BindingCreateRequest, type BindingUpdateRequest, type BrowseAccess, type CredentialCreateRequest } from "../endpoints/warehouse";
+import { warehouseApi, type BindingCreateRequest, type BindingUpdateRequest, type DirectoryAccess } from "../endpoints/warehouse";
 import { kbKeys } from "./kbs";
 
 export const warehouseKeys = {
-  status: ["warehouse", "status"] as const,
-  readCredentials: ["warehouse", "credentials", "read"] as const,
-  writeCredential: ["warehouse", "credentials", "write"] as const,
-  uploads: ["warehouse", "uploads"] as const,
-  browse: (path: string, access: BrowseAccess) => ["warehouse", "browse", path, access.credentialId ?? null, Boolean(access.useWriteCredential)] as const,
-  preview: (path: string, access: BrowseAccess) => ["warehouse", "preview", path, access.credentialId ?? null, Boolean(access.useWriteCredential)] as const,
+  files: (access: DirectoryAccess) => ["warehouse", "files", access.kbId, access.grantId] as const,
   authorizations: (kbId: number) => ["kbs", kbId, "warehouse-authorizations"] as const,
   bindings: (kbId: number) => ["kbs", kbId, "bindings"] as const,
 };
 
-export function useWarehouseStatusQuery() {
-  return useQuery({ queryKey: warehouseKeys.status, queryFn: warehouseApi.status });
+export function useBrowseQuery(path: string, access: DirectoryAccess) {
+  return useQuery({
+    queryKey: [...warehouseKeys.files(access), "entries", path],
+    queryFn: () => warehouseApi.browse(path, access),
+    staleTime: 0, gcTime: 0,
+  });
 }
 
-export function useReadCredentialsQuery() {
-  return useQuery({ queryKey: warehouseKeys.readCredentials, queryFn: warehouseApi.readCredentials.list });
+export function usePreviewQuery(path: string | null, access: DirectoryAccess) {
+  return useQuery({
+    queryKey: [...warehouseKeys.files(access), "preview", path],
+    queryFn: () => warehouseApi.preview(path!, access),
+    enabled: !!path, staleTime: 0, gcTime: 0,
+  });
 }
 
-export function useWriteCredentialQuery() {
-  return useQuery({ queryKey: warehouseKeys.writeCredential, queryFn: warehouseApi.writeCredential.get });
-}
-
-export function useUploadsQuery() {
-  return useQuery({ queryKey: warehouseKeys.uploads, queryFn: warehouseApi.uploads });
-}
-
-export function useBrowseQuery(path: string | null, access: BrowseAccess) {
-  const enabled = path !== null && (Boolean(access.credentialId) || Boolean(access.useWriteCredential));
-  return useQuery({ queryKey: warehouseKeys.browse(path ?? "", access), queryFn: () => warehouseApi.browse(path as string, access), enabled });
-}
-
-export function usePreviewQuery(path: string | null, access: BrowseAccess) {
-  const enabled = path !== null && (Boolean(access.credentialId) || Boolean(access.useWriteCredential));
-  return useQuery({ queryKey: warehouseKeys.preview(path ?? "", access), queryFn: () => warehouseApi.preview(path as string, access), enabled });
-}
-
-/** Any credential change can flip warehouse readiness; refresh everything that reads it. */
-function useInvalidateCredentials() {
-  const client = useQueryClient();
-  return () => {
-    void client.invalidateQueries({ queryKey: warehouseKeys.status });
-    void client.invalidateQueries({ queryKey: warehouseKeys.readCredentials });
-    void client.invalidateQueries({ queryKey: warehouseKeys.writeCredential });
-    void client.invalidateQueries({ queryKey: ["warehouse", "browse"] });
-  };
-}
-
-export function useCreateReadCredentialMutation() {
-  const invalidate = useInvalidateCredentials();
-  return useMutation({ mutationFn: (payload: CredentialCreateRequest) => warehouseApi.readCredentials.create(payload), onSuccess: invalidate });
-}
-
-export function useDeleteReadCredentialMutation() {
-  const invalidate = useInvalidateCredentials();
-  return useMutation({ mutationFn: (credentialId: number) => warehouseApi.readCredentials.remove(credentialId), onSuccess: invalidate });
-}
-
-export function useSaveWriteCredentialMutation() {
-  const invalidate = useInvalidateCredentials();
-  return useMutation({ mutationFn: (payload: CredentialCreateRequest) => warehouseApi.writeCredential.save(payload), onSuccess: invalidate });
-}
-
-export function useDeleteWriteCredentialMutation() {
-  const invalidate = useInvalidateCredentials();
-  return useMutation({ mutationFn: () => warehouseApi.writeCredential.remove(), onSuccess: invalidate });
-}
-
-export function useUploadMutation() {
+export function useUploadMutation(access: DirectoryAccess) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ file, targetDir }: { file: File; targetDir: string }) => warehouseApi.upload(file, targetDir),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: warehouseKeys.uploads });
-      void client.invalidateQueries({ queryKey: ["warehouse", "browse"] });
-    },
+    mutationFn: ({ file, targetDir }: { file: File; targetDir: string }) => warehouseApi.upload(file, targetDir, access),
+    onSuccess: () => client.invalidateQueries({ queryKey: warehouseKeys.files(access) }),
   });
 }
 

@@ -7,8 +7,8 @@ Knowledge 是 Warehouse 社区应用授权的首个接入方。通用协议由 W
 1. 进入自己拥有的知识库，打开「资产与导入 → 绑定 → Warehouse 目录授权」，点击「连接 Warehouse 目录」。网页默认只申请读取。
 2. 在 Warehouse 登录，核对应用、回调域名和当前钱包。进入个人、应用或服务空间的具体目录，点击「允许当前目录」。一次可选 1 至 20 个互不包含的目录。目录由对象前缀识别，完全空的目录暂不展示。
 3. 选择有效期后点击「确认授权」。如果点击「拒绝」，Knowledge 记录 `denied` 并返回绑定入口，不会创建凭证或导入数据。
-4. 回到 Knowledge 后，在授权记录中选择要绑定的目录，也可以在路径框中填入该目录下的子目录或文件。点击「绑定授权路径」。有多个目录时可逐个绑定。
-5. 对绑定发起导入，在「任务」中查看进度，在「文档」中核对结果。「导入全部启用绑定」会处理该知识库中所有启用的绑定。
+4. 回到 Knowledge 后，在授权记录中选择要绑定的目录，也可以在路径框中填入该目录下的子目录或文件。点击「绑定并导入」或「仅绑定」。有多个目录时可逐个绑定。
+5. 对绑定发起导入，在「任务」中查看进度，在「文档」中核对结果。「导入全部可用资料」会处理该知识库中所有启用的绑定。
 6. 在 Knowledge 授权行点击「撤销」，或前往 Warehouse「密钥管理 → 应用授权」撤销。撤销停止后续访问，已经导入的内容需在 Knowledge 单独管理。
 
 ## 2. 授权边界
@@ -20,7 +20,7 @@ sequenceDiagram
     participant W as Warehouse
     participant N as Node 应用中心
     U->>K: 为指定知识库申请连接
-    K->>W: appId、精确回调、state、PKCE challenge 和只读范围
+    K->>W: appId、精确回调、state、PKCE challenge 和请求的操作范围
     W->>N: 核对已上架应用与回调
     W-->>K: 创建 pending 记录，返回授权页
     K-->>U: 跳转至 Warehouse
@@ -175,6 +175,35 @@ Idempotency-Key: <与本次完成操作绑定的唯一值>
 `POST /api/v2/public/knowledge/{kbid}/sources` 与 `POST /api/v2/public/knowledge/{kbid}/bindings` 请求增加可选字段 `warehouse_authorization_id`。Warehouse 类型的来源在新授权流程中必须填写该字段。来源路径必须位于授权返回的某个 `path_prefixes` 内，路径检查由 Knowledge 预检，并由 Warehouse 在每次资产操作时再次执行。
 
 该字段为新增可选字段，现有客户端保持可解析。旧 AK/SK 绑定仅在迁移期继续工作，退出时间和拒绝旧凭证的版本安排需另行发布。
+
+### 3.6 浏览、预览和上传
+
+以下接口共用前缀 `/api/v2/public/knowledge/{kbid}/warehouse/authorizations/{authorizationid}`。`authorizationid` 是 Knowledge 返回的本地授权 `id`，与 Warehouse 远端授权 ID 不同。
+
+| 操作 | 传参 | 权限 |
+| --- | --- | --- |
+| `GET /entries` | 查询参数 `path` 为完整目录路径 | `asset:read` |
+| `GET /preview` | 查询参数 `path` 为文件路径，返回最多 4000 字符 | `asset:read` |
+| `POST /files` | multipart 表单包含 `target_dir` 和单个 `file`，成功返回 201 | `asset:read` 和 `asset:write` |
+
+每次请求校验钱包、知识库、授权状态、有效期和路径。只允许操作授权目录及其下级路径。上传不覆盖同名文件，冲突返回 409。单个文件最多 5 MiB，超限返回 413。授权不足返回 403。上传不会自动建立索引。
+
+### 3.7 用户表格分析
+
+`POST /api/v2/public/analyses` 必须携带 `kb_id` 和 `warehouse_authorization_id`，后者也是本地授权 ID。
+
+```json
+{
+  "kb_id": 7,
+  "warehouse_authorization_id": "wauth_example",
+  "warehouse_path": "/personal/项目/销售额.csv",
+  "intent": "按地区汇总销售额"
+}
+```
+
+分析需要读写权限。任务记录保存知识库和授权引用，后台读取表格、写入清单和产物、重试、下载均按原授权检查。结果写入输入文件所属授权目录下的 `runs/{runid}/`。授权失效时不会改用账户密钥。独立服务任务仍使用原有应用存储契约。
+
+升级时统一发布 Knowledge Web、API 和 Worker，执行 Alembic 至 `20261227_analysis_scope`。新建用户分析的两个必填字段需要调用方同步更新。删除的 `/api/v2/public/warehouse/tool/credentials` 和 `/api/v2/public/warehouse/tool/credentials:connect` 不再接收 Warehouse 用户 JWT。保留以往任务和凭证记录。已有新授权分析记录时，降级迁移会拒绝丢弃授权字段。
 
 ## 4. Knowledge 调用的 Warehouse 接口
 

@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 
 from knowledge.models import AgentRun, AgentRunInput, AgentRunStep, EvidenceUnit, KnowledgeItem, RetrievalLog, ServiceGrant, ServicePrincipal
 from knowledge.models.entities import AGENT_RUN_STATUSES, AGENT_RUN_TYPES
-from knowledge.services.warehouse_scope import warehouse_app_path
+from knowledge.services.warehouse_access import WarehouseAccessService
+from knowledge.services.warehouse_scope import authorized_path_root, warehouse_app_path
 from knowledge.services.agent_run_progress import AgentRunProgressService
 from knowledge.utils.time import utc_now
 
@@ -24,6 +25,28 @@ class AgentRunService:
     def __init__(self) -> None:
         self.progress = AgentRunProgressService()
 
+    @staticmethod
+    def _run_path(
+        db: Session, owner: str, run_id: str, inputs: list[dict],
+        kb_id: int | None, authorization_id: str | None,
+    ) -> str:
+        if kb_id is None and authorization_id is None:
+            return warehouse_app_path(f"runs/{run_id}")
+        if not kb_id or not authorization_id or len(inputs) != 1:
+            raise ValueError("An analysis requires a knowledge base, a directory authorization and one file")
+        path = inputs[0]["warehousePath"]
+        resolved = WarehouseAccessService().resolve_authorization_access(
+            db, owner, kb_id, authorization_id, path, write=True,
+        )
+        root = authorized_path_root(path, resolved.authorization_record.path_prefixes)
+        if not root or path == root:
+            raise ValueError("Please select a spreadsheet inside the authorized directory")
+        output = f"{root}/runs/{run_id}"
+        # An artifact key is at most 128 characters, plus a 32-character suffix.
+        if len(output + "/artifacts/") + 128 + 32 > 1024:
+            raise ValueError("Warehouse directory is too long for analysis artifacts")
+        return output
+
     def create_run(
         self,
         db: Session,
@@ -34,6 +57,8 @@ class AgentRunService:
         run_type: str = "research",
         inputs: list[dict] | None = None,
         metadata: dict | None = None,
+        warehouse_kb_id: int | None = None,
+        warehouse_authorization_id: str | None = None,
     ) -> AgentRun:
         normalized_type = str(run_type or "").strip().lower()
         if normalized_type not in AGENT_RUN_TYPES:
@@ -57,7 +82,11 @@ class AgentRunService:
             external_id=normalized_external_id,
             run_type=normalized_type,
             status="queued" if normalized_type == "spreadsheet_analysis" else "running",
-            warehouse_run_path=warehouse_app_path(f"runs/{run_id}"),
+            warehouse_kb_id=warehouse_kb_id,
+            warehouse_authorization_id=warehouse_authorization_id,
+            warehouse_run_path=self._run_path(
+                db, principal.owner_wallet_address, run_id, normalized_inputs, warehouse_kb_id, warehouse_authorization_id,
+            ),
             input_manifest_json=normalized_inputs,
             context_manifest_json=[],
             metadata_json=dict(metadata or {}),
@@ -212,7 +241,11 @@ class AgentRunService:
             external_id=None,
             run_type=original.run_type,
             status="queued",
-            warehouse_run_path=warehouse_app_path(f"runs/{new_id}"),
+            warehouse_kb_id=original.warehouse_kb_id,
+            warehouse_authorization_id=original.warehouse_authorization_id,
+            warehouse_run_path=self._run_path(
+                db, original.owner_wallet_address, new_id, frozen_inputs, original.warehouse_kb_id, original.warehouse_authorization_id,
+            ),
             input_manifest_json=frozen_inputs,
             context_manifest_json=[],
             metadata_json=dict(original.metadata_json or {}),

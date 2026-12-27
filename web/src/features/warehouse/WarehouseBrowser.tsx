@@ -1,121 +1,68 @@
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import { File as FileIcon, Folder, FolderUp } from "lucide-react";
 
-import type { BrowseAccess, WarehouseEntry } from "../../api/endpoints/warehouse";
-import { useBrowseQuery, usePreviewQuery, useReadCredentialsQuery, useWriteCredentialQuery } from "../../api/queries/warehouse";
-import { Drawer, EmptyState, ErrorState, LoadingState, formatBytes, formatDateTime } from "../../ui";
+import { withinDirectory, type DirectoryAccess } from "../../api/endpoints/warehouse";
+import { useBrowseQuery, usePreviewQuery } from "../../api/queries/warehouse";
+import { Drawer, ErrorState, LoadingState, formatBytes, formatDateTime } from "../../ui";
+import { UploadsPanel } from "./UploadsPanel";
 
-function crumbs(path: string): { label: string; path: string }[] {
-  const parts = path.split("/").filter(Boolean);
-  return parts.map((part, index) => ({ label: part, path: `/${parts.slice(0, index + 1).join("/")}` }));
-}
+type Props = {
+  access: DirectoryAccess;
+  root: string;
+  writable: boolean;
+  onSelect?: (path: string) => void;
+};
 
-/** Warehouse directory browser with credential selector, breadcrumbs and file preview. */
-export function WarehouseBrowser({ initialPath }: { initialPath: string }) {
-  const readCredentials = useReadCredentialsQuery();
-  const writeCredential = useWriteCredentialQuery();
-  const [accessKey, setAccessKey] = useState<string>("");
-  const [path, setPath] = useState(initialPath);
-  const [pathInput, setPathInput] = useState(initialPath);
+export function WarehouseBrowser({ access, root, writable, onSelect }: Props) {
+  const [path, setPath] = useState(root);
   const [previewPath, setPreviewPath] = useState<string | null>(null);
-
-  // Default to the first read credential, else the write credential.
-  useEffect(() => {
-    if (accessKey) return;
-    const first = readCredentials.data?.[0];
-    if (first) setAccessKey(`read:${first.id}`);
-    else if (writeCredential.data?.credential) setAccessKey("write");
-  }, [accessKey, readCredentials.data, writeCredential.data]);
-
-  const access = useMemo<BrowseAccess>(() => {
-    if (accessKey === "write") return { useWriteCredential: true };
-    if (accessKey.startsWith("read:")) return { credentialId: Number(accessKey.slice(5)) };
-    return {};
-  }, [accessKey]);
-  const hasAccess = Boolean(access.credentialId) || Boolean(access.useWriteCredential);
-  const browse = useBrowseQuery(hasAccess ? path : null, access);
+  const browse = useBrowseQuery(path, access);
   const preview = usePreviewQuery(previewPath, access);
-
-  function go(next: string) {
-    const normalized = next.trim() || "/";
-    setPath(normalized);
-    setPathInput(normalized);
-  }
-
-  const parent = path.split("/").filter(Boolean).slice(0, -1).join("/");
-  const entries = browse.data?.entries ?? [];
+  const entries = (browse.data?.entries ?? []).filter((entry) => withinDirectory(entry.path, root) &&
+    (!onSelect || entry.entry_type === "directory" || /\.(csv|xlsx)$/i.test(entry.name)));
 
   return (
     <div className="browser">
-      <div className="browser-toolbar">
-        <select aria-label="浏览凭证" value={accessKey} onChange={(event) => setAccessKey(event.target.value)}>
-          <option value="">选择浏览凭证…</option>
-          {(readCredentials.data ?? []).map((credential) => (
-            <option key={credential.id} value={`read:${credential.id}`}>
-              读凭证 · {credential.key_id} · {credential.root_path}
-            </option>
-          ))}
-          {writeCredential.data?.credential ? <option value="write">写凭证 · {writeCredential.data.credential.key_id}</option> : null}
-        </select>
-        <form
-          className="browser-path"
-          onSubmit={(event) => {
-            event.preventDefault();
-            go(pathInput);
-          }}
-        >
-          <input value={pathInput} onChange={(event) => setPathInput(event.target.value)} aria-label="浏览路径" className="mono" />
-          <button type="submit" className="outline-button">
-            前往
-          </button>
-        </form>
+      <div className="directory-options">
+        {path !== root && <button type="button" className="warehouse-more" onClick={() => setPath(path.slice(0, path.lastIndexOf("/")))}>
+          <FolderUp size={16} />上一级
+        </button>}
+        <strong className="directory-path">{path}</strong>
       </div>
-      <nav className="breadcrumbs" aria-label="路径">
-        <button type="button" className="crumb" onClick={() => go("/")}>
-          /
-        </button>
-        {crumbs(path).map((crumb) => (
-          <button key={crumb.path} type="button" className="crumb" onClick={() => go(crumb.path)}>
-            {crumb.label}
-          </button>
-        ))}
-      </nav>
-      {!hasAccess ? <EmptyState title="请先选择浏览凭证" description="在「存储设置」中添加 S3 凭证后，可直接浏览应用文件。" /> : null}
-      {hasAccess && browse.isLoading ? <LoadingState /> : null}
-      {hasAccess && browse.isError ? <ErrorState error={browse.error} fallback="浏览失败" onRetry={() => void browse.refetch()} /> : null}
-      {hasAccess && browse.data ? (
+      {writable && <UploadsPanel key={path} targetDir={path} access={access} spreadsheetsOnly={!!onSelect} />}
+      {browse.isLoading && <LoadingState />}
+      {browse.isError && <ErrorState error={browse.error} fallback="浏览失败" onRetry={() => void browse.refetch()} />}
+      {browse.isSuccess && (
         <ul className="entry-list">
-          {parent || path !== "/" ? (
-            <li>
-              <button type="button" className="entry" onClick={() => go(`/${parent}`)}>
-                <FolderUp size={16} /> <span>..</span>
-              </button>
-            </li>
-          ) : null}
-          {entries.map((entry: WarehouseEntry) => (
-            <li key={entry.path}>
-              <button type="button" className="entry" onClick={() => (entry.entry_type === "directory" ? go(entry.path) : setPreviewPath(entry.path))}>
-                {entry.entry_type === "directory" ? <Folder size={16} /> : <FileIcon size={16} />}
-                <span className="ellipsis">{entry.name}</span>
-                <span className="muted">{entry.entry_type === "file" ? formatBytes(entry.size) : ""}</span>
-                <span className="muted">{formatDateTime(entry.modified_at)}</span>
-              </button>
-            </li>
-          ))}
-          {!entries.length ? <li className="muted state-row">空目录</li> : null}
+          {entries.map((entry) => {
+            const folder = entry.entry_type === "directory";
+            return (
+              <li key={entry.path}>
+                <button type="button" className="entry" onClick={() => {
+                  if (folder) setPath(entry.path);
+                  else if (onSelect) onSelect(entry.path);
+                  else setPreviewPath(entry.path);
+                }}>
+                  {folder ? <Folder size={16} /> : <FileIcon size={16} />}
+                  <span className="ellipsis">{entry.name}</span>
+                  <span className="muted">{folder ? "" : formatBytes(entry.size)}</span>
+                  <span className="muted">{formatDateTime(entry.modified_at)}</span>
+                </button>
+                {!onSelect && writable && !folder && /\.(csv|xlsx)$/i.test(entry.name) && (
+                  <Link className="warehouse-more" to={`/runs?kb=${access.kbId}`}
+                    state={{ grantId: access.grantId, path: entry.path, root }}>分析</Link>
+                )}
+              </li>
+            );
+          })}
+          {!entries.length && <li className="muted state-row">{onSelect ? "没有表格，可上传 CSV 或 XLSX 文件。" : "空目录"}</li>}
         </ul>
-      ) : null}
+      )}
       <Drawer open={previewPath !== null} title={previewPath ?? ""} onClose={() => setPreviewPath(null)} width={720}>
-        {preview.isLoading ? <LoadingState /> : null}
-        {preview.isError ? <ErrorState error={preview.error} fallback="预览失败" /> : null}
-        {preview.data ? (
-          <>
-            <p className="muted">
-              {preview.data.file_type} · {formatBytes(preview.data.size)} · {formatDateTime(preview.data.modified_at)}
-            </p>
-            <pre className="preview">{preview.data.preview || "（无可预览文本）"}</pre>
-          </>
-        ) : null}
+        {preview.isLoading && <LoadingState />}
+        {preview.isError && <ErrorState error={preview.error} fallback="预览失败" />}
+        {preview.data && <pre className="preview">{preview.data.preview || "（无可预览文本）"}</pre>}
       </Drawer>
     </div>
   );

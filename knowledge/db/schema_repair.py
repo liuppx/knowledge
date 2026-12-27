@@ -15,6 +15,8 @@ _MISSING_COLUMNS: tuple[tuple[str, sa.Column], ...] = (
     ("agent_runs", sa.Column("retry_of_run_id", sa.String(length=64), nullable=True)),
     ("agent_runs", sa.Column("attempt", sa.Integer(), nullable=False, server_default="1")),
     ("agent_runs", sa.Column("claimed_by", sa.String(length=128), nullable=True)),
+    ("agent_runs", sa.Column("warehouse_kb_id", sa.Integer(), nullable=True)),
+    ("agent_runs", sa.Column("warehouse_authorization_id", sa.String(length=64), nullable=True)),
     ("agent_runs", sa.Column("heartbeat_at", sa.DateTime(), nullable=True)),
     ("wallet_users", sa.Column("identity_did", sa.String(length=255), nullable=True)),
     ("knowledge_items", sa.Column("kdg_domain", sa.Integer(), nullable=True)),

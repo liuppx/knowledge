@@ -17,7 +17,7 @@ from knowledge.db.session import session_scope
 from knowledge.models import AgentRunStep
 from knowledge.services.spreadsheet_analysis import SpreadsheetAnalysisService
 from knowledge.workers.runner import Worker
-from tests.helpers import configure_warehouse_credentials
+from tests.helpers import configure_warehouse_credentials, create_warehouse_grant
 
 
 def login(client: TestClient, account) -> dict[str, str]:
@@ -311,23 +311,17 @@ def test_spreadsheet_analysis_run_is_processed_by_worker():
         assert manifest["inputs"][0]["sha256"] == hashlib.sha256(csv_content).hexdigest()
 
 
-def test_spreadsheet_worker_stops_after_cancellation_at_stage_boundary(monkeypatch):
+def test_spreadsheet_worker_stops_after_cancellation_at_stage_boundary(monkeypatch, warehouse_files):
     with TestClient(app) as client:
         account = Account.create()
         owner_headers = login(client, account)
-        configure_warehouse_credentials(client, owner_headers)
-        csv_content = b"region,amount\neast,42\nwest,18\n"
-        upload = client.post(
-            "/api/v2/public/warehouse:upload",
-            headers=owner_headers,
-            data={"target_dir": "/apps/knowledge.yeying.pub/uploads"},
-            files={"file": ("sales.csv", csv_content, "text/csv")},
-        )
-        assert upload.status_code == 200
+        grant = create_warehouse_grant(account.address)
+        path = "/apps/knowledge.yeying.pub/uploads/sales.csv"
+        warehouse_files[grant["warehouse_authorization_id"]] = {path: b"region,amount\neast,42\nwest,18\n"}
         created = client.post(
             "/api/v2/public/analyses",
             headers=owner_headers,
-            json={"warehouse_path": upload.json()["warehouse_path"], "intent": "检查销售数据结构"},
+            json={**grant, "warehouse_path": path, "intent": "检查销售数据结构"},
         )
         assert created.status_code == 200
         run_id = created.json()["id"]

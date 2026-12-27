@@ -1,6 +1,6 @@
 # Warehouse 鉴权与绑定重构说明（历史方案）
 
-> 本文记录旧版 WebDAV 方案。当前操作请参阅 [Warehouse 目录授权与高级工具](Warehouse凭证使用说明.md)。
+> 本文记录旧版 WebDAV 方案。当前操作请参阅 [Warehouse 目录授权、上传与分析](Warehouse凭证使用说明.md)。
 
 ## 背景
 

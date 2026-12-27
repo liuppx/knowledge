@@ -15,10 +15,11 @@ from knowledge.api.deps import get_current_wallet
 from knowledge.db.session import SessionLocal, get_db
 from knowledge.models import AgentRun, AgentRunArtifact, AgentRunEvent, ServicePrincipal
 from knowledge.schemas.agent_runs import AgentRunArtifactRead, AgentRunEventRead, AgentRunRead, SpreadsheetAnalysisConstraints
+from knowledge.ports.storage import AssetStoreError
 from knowledge.services.agent_run_manifests import AgentRunManifestService
 from knowledge.services.agent_runs import AgentRunConflictError, AgentRunService
 from knowledge.services.service_principals import ServicePrincipalService
-from knowledge.services.warehouse_access import WarehouseAccessService
+from knowledge.services.warehouse_access import WarehouseAccessService, WarehousePermissionError
 
 
 public_router = APIRouter(tags=["analysis_runs"])
@@ -30,6 +31,8 @@ asset_store = build_warehouse_asset_store(warehouse_access_service.warehouse_gat
 
 
 class AnalysisRunCreateRequest(BaseModel):
+    kb_id: int = Field(ge=1)
+    warehouse_authorization_id: str = Field(min_length=8, max_length=64)
     warehouse_path: str = Field(min_length=1, max_length=1024)
     intent: str = Field(min_length=1, max_length=4000)
     constraints: SpreadsheetAnalysisConstraints = Field(default_factory=SpreadsheetAnalysisConstraints)
@@ -63,10 +66,14 @@ def create_my_analysis_run(
             db,
             _analysis_principal(db, wallet_address),
             run_type="spreadsheet_analysis",
+            warehouse_kb_id=payload.kb_id,
+            warehouse_authorization_id=payload.warehouse_authorization_id,
             inputs=[{"kind": "warehouse_asset", "warehousePath": payload.warehouse_path, "role": "source"}],
             metadata={"intent": payload.intent, "constraints": payload.constraints.model_dump(exclude_none=True), "created_via": "analyses"},
         )
         return manifest_service.sync(db, run)
+    except WarehousePermissionError as exc:
+        raise HTTPException(403, "分析需要有效的目录读写授权，请重新连接该目录。") from exc
     except (LookupError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -128,6 +135,8 @@ def retry_my_analysis_run(
     try:
         retried = agent_run_service.retry_run(db, principal, run.id)
         return manifest_service.sync(db, retried)
+    except WarehousePermissionError as exc:
+        raise HTTPException(403, "分析需要有效的目录读写授权，请重新连接该目录。") from exc
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except AgentRunConflictError as exc:
@@ -192,13 +201,18 @@ def download_my_analysis_artifact(
     if artifact is None or artifact.run_id != run.id:
         raise HTTPException(status_code=404, detail="analysis artifact not found")
     try:
-        resolved = warehouse_access_service.resolve_write_access(db, wallet_address, artifact.warehouse_path)
+        resolved = warehouse_access_service.resolve_run_access(db, run, artifact.warehouse_path)
         content = asset_store.read(
             warehouse_access_service.asset_context(wallet_address, resolved),
             artifact.warehouse_path,
         )
         warehouse_access_service.mark_access_success(resolved)
         db.commit()
+    except WarehousePermissionError as exc:
+        raise HTTPException(403, "原目录授权已失效，无法下载本次分析结果。") from exc
+    except AssetStoreError as exc:
+        status = {"permission_denied": 403, "not_found": 404, "too_large": 413}.get(exc.code, 503)
+        raise HTTPException(status, "无法下载分析结果，请检查目录授权和文件。") from exc
     except Exception as exc:  # noqa: BLE001
         if "resolved" in locals() and warehouse_access_service.is_auth_error(exc):
             warehouse_access_service.mark_access_invalid(resolved)

@@ -172,7 +172,7 @@ def test_authorization_create_exchange_replay_and_path_scoped_asset_access():
             access = access_service.resolve_path_read_access(db, wallet, kb_id, root + "/notes.md")
             context = access_service.asset_context(wallet, access)
             assert context.credential_root == root
-            assert context.fallback_authorization is None
+            assert not hasattr(context, "fallback_authorization")
             with pytest.raises(ValueError):
                 access_service.resolve_path_read_access(db, wallet, kb_id, root + "-other/notes.md")
             with pytest.raises(ValueError):

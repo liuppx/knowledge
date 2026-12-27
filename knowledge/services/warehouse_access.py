@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from knowledge.core.settings import get_settings
-from knowledge.models import Source, SourceBinding, WarehouseAccessCredential, WarehouseAuthorization, WarehouseToolCredential
+from knowledge.models import AgentRun, KnowledgeBase, Source, SourceBinding, WarehouseAccessCredential, WarehouseAuthorization
 from knowledge.ports.storage import AssetAccessContext
 from knowledge.adapters.warehouse_tool import WarehouseToolAuthorization
 from knowledge.services.warehouse import WarehouseGateway, WarehouseRequestAuth, build_warehouse_gateway
@@ -25,12 +25,15 @@ INVALID_CREDENTIAL_STATUS = "invalid"
 REVOKED_LOCAL_CREDENTIAL_STATUS = "revoked_local"
 
 
+class WarehousePermissionError(ValueError):
+    """The selected authorization cannot perform this operation."""
+
+
 @dataclass
 class ResolvedWarehouseAccess:
     auth: WarehouseRequestAuth | None
     credential: WarehouseAccessCredential | None
     binding: SourceBinding | None = None
-    tool_credential: WarehouseToolCredential | None = None
     authorization_record: WarehouseAuthorization | None = None
     authorization_path: str | None = None
 
@@ -43,11 +46,10 @@ class WarehouseAccessService:
 
     def asset_context(self, wallet_address: str, resolved: ResolvedWarehouseAccess) -> AssetAccessContext:
         """Convert a Knowledge-resolved credential into an adapter context."""
-        tool_credential = resolved.tool_credential
         authorization_record = resolved.authorization_record
         if authorization_record is not None:
             if authorization_record.status != "active" or authorization_record.expires_at is None or authorization_record.expires_at <= utc_now():
-                raise ValueError("Warehouse authorization is not active")
+                raise WarehousePermissionError("Warehouse authorization is not active")
             authorized_path = resolved.authorization_path or (resolved.binding.source_path if resolved.binding else "")
             if not authorized_path and authorization_record.path_prefixes:
                 authorized_path = authorization_record.path_prefixes[0]
@@ -58,19 +60,6 @@ class WarehouseAccessService:
                 owner_id=wallet_address.lower(),
                 authorization=WarehouseToolAuthorization(self._authorization_secret(authorization_record)),
                 credential_root=credential_root,
-            )
-        if tool_credential is not None:
-            if not any(
-                normalize_warehouse_path(resolved.credential.root_path) == normalize_warehouse_path(prefix)
-                or normalize_warehouse_path(resolved.credential.root_path).startswith(f"{normalize_warehouse_path(prefix)}/")
-                for prefix in tool_credential.path_prefixes or []
-            ):
-                raise ValueError("Warehouse Tool credential does not cover the resolved asset root")
-            return AssetAccessContext(
-                owner_id=wallet_address.lower(),
-                authorization=WarehouseToolAuthorization(self._decrypt(tool_credential.encrypted_secret)),
-                credential_root=tool_credential.path_prefixes[0],
-                fallback_authorization=resolved.auth,
             )
         return AssetAccessContext(
             owner_id=wallet_address.lower(),
@@ -237,7 +226,7 @@ class WarehouseAccessService:
         credential = self.get_read_credential(db, wallet_address, int(binding.credential_id))
         if not self.credential_covers_path(credential, binding.source_path):
             raise ValueError(f"binding path exceeds credential scope: {binding.source_path}")
-        return self._resolved_access(db, credential, binding=binding)
+        return self._resolved_access(credential, binding=binding)
 
     def resolve_authorization_access(
         self,
@@ -246,9 +235,26 @@ class WarehouseAccessService:
         kb_id: int,
         authorization_id: str,
         path: str,
+        *,
+        write: bool = False,
     ) -> ResolvedWarehouseAccess:
         authorization = self._get_active_authorization(db, wallet_address, authorization_id, kb_id, path)
+        if write and "asset:write" not in (authorization.scopes or []):
+            raise WarehousePermissionError("Warehouse directory requires read and write access")
         return ResolvedWarehouseAccess(auth=None, credential=None, authorization_record=authorization, authorization_path=path)
+
+    def resolve_run_access(
+        self, db: Session, run: AgentRun, path: str, *, write: bool = False,
+    ) -> ResolvedWarehouseAccess:
+        # Only pre-existing runs and independent service runs use the app store.
+        # A missing or revoked grant must never cause a change of identity.
+        if run.warehouse_authorization_id is None and run.warehouse_kb_id is None:
+            return self.resolve_write_access(db, run.owner_wallet_address, path)
+        if not run.warehouse_authorization_id or not run.warehouse_kb_id:
+            raise WarehousePermissionError("Incomplete Warehouse authorization for run")
+        return self.resolve_authorization_access(
+            db, run.owner_wallet_address, run.warehouse_kb_id, run.warehouse_authorization_id, path, write=write,
+        )
 
     def resolve_explicit_access(
         self,
@@ -263,7 +269,7 @@ class WarehouseAccessService:
         normalized_path = ensure_current_app_path(path, "path", self.settings)
         if not self.credential_covers_path(credential, normalized_path):
             raise ValueError(f"path exceeds credential scope: {normalized_path}")
-        return self._resolved_access(db, credential)
+        return self._resolved_access(credential)
 
     def resolve_write_access(self, db: Session, wallet_address: str, path: str) -> ResolvedWarehouseAccess:
         credential = self.get_write_credential(db, wallet_address)
@@ -272,7 +278,7 @@ class WarehouseAccessService:
         normalized_path = ensure_current_app_path(path, "path", self.settings)
         if not self.credential_covers_path(credential, normalized_path):
             raise ValueError(f"path exceeds write credential scope: {normalized_path}")
-        return self._resolved_access(db, credential)
+        return self._resolved_access(credential)
 
     def resolve_browse_access(
         self,
@@ -291,7 +297,7 @@ class WarehouseAccessService:
             return self.resolve_write_access(db, wallet_address, normalized_path)
         write_credential = self.get_write_credential(db, wallet_address)
         if write_credential is not None and self.credential_covers_path(write_credential, normalized_path):
-            return self._resolved_access(db, write_credential)
+            return self._resolved_access(write_credential)
         raise ValueError("warehouse browse requires credential_id or write credential")
 
     def resolve_path_read_access(
@@ -459,14 +465,17 @@ class WarehouseAccessService:
     def _get_active_authorization(self, db: Session, wallet_address: str, authorization_id: str, kb_id: int, path: str) -> WarehouseAuthorization:
         authorization = db.scalar(
             select(WarehouseAuthorization)
+            .join(KnowledgeBase, KnowledgeBase.id == WarehouseAuthorization.kb_id)
+            .where(KnowledgeBase.owner_wallet_address == wallet_address.lower())
+            .execution_options(populate_existing=True)
             .where(WarehouseAuthorization.id == authorization_id)
             .where(WarehouseAuthorization.owner_wallet_address == wallet_address.lower())
             .where(WarehouseAuthorization.kb_id == kb_id)
         )
         if authorization is None or authorization.status != "active" or authorization.expires_at is None or authorization.expires_at <= utc_now():
-            raise ValueError("Warehouse authorization is not active")
+            raise WarehousePermissionError("Warehouse authorization is not active")
         if "asset:read" not in (authorization.scopes or []) or authorized_path_root(path, authorization.path_prefixes or []) is None:
-            raise ValueError(f"Warehouse authorization does not cover asset path: {path}")
+            raise WarehousePermissionError(f"Warehouse authorization does not cover asset path: {path}")
         return authorization
 
     def _authorization_secret(self, authorization: WarehouseAuthorization) -> str:
@@ -483,14 +492,7 @@ class WarehouseAccessService:
             return "*" * len(text)
         return f"{text[:4]}{'*' * max(4, len(text) - 8)}{text[-4:]}"
 
-    def _resolved_access(self, db: Session, credential: WarehouseAccessCredential, binding: SourceBinding | None = None) -> ResolvedWarehouseAccess:
-        tool_credential = db.scalar(
-            select(WarehouseToolCredential)
-            .where(WarehouseToolCredential.owner_wallet_address == credential.owner_wallet_address)
-            .where(WarehouseToolCredential.status == "active")
-        )
-        if tool_credential is not None and tool_credential.expires_at <= utc_now():
-            tool_credential = None
+    def _resolved_access(self, credential: WarehouseAccessCredential, binding: SourceBinding | None = None) -> ResolvedWarehouseAccess:
         return ResolvedWarehouseAccess(
             auth=WarehouseRequestAuth.basic(
                 credential.key_id,
@@ -498,7 +500,6 @@ class WarehouseAccessService:
             ),
             credential=credential,
             binding=binding,
-            tool_credential=tool_credential,
         )
 
     def _upsert_credential(

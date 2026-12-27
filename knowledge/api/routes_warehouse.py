@@ -26,8 +26,6 @@ from knowledge.schemas.warehouse import (
     WarehouseCredentialSummary,
     WarehouseEntry,
     WarehouseStatusResponse,
-    WarehouseToolCredentialConnectRequest,
-    WarehouseToolCredentialSummary,
     WarehouseWriteCredentialResponse,
 )
 from knowledge.services.bindings import BindingService
@@ -37,55 +35,17 @@ from knowledge.services.filetypes import infer_file_type
 from knowledge.services.warehouse import build_warehouse_gateway
 from knowledge.services.warehouse_access import WarehouseAccessService
 from knowledge.services.warehouse_scope import authorized_path_root, ensure_current_app_path, normalize_authorized_path, warehouse_app_id, warehouse_app_root, warehouse_default_upload_dir
-from knowledge.services.warehouse_tool_credentials import WarehouseToolCredentialError, WarehouseToolCredentialService
 from knowledge.utils.time import utc_now
 
 
 router = APIRouter(prefix="/api/v2/public", tags=["warehouse_sources"])
-tool_router = APIRouter(tags=["warehouse_tool_credentials"])
 logger = logging.getLogger(__name__)
 gateway = build_warehouse_gateway()
 asset_store = build_warehouse_asset_store(gateway)
 warehouse_access_service = WarehouseAccessService(warehouse_gateway=gateway)
-warehouse_tool_credential_service = WarehouseToolCredentialService()
 parser = build_document_parser()
 binding_service = BindingService()
 settings = get_settings()
-
-
-@tool_router.get("/api/v2/public/warehouse/tool/credentials", response_model=WarehouseToolCredentialSummary | None)
-def get_tool_credential(
-    wallet_address: str = Depends(get_current_wallet),
-    db: Session = Depends(get_db),
-) -> WarehouseToolCredentialSummary | None:
-    summary = warehouse_tool_credential_service.get(db, wallet_address)
-    return WarehouseToolCredentialSummary.model_validate(summary) if summary is not None else None
-
-
-@tool_router.post("/api/v2/public/warehouse/tool/credentials:connect", response_model=WarehouseToolCredentialSummary)
-def connect_tool_credential(
-    payload: WarehouseToolCredentialConnectRequest,
-    wallet_address: str = Depends(get_current_wallet),
-    db: Session = Depends(get_db),
-) -> WarehouseToolCredentialSummary:
-    try:
-        summary = warehouse_tool_credential_service.connect(db, wallet_address, payload.warehouse_jwt)
-    except WarehouseToolCredentialError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return WarehouseToolCredentialSummary.model_validate(summary)
-
-
-@tool_router.delete("/api/v2/public/warehouse/tool/credentials")
-def disconnect_tool_credential(
-    payload: WarehouseToolCredentialConnectRequest,
-    wallet_address: str = Depends(get_current_wallet),
-    db: Session = Depends(get_db),
-) -> dict:
-    try:
-        warehouse_tool_credential_service.disconnect(db, wallet_address, payload.warehouse_jwt)
-    except WarehouseToolCredentialError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"ok": True}
 
 
 def _ensure_current_app_path_or_400(path: str | None, label: str = "path") -> str:

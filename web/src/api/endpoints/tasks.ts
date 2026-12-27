@@ -3,7 +3,6 @@ import type { Schema } from "../types";
 
 export type Task = Schema<"TaskResponse">;
 export type TaskItem = Schema<"TaskItemRead">;
-export type TaskCreateRequest = Schema<"TaskCreateRequest">;
 export type BindingTaskCreateRequest = Schema<"BindingTaskCreateRequest">;
 export type TaskType = "import" | "reindex" | "delete";
 
@@ -35,7 +34,6 @@ export const tasksApi = {
   items: (taskId: number) => request<TaskItem[]>(`/api/v2/public/tasks/${taskId}/items`),
   retry: (taskId: number) => request<Task>(`/api/v2/public/tasks/${taskId}:retry`, { method: "POST" }),
   cancel: (taskId: number) => request<Task>(`/api/v2/public/tasks/${taskId}:cancel`, { method: "POST" }),
-  create: (kbId: number, type: TaskType, payload: TaskCreateRequest) => request<Task>(`/api/v2/public/knowledge/${kbId}/tasks:${type}`, { method: "POST", json: payload }),
   createFromBindings: (kbId: number, type: TaskType, payload: BindingTaskCreateRequest) =>
     request<Task>(`/api/v2/public/knowledge/${kbId}/tasks:${type}frombindings`, { method: "POST", json: payload }),
 };

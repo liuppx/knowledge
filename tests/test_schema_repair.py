@@ -60,7 +60,7 @@ def test_schema_repair_restores_missing_tables_and_additive_columns() -> None:
         assert inspector.has_table(table)
 
     expected_columns = {
-        "agent_runs": {"retry_of_run_id", "attempt", "claimed_by", "heartbeat_at"},
+        "agent_runs": {"retry_of_run_id", "attempt", "claimed_by", "heartbeat_at", "warehouse_kb_id", "warehouse_authorization_id"},
         "knowledge_items": {"kdg_domain", "kdg_layer"},
         "knowledge_item_revisions": {"language", "generated_by_json"},
         "passport_login_sessions": {"state", "audience", "nonce", "scopes", "identity_did"},

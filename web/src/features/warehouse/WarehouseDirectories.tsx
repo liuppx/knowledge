@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useLocation } from "react-router-dom";
-import { ArrowUpRight, FolderOpen } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 
 import { messageFor } from "../../api/client";
-import { canReadDirectory, warehouseApi, withinDirectory, type Binding, type WarehouseAuthorization } from "../../api/endpoints/warehouse";
+import { canReadDirectory, canWriteDirectory, warehouseApi, withinDirectory, type Binding, type WarehouseAuthorization } from "../../api/endpoints/warehouse";
 import { useCreateBindingMutation, warehouseKeys } from "../../api/queries/warehouse";
 import { Badge, ConfirmDialog, ErrorState, LoadingState, useToast } from "../../ui";
+import { WarehouseBrowser } from "./WarehouseBrowser";
+import { ConnectDirectory } from "./ConnectDirectory";
 
 type Props = {
   kbId: number;
@@ -20,44 +22,21 @@ export function WarehouseDirectories({ kbId, bindings, grants, busy, onImport }:
   const toast = useToast();
   const client = useQueryClient();
   const create = useCreateBindingMutation(kbId);
-  const returnedId = useLocation().state?.warehouseAuthorizationId;
-  const [connecting, setConnecting] = useState(false);
+  const { state } = useLocation();
+  const returnedId = state?.warehouseAuthorizationId;
+  const [showWrite, setShowWrite] = useState(false);
   const [revoking, setRevoking] = useState(false);
   const [confirm, setConfirm] = useState<WarehouseAuthorization | null>(null);
-  const requestKey = useRef<string | null>(null);
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
-    const handleReturn = (event: PageTransitionEvent) => {
-      if (event.persisted) {
-        setConnecting(false);
-        requestKey.current = null;
-        void client.invalidateQueries({ queryKey: warehouseKeys.authorizations(kbId) });
-      }
-    };
-    window.addEventListener("pageshow", handleReturn);
-    return () => {
-      mounted.current = false;
-      window.removeEventListener("pageshow", handleReturn);
-    };
-  }, [client, kbId]);
+    return () => { mounted.current = false; };
+  }, []);
 
   const grantsToShow = (grants.data ?? [])
     .filter((grant) => grant.status === "active" || grant.status === "revocation_pending")
     .sort((a, b) => Number(b.id === returnedId) - Number(a.id === returnedId));
-  const disabled = busy || connecting || create.isPending || revoking;
-
-  async function connect() {
-    setConnecting(true);
-    try {
-      requestKey.current ??= crypto.randomUUID();
-      const request = await warehouseApi.authorizations.create(kbId, ["asset:read"], requestKey.current);
-      if (mounted.current) window.location.assign(request.authorization_url);
-    } catch (cause) {
-      setConnecting(false);
-      toast.error(messageFor(cause, "无法打开 Warehouse，请重试"));
-    }
-  }
+  const disabled = busy || create.isPending || revoking;
 
   async function bind(grant: WarehouseAuthorization, path: string, startImport: boolean) {
     try {
@@ -94,14 +73,19 @@ export function WarehouseDirectories({ kbId, bindings, grants, busy, onImport }:
           <h2>{grantsToShow.length ? "已连接的目录" : "选择资料目录"}</h2>
           <p className="muted">{grantsToShow.length ? "选择要导入的目录，也可以指定其中的文件。" : "前往 Warehouse 确认只读授权，返回后即可导入。"}</p>
         </div>
-        <button className={grantsToShow.length ? "outline-button" : "primary-button"} type="button" disabled={disabled} onClick={() => void connect()}>
-          {connecting ? "正在前往 Warehouse…" : grantsToShow.length ? "连接其他目录" : "连接 Warehouse 目录"}<ArrowUpRight size={16} aria-hidden />
-        </button>
+        <ConnectDirectory kbId={kbId} more={!!grantsToShow.length} disabled={disabled} />
       </div>
+      <button type="button" className="warehouse-more" aria-expanded={showWrite} onClick={() => setShowWrite(!showWrite)}>
+        {showWrite ? "收起读写授权" : "需要上传文件或分析表格？"}
+      </button>
+      {showWrite && <div className="write-explainer">
+        <p>{grantsToShow.some(canWriteDirectory) && "已有读写权限时，在下方展开「浏览与上传」。"}连接新目录时，请在 Warehouse 同时勾选「读取目录和文件」和「向目录写入文件」，只选择需要操作的目录。</p>
+        <ConnectDirectory kbId={kbId} mode="files" disabled={disabled} />
+      </div>}
       {grants.isPending ? <LoadingState label="正在读取授权目录…" /> : null}
       {grants.isError ? <ErrorState error={grants.error} fallback="加载目录失败" onRetry={() => void grants.refetch()} /> : null}
       {grantsToShow.map((grant) => (
-        <Directory key={grant.id} grant={grant} bindings={bindings} disabled={disabled}
+        <Directory key={grant.id} kbId={kbId} openFiles={grant.id === returnedId && state?.mode === "files"} grant={grant} bindings={bindings} disabled={disabled}
           onRevoke={() => setConfirm(grant)} onBind={(path, startImport) => void bind(grant, path, startImport)} />
       ))}
       <ConfirmDialog open={!!confirm} title="撤销这次授权？" danger confirmLabel="撤销授权" busy={revoking}
@@ -111,7 +95,9 @@ export function WarehouseDirectories({ kbId, bindings, grants, busy, onImport }:
   );
 }
 
-function Directory({ grant, bindings, disabled, onBind, onRevoke }: {
+function Directory({ kbId, grant, openFiles, bindings, disabled, onBind, onRevoke }: {
+  kbId: number;
+  openFiles: boolean;
   grant: WarehouseAuthorization;
   bindings: Binding[] | undefined;
   disabled: boolean;
@@ -119,6 +105,7 @@ function Directory({ grant, bindings, disabled, onBind, onRevoke }: {
   onRevoke: () => void;
 }) {
   const [chosen, setChosen] = useState(grant.path_prefixes[0] ?? "");
+  const [browsing, setBrowsing] = useState(openFiles);
   const [custom, setCustom] = useState(false);
   const [target, setTarget] = useState(chosen);
   const path = custom ? target.trim().replace(/\/$/, "") : chosen;
@@ -127,12 +114,13 @@ function Directory({ grant, bindings, disabled, onBind, onRevoke }: {
   const linked = existing?.warehouse_authorization_id === grant.id;
   const pending = grant.status === "revocation_pending";
   const readable = canReadDirectory(grant);
+  const writable = canWriteDirectory(grant);
   const allowed = !!bindings && !!chosen && inScope && !disabled && !linked;
 
   return (
     <div className="directory-grant">
       <div className="directory-meta">
-        <Badge status={pending ? "pending" : "ok"}>{pending ? "撤销待重试" : readable ? "已授权" : "无读取权限"}</Badge>
+        <Badge status={pending ? "pending" : "ok"}>{pending ? "撤销待重试" : writable ? "可读写" : readable ? "只读" : "无读取权限"}</Badge>
         {grant.expires_at ? <span className="muted">{new Date(grant.expires_at).toLocaleDateString()} 到期</span> : null}
         <button className="warehouse-more" type="button" disabled={disabled} onClick={onRevoke}>{pending ? "重试撤销" : "撤销授权"}</button>
       </div>
@@ -154,6 +142,9 @@ function Directory({ grant, bindings, disabled, onBind, onRevoke }: {
       </div>
       {readable ? <>
         <div className="directory-options">
+          <button className="warehouse-more" type="button" aria-expanded={browsing} onClick={() => setBrowsing(!browsing)}>
+            {browsing ? "收起文件" : writable ? "浏览与上传" : "浏览文件"}
+          </button>
           <button className="warehouse-more" type="button" aria-expanded={custom} onClick={() => setCustom(!custom)}>
             {custom ? "使用整个目录" : "指定子目录或文件"}
           </button>
@@ -161,6 +152,8 @@ function Directory({ grant, bindings, disabled, onBind, onRevoke }: {
             {existing ? "仅更新绑定" : "仅绑定"}
           </button> : null}
         </div>
+        {openFiles && !writable && <p className="muted">本次仅获读取权限。如需上传，请重新连接并勾选写入。</p>}
+        {browsing && <WarehouseBrowser key={chosen} access={{ kbId, grantId: grant.id }} root={chosen} writable={writable} />}
         {custom ? <label className="field">要绑定的路径
           <input value={target} onChange={(event) => setTarget(event.target.value)} aria-invalid={!inScope} />
           {!inScope && <span role="alert">请输入所选目录内的路径。</span>}

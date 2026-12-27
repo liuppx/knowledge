@@ -20,11 +20,16 @@ export function WarehouseAuthorizationCallbackPage() {
     try {
       const result = await warehouseApi.authorizations.complete(payload);
       setPendingCompletion(null);
+      const key = `knowledge:warehouse-return:${result.id}`;
+      const mode = sessionStorage.getItem(key);
+      sessionStorage.removeItem(key);
       if (result.status === "denied") {
         setDeniedKbId(result.knowledge_base_id);
         return;
       }
-      navigate(`/knowledge/${result.knowledge_base_id}/assets?tab=bindings`, { replace: true, state: { warehouseAuthorizationId: result.id } });
+      const destination = mode === "analysis" ? `/runs?kb=${result.knowledge_base_id}`
+        : `/knowledge/${result.knowledge_base_id}/assets?tab=bindings`;
+      navigate(destination, { replace: true, state: { warehouseAuthorizationId: result.id, mode } });
     } catch (cause: unknown) {
       setError(messageFor(cause, "完成 Warehouse 授权失败"));
     }

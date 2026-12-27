@@ -342,7 +342,7 @@ class SpreadsheetAnalysisService:
             raise SpreadsheetAnalysisCancelled()
 
     def _read_input(self, db: Session, run: AgentRun, item: AgentRunInput) -> bytes:
-        resolved = self.access.resolve_write_access(db, run.owner_wallet_address, item.warehouse_path)
+        resolved = self.access.resolve_run_access(db, run, item.warehouse_path)
         content = self.asset_store.read(
             self.access.asset_context(run.owner_wallet_address, resolved),
             item.warehouse_path,

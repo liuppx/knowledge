@@ -66,7 +66,7 @@ class AgentRunArtifactService:
         suffix = PurePath(str(file_name or "").strip()).suffix[:32]
         stored_name = key + suffix
         target_dir = f"{run.warehouse_run_path}/artifacts"
-        resolved = self.warehouse_access_service.resolve_write_access(db, run.owner_wallet_address, target_dir)
+        resolved = self.warehouse_access_service.resolve_run_access(db, run, target_dir, write=True)
         asset = self.asset_store.write(
             self.warehouse_access_service.asset_context(run.owner_wallet_address, resolved),
             target_dir,

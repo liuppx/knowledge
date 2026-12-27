@@ -192,7 +192,7 @@ Knowledge 在自身 PostgreSQL 中保存记忆。项目记忆由知识库所有�
 
 - 通过 [Warehouse 应用授权 API](Warehouse应用授权API契约.md) 为当前用户和知识库申请目录读取权限。绑定与添加来源时传入 `warehouse_authorization_id`。
 - 使用授权目录导入时无需创建 WebDAV 密钥。旧版代签初始化接口已移除，调用方应迁移到目录授权。
-- 直接上传与浏览仍受应用目录限制。已有读写凭证的使用方式见 [Warehouse 目录授权与高级工具](Warehouse凭证使用说明.md)。
+- 目录浏览和预览需要读取权限，直接上传与表格分析需要读写权限。使用步骤见 [Warehouse 目录授权、上传与分析](Warehouse凭证使用说明.md)。
 
 ## 稳定性建议
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { isTaskActive, tasksApi, type BindingTaskCreateRequest, type Task, type TaskCreateRequest, type TaskType } from "../endpoints/tasks";
+import { isTaskActive, tasksApi, type BindingTaskCreateRequest, type Task, type TaskType } from "../endpoints/tasks";
 import { documentKeys } from "./documents";
 import { kbKeys } from "./kbs";
 import { sourceKeys } from "./sources";
@@ -64,14 +64,6 @@ function useAfterTaskChange() {
     void client.invalidateQueries({ queryKey: taskKeys.list });
     void client.invalidateQueries({ queryKey: kbKeys.workbench(task.kb_id) });
   };
-}
-
-export function useCreateTaskMutation(kbId: number) {
-  const after = useAfterTaskChange();
-  return useMutation({
-    mutationFn: ({ type, payload }: { type: TaskType; payload: TaskCreateRequest }) => tasksApi.create(kbId, type, payload),
-    onSuccess: after,
-  });
 }
 
 export function useCreateTaskFromBindingsMutation(kbId: number) {

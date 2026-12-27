@@ -54,3 +54,23 @@ def test_warehouse_authorization_migration_adopts_tables_created_from_current_me
             and foreign_key["referred_table"] == "warehouse_authorizations"
             for foreign_key in inspector.get_foreign_keys(table_name)
         )
+
+
+def test_analysis_scope_preserves_existing_runs_and_cannot_be_discarded_while_in_use():
+    import pytest
+    from sqlalchemy import text
+
+    migration = runpy.run_path(str(ROOT / "migrations/versions/20261227_1610-analysis_warehouse_scope.py"))
+    engine = create_engine("sqlite://")
+    with engine.begin() as connection, Operations.context(MigrationContext.configure(connection)):
+        connection.execute(text("CREATE TABLE agent_runs (id VARCHAR(64) PRIMARY KEY)"))
+        connection.execute(text("INSERT INTO agent_runs (id) VALUES ('existing')"))
+        migration["upgrade"]()
+        migration["upgrade"]()
+        assert connection.execute(text("SELECT warehouse_kb_id, warehouse_authorization_id FROM agent_runs")).one() == (None, None)
+        connection.execute(text("INSERT INTO agent_runs VALUES ('new', 7, 'wauth_test')"))
+        with pytest.raises(RuntimeError, match="Cannot discard"):
+            migration["downgrade"]()
+        connection.execute(text("DELETE FROM agent_runs WHERE id = 'new'"))
+        migration["downgrade"]()
+        assert connection.execute(text("SELECT * FROM agent_runs")).one() == ("existing",)

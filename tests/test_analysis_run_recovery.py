@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import timedelta
-from pathlib import Path
 from threading import Event
 
 import pytest
@@ -28,26 +27,27 @@ from knowledge.services.spreadsheet_analysis import (
 )
 from knowledge.utils.time import utc_now
 from knowledge.workers.runner import Worker, WorkerHeartbeat
-from tests.helpers import configure_warehouse_credentials
+from tests.helpers import create_warehouse_grant
 from tests.test_agent_runs import login
 
 
 @pytest.fixture
-def analysis_run():
+def analysis_run(warehouse_files):
     with TestClient(app) as client:
         account = Account.create()
         headers = login(client, account)
-        configure_warehouse_credentials(client, headers)
+        grant = create_warehouse_grant(account.address)
         content = b"region,amount\neast,42\nwest,18\n"
         upload = client.post(
-            "/api/v2/public/warehouse:upload", headers=headers,
+            f"/api/v2/public/knowledge/{grant['kb_id']}/warehouse/authorizations/{grant['warehouse_authorization_id']}/files",
+            headers=headers,
             data={"target_dir": "/apps/knowledge.yeying.pub/uploads"},
             files={"file": ("sales.csv", content, "text/csv")},
         )
         upload.raise_for_status()
         created = client.post(
             "/api/v2/public/analyses", headers=headers,
-            json={"warehouse_path": upload.json()["warehouse_path"], "intent": "检查表格结构"},
+            json={**grant, "warehouse_path": upload.json()["warehouse_path"], "intent": "检查表格结构"},
         )
         created.raise_for_status()
         run_id = created.json()["id"]
@@ -67,7 +67,7 @@ def analysis_run():
 
 
 @pytest.mark.parametrize("legacy", [False, True])
-def test_worker_recovers_expired_analysis_and_preserves_retry_lineage(analysis_run, monkeypatch, legacy):
+def test_worker_recovers_expired_analysis_and_preserves_retry_lineage(analysis_run, monkeypatch, legacy, warehouse_files):
     client, headers, run_id, owner, _ = analysis_run
     expired = utc_now() - timedelta(seconds=get_settings().worker_run_lease_ttl_seconds + 10)
     with session_scope() as db:
@@ -95,8 +95,8 @@ def test_worker_recovers_expired_analysis_and_preserves_retry_lineage(analysis_r
     events = client.get(f"/api/v2/public/analyses/{run_id}/events", headers=headers).json()
     assert [event["event_type"] for event in events] == ["run.queued", "run.failed"]
     assert events[-1]["retryable"] is True
-    manifest_path = Path(get_settings().warehouse_mock_root) / owner / failed["warehouse_run_path"].lstrip("/") / "manifest.json"
-    assert json.loads(manifest_path.read_text())["status"] == "failed"
+    manifest = next(iter(warehouse_files.values()))[failed["warehouse_run_path"] + "/manifest.json"]
+    assert json.loads(manifest)["status"] == "failed"
 
     retried = client.post(f"/api/v2/public/analyses/{run_id}:retry", headers=headers)
     assert retried.status_code == 200
@@ -177,10 +177,11 @@ def test_analysis_claim_skips_locked_queued_run(analysis_run):
     with session_scope() as db:
         original = db.get(AgentRun, run_id)
         original.status = "queued"
+        grant = {"kb_id": original.warehouse_kb_id, "warehouse_authorization_id": original.warehouse_authorization_id}
         source_path = original.input_manifest_json[0]["warehousePath"]
     created = client.post(
         "/api/v2/public/analyses", headers=headers,
-        json={"warehouse_path": source_path, "intent": "检查另一个表格"},
+        json={**grant, "warehouse_path": source_path, "intent": "检查另一个表格"},
     )
     created.raise_for_status()
     next_run_id = created.json()["id"]

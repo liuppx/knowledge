@@ -8,9 +8,8 @@ from knowledge.core.settings import get_settings
 from knowledge.main import app
 from knowledge.models import AgentRun, AgentRunArtifact, AgentRunEvent, ServicePrincipal
 from knowledge.services.agent_runs import AgentRunService
-from knowledge.services.warehouse import build_warehouse_gateway
 from knowledge.services.warehouse_scope import warehouse_app_path
-from tests.helpers import configure_warehouse_credentials
+from tests.helpers import create_warehouse_grant
 
 
 def _login(client: TestClient) -> tuple[str, dict[str, str]]:
@@ -21,13 +20,15 @@ def _login(client: TestClient) -> tuple[str, dict[str, str]]:
     return account.address, {"Authorization": f"Bearer {token}"}
 
 
-def test_user_can_create_and_list_own_analysis_runs_without_service_key() -> None:
+def test_user_can_create_and_list_own_analysis_runs_without_service_key(warehouse_files) -> None:
     with TestClient(app) as client:
-        _, headers = _login(client)
+        owner_address, headers = _login(client)
+        grant = create_warehouse_grant(owner_address)
         created = client.post(
             "/api/v2/public/analyses",
             headers=headers,
             json={
+                **grant,
                 "warehouse_path": "/apps/knowledge.yeying.pub/uploads/sales.csv",
                 "intent": "汇总销售额",
                 "constraints": {"max_rows": 500, "allow_sampling": False, "output_formats": ["markdown", "csv"]},
@@ -46,37 +47,28 @@ def test_user_can_create_and_list_own_analysis_runs_without_service_key() -> Non
         assert [run["id"] for run in listed.json()] == [created.json()["id"]]
 
 
-def test_analysis_and_tool_credential_routes_use_versioned_public_contract() -> None:
+def test_manual_warehouse_tool_connection_is_retired(warehouse_files) -> None:
     with TestClient(app) as client:
         _, headers = _login(client)
-        credential = client.get("/api/v2/public/warehouse/tool/credentials", headers=headers)
-        assert credential.status_code == 200
-        assert credential.json() is None
-
-        unauthenticated = client.get("/api/v2/public/warehouse/tool/credentials")
-        assert unauthenticated.status_code == 401
-        assert set(unauthenticated.json()) == {"code", "message", "request_id"}
-        assert unauthenticated.json()["code"] == "UNAUTHORIZED"
-
+        assert client.get("/api/v2/public/warehouse/tool/credentials", headers=headers).status_code == 404
+        assert client.post("/api/v2/public/warehouse/tool/credentials:connect", headers=headers).status_code == 404
         assert client.get("/analysis-runs", headers=headers).status_code == 404
-        assert client.get("/api/v2/public/warehouse/tool-credential", headers=headers).status_code == 404
 
 
-def test_analysis_events_and_artifacts_are_limited_to_run_owner() -> None:
+def test_analysis_events_and_artifacts_are_limited_to_run_owner(warehouse_files) -> None:
     with TestClient(app) as client:
         owner_address, owner_headers = _login(client)
         _, other_headers = _login(client)
-        configure_warehouse_credentials(client, owner_headers)
+        grant = create_warehouse_grant(owner_address)
         created = client.post(
             "/api/v2/public/analyses",
             headers=owner_headers,
-            json={"warehouse_path": "/apps/knowledge.yeying.pub/uploads/sales.csv", "intent": "汇总销售额"},
+            json={**grant, "warehouse_path": "/apps/knowledge.yeying.pub/uploads/sales.csv", "intent": "汇总销售额"},
         )
         assert created.status_code == 200
         run_id = created.json()["id"]
         artifact_path = warehouse_app_path(f"runs/{run_id}/artifacts/summary.md")
-        gateway = build_warehouse_gateway()
-        gateway.upload_file(owner_address, warehouse_app_path(f"runs/{run_id}/artifacts"), "summary.md", b"# Summary\n")
+        warehouse_files[grant["warehouse_authorization_id"]][artifact_path] = b"# Summary\n"
         with session_scope() as db:
             db.add(AgentRunEvent(run_id=run_id, sequence=2, event_type="progress", stage="load", progress=25, message="读取数据"))
             db.add(AgentRunArtifact(
@@ -109,15 +101,16 @@ def test_analysis_events_and_artifacts_are_limited_to_run_owner() -> None:
         assert client.get(f"/api/v2/public/analyses/{run_id}/artifacts/{artifacts.json()[0]['id']}:download", headers=other_headers).status_code == 404
 
 
-def test_analysis_run_owner_can_cancel_queued_run(monkeypatch) -> None:
+def test_analysis_run_owner_can_cancel_queued_run(monkeypatch, warehouse_files) -> None:
     with TestClient(app) as client:
         owner_address, owner_headers = _login(client)
         _, other_headers = _login(client)
         monkeypatch.setattr(get_settings(), "admin_wallet_addresses", [owner_address.lower()])
+        grant = create_warehouse_grant(owner_address)
         created = client.post(
             "/api/v2/public/analyses",
             headers=owner_headers,
-            json={"warehouse_path": "/apps/knowledge.yeying.pub/uploads/sales.csv", "intent": "汇总销售额"},
+            json={**grant, "warehouse_path": "/apps/knowledge.yeying.pub/uploads/sales.csv", "intent": "汇总销售额"},
         )
         assert created.status_code == 200
         run_id = created.json()["id"]
@@ -136,14 +129,15 @@ def test_analysis_run_owner_can_cancel_queued_run(monkeypatch) -> None:
         assert client.post(f"/api/v2/public/analyses/{run_id}:cancel", headers=other_headers).status_code == 404
 
 
-def test_analysis_run_owner_can_retry_cancelled_run() -> None:
+def test_analysis_run_owner_can_retry_cancelled_run(warehouse_files) -> None:
     with TestClient(app) as client:
-        _, owner_headers = _login(client)
+        owner_address, owner_headers = _login(client)
         _, other_headers = _login(client)
+        grant = create_warehouse_grant(owner_address)
         created = client.post(
             "/api/v2/public/analyses",
             headers=owner_headers,
-            json={"warehouse_path": "/apps/knowledge.yeying.pub/uploads/sales.csv", "intent": "汇总销售额"},
+            json={**grant, "warehouse_path": "/apps/knowledge.yeying.pub/uploads/sales.csv", "intent": "汇总销售额"},
         )
         assert created.status_code == 200
         run_id = created.json()["id"]
@@ -166,13 +160,14 @@ def test_analysis_run_owner_can_retry_cancelled_run() -> None:
         assert client.post(f"/api/v2/public/analyses/{run_id}:retry", headers=other_headers).status_code == 404
 
 
-def test_cancellation_retries_if_worker_claims_queued_run_concurrently() -> None:
+def test_cancellation_retries_if_worker_claims_queued_run_concurrently(warehouse_files) -> None:
     with TestClient(app) as client:
-        _, owner_headers = _login(client)
+        owner_address, owner_headers = _login(client)
+        grant = create_warehouse_grant(owner_address)
         created = client.post(
             "/api/v2/public/analyses",
             headers=owner_headers,
-            json={"warehouse_path": "/apps/knowledge.yeying.pub/uploads/sales.csv", "intent": "汇总销售额"},
+            json={**grant, "warehouse_path": "/apps/knowledge.yeying.pub/uploads/sales.csv", "intent": "汇总销售额"},
         )
         assert created.status_code == 200
         run_id = created.json()["id"]

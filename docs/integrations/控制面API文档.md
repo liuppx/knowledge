@@ -53,9 +53,11 @@ Passkey 登录的版本化接口包括 `POST /api/v2/public/passports/sessions`�
 
 - `knowledge JWT`
 
-## 2. Warehouse 高级存储凭证管理
+## 2. Warehouse 目录访问与既有应用存储接口
 
-普通导入通过 [Warehouse 目录授权](Warehouse应用授权API契约.md) 完成。以下接口用于直接访问应用存储和维护既有凭证。
+控制台的文件浏览、预览、上传、导入和表格分析统一使用 [Warehouse 目录授权](Warehouse应用授权API契约.md)。导入只申请读取，上传和分析需要用户主动授予读写权限。控制台不再接收 Warehouse 登录令牌，已移除账户级 Tool 凭证接口。
+
+下列存储凭证接口用于已有应用存储调用方和绑定维护。新接入请使用知识库授权下的 `entries`、`preview` 和 `files`。
 
 ### 2.1 读凭证
 

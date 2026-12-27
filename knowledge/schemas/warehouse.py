@@ -52,18 +52,6 @@ class WarehouseStatusResponse(BaseModel):
     warehouse_base_url: str | None = None
 
 
-class WarehouseToolCredentialConnectRequest(BaseModel):
-    warehouse_jwt: str = Field(min_length=1, max_length=8192)
-
-
-class WarehouseToolCredentialSummary(BaseModel):
-    credential_id: str
-    scopes: list[str]
-    path_prefixes: list[str]
-    expires_at: datetime
-    status: str
-
-
 class WarehouseEntry(BaseModel):
     path: str
     name: str
@@ -190,6 +178,6 @@ class WarehousePreviewResponse(BaseModel):
     file_type: str
     size: int = 0
     modified_at: datetime | None = None
-    credential_id: int
-    credential_kind: str
+    credential_id: int | None = None
+    credential_kind: str | None = None
     preview: str = ""

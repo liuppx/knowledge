@@ -51,20 +51,11 @@ Knowledge 的 Agent Run Artifact、manifest、表格输入读取、Evidence 构�
 
 新接入以「资产与导入 → 绑定 → 连接 Warehouse 目录」为入口。Warehouse 查询 Node 的应用 ID、精确回调和上架状态，每次申请独立保存。Knowledge 通过 PKCE 完成授权，用户可以选择个人、应用和服务空间中的具体目录。此流程不传递两个产品的用户 JWT，不维护逐应用共享 secret。绑定和来源显式引用授权 ID，按授权读取时不回退到旧凭证。
 
-#### 早期手工凭证与旧存储流程
+#### 文件和分析任务
 
-以下钱包 JWT 交接和旧 AK/SK 兼容策略仅描述早期手工接线。
-
-- 已根据 Warehouse 已发布的 HTTP Tool schema 实现 metadata、list、read、put 和条件写入，代码位于 `knowledge/adapters/warehouse_tool.py`。
-- HTTP 请求使用 `POST /api/v1/public/tools/warehouse/call`，Tool 名分别为 `warehouse.object.stat/list/read/put`；adapter 不直接调用底层 assets API。
-- 由 Warehouse 校验用户/服务身份、路径、动作和有效期；Knowledge 不在 Tool adapter 中复制权限判定。
-- adapter 已覆盖 metadata、只读和不超过 5 MiB 的小对象写入；验证 `truncated`、SHA-256 并映射稳定错误码。保留旧 adapter 处理现有大文件工作负载，直至 Warehouse 提供受控的大对象读写能力。
-- 身份核对结论：Knowledge 登录流程与 Warehouse 前端均使用 `@yeying-community/web3-bs` 的 Wallet Identity 登录。两个服务签发各自的 JWT，因此 Knowledge JWT 不能直接用于 Warehouse API；前端用同一钱包身份登录 Warehouse，并把 Warehouse JWT 临时交给 Knowledge 后端。后端先核对 `/user/info` 返回的钱包地址，再创建/轮换凭证。
-- Warehouse 页已提供连接/续期/撤销流程。服务端只为当前 Knowledge 用户创建 `knowledge-agent-runs` 凭证，限制 `asset:read`、`asset:write` 和当前 app root，30 天过期；一次性 secret 加密存入独立表，不返回给浏览器、不落日志。断开会向 Warehouse 撤销并清除本地密文。
-- 已处理部分失败边界：Warehouse 已先行撤销凭证时，Knowledge 仍会清除本地密文；远端创建/轮换成功而 Knowledge 数据库提交失败时，会尽力撤销远端凭证，并尝试清理本地旧密文。
-- Agent Run、Evidence、导入和分析产物通过自适应 adapter 使用已绑定的 Tool credential。Tool 限制内优先走 HTTP Tool；超过 5 MiB 的读写仅回退到该钱包已解析的旧 AK/SK 凭证，以维持既有大文件能力。Warehouse 仍对 Tool 调用执行最终 scope/path 检查。
-- 旧 adapter 接到 `if_match` 会明确报 `invalid_request`，不假装提供条件写入；其底层 S3/WebDAV PUT 仍保持原有覆盖语义。
-- 自动化验证覆盖了 Tool 凭证创建、钱包不匹配拒绝、撤销和数据库写入失败补偿、Tool 小对象适配、旧存储兼容与 OpenAPI 快照。测试通过不替代部署环境中的钱包登录和真实 Warehouse 端到端探针。
+- 浏览、预览、上传和表格分析复用同一授权记录。普通导入仅读取，用户明确确认读写授权后才可上传并保存分析结果。
+- 控制台不再登录 Warehouse 获取账户级 Tool 凭证。后台使用授权对应的受限 Tool 调用 `warehouse.object.list/read/put`，单文件读写上限 5 MiB。超限、越界和授权失效均不会切换到应用密钥。
+- 历史绑定、独立服务任务和直接存储 API 仍能通过原有应用存储访问。剩余迁移范围包括大文件读写以及依赖应用凭证的自动化程序。
 
 ### 阶段三：来源接入与 Run 输入冻结
 

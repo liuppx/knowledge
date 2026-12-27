@@ -1,31 +1,32 @@
-import { ChangeEvent, FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 
 import { messageFor } from "../../api/client";
-import { useUploadMutation, useUploadsQuery } from "../../api/queries/warehouse";
-import { Badge, DataTable, EmptyState, ErrorState, LoadingState, formatBytes, formatDateTime, useToast } from "../../ui";
+import { useUploadMutation } from "../../api/queries/warehouse";
+import type { DirectoryAccess } from "../../api/endpoints/warehouse";
+import { useToast } from "../../ui";
 
 type BatchResult = { uploaded: string[]; failed: { name: string; error: string }[] };
 
-type Props = { defaultTargetDir: string; canUpload: boolean; onUploaded?: (paths: string[], targetDir: string) => void };
+type Props = { targetDir: string; access: DirectoryAccess; spreadsheetsOnly: boolean };
 
-export function UploadsPanel({ defaultTargetDir, canUpload, onUploaded }: Props) {
+export function UploadsPanel({ targetDir, access, spreadsheetsOnly }: Props) {
   const toast = useToast();
-  const uploads = useUploadsQuery();
-  const upload = useUploadMutation();
+  const upload = useUploadMutation(access);
+  const input = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
-  const [targetDir, setTargetDir] = useState(defaultTargetDir);
   const [progress, setProgress] = useState<string>("");
   const [batch, setBatch] = useState<BatchResult | null>(null);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!files.length || !canUpload || upload.isPending) return;
-    const dir = targetDir.trim() || defaultTargetDir;
+    if (!files.length || progress) return;
     const result: BatchResult = { uploaded: [], failed: [] };
     for (const [index, file] of files.entries()) {
       setProgress(`正在上传 ${index + 1} / ${files.length}：${file.name}`);
       try {
-        const response = await upload.mutateAsync({ file, targetDir: dir });
+        if (file.size > 5 * 1024 * 1024) throw new Error("文件超过 5 MiB");
+        if (spreadsheetsOnly && !/\.(csv|xlsx)$/i.test(file.name)) throw new Error("请选择 CSV 或 XLSX 文件");
+        const response = await upload.mutateAsync({ file, targetDir });
         result.uploaded.push(response.warehouse_path);
       } catch (cause) {
         result.failed.push({ name: file.name, error: messageFor(cause, "上传失败") });
@@ -34,25 +35,24 @@ export function UploadsPanel({ defaultTargetDir, canUpload, onUploaded }: Props)
     setProgress("");
     setBatch(result);
     setFiles([]);
+    if (input.current) input.current.value = "";
     if (result.uploaded.length) {
       toast.success(`已上传 ${result.uploaded.length} 个文件${result.failed.length ? `，失败 ${result.failed.length} 个` : ""}`);
-      onUploaded?.(result.uploaded, dir);
     } else if (result.failed.length) {
       toast.error(`${result.failed.length} 个文件上传失败`);
     }
   }
 
   return (
-    <section className="panel">
-      <h2>上传文件</h2>
-      {!canUpload ? <p className="muted">如需直接上传，请在「存储设置」中添加 S3 写凭证。</p> : null}
-      <form className="warehouse-form warehouse-upload" onSubmit={submit} aria-label="上传文件">
-        <input type="file" multiple disabled={!canUpload} onChange={(event: ChangeEvent<HTMLInputElement>) => setFiles(Array.from(event.target.files ?? []))} aria-label="选择文件" />
-        <input value={targetDir} onChange={(event) => setTargetDir(event.target.value)} placeholder="目标目录" aria-label="目标目录" disabled={!canUpload} />
-        <button type="submit" className="primary-button" disabled={!canUpload || !files.length || upload.isPending}>
-          {upload.isPending ? "上传中…" : `上传${files.length ? ` ${files.length} 个文件` : ""}`}
+    <div className="directory-upload">
+      <form className="warehouse-upload" onSubmit={submit} aria-label="上传文件">
+        <input ref={input} type="file" multiple disabled={!!progress} accept={spreadsheetsOnly ? ".csv,.xlsx" : undefined}
+          onChange={(event) => { setBatch(null); setFiles(Array.from(event.target.files ?? [])); }} aria-label="选择文件" />
+        <button type="submit" className="outline-button" disabled={!files.length || !!progress}>
+          {progress ? "上传中…" : `上传${files.length ? ` ${files.length} 个文件` : "到当前目录"}`}
         </button>
       </form>
+      <span className="muted">每个文件最多 5 MiB，同名文件不会被覆盖。</span>
       {progress ? <p className="muted">{progress}</p> : null}
       {batch ? (
         <div className={batch.failed.length ? "alert" : "notice"} role="status">
@@ -62,24 +62,6 @@ export function UploadsPanel({ defaultTargetDir, canUpload, onUploaded }: Props)
           </span>
         </div>
       ) : null}
-      <h3 style={{ marginTop: 18 }}>最近上传</h3>
-      {uploads.isLoading ? <LoadingState /> : null}
-      {uploads.isError ? <ErrorState error={uploads.error} fallback="加载上传记录失败" onRetry={() => void uploads.refetch()} /> : null}
-      {uploads.data ? (
-        <DataTable
-          dense
-          rows={uploads.data}
-          rowKey={(record) => record.id}
-          empty={<EmptyState title="还没有上传记录" description="上传后可以连接文件所在目录并导入。" />}
-          columns={[
-            { key: "name", header: "文件", render: (record) => record.file_name },
-            { key: "path", header: "Warehouse 路径", render: (record) => <span className="mono ellipsis">{record.warehouse_target_path}</span> },
-            { key: "size", header: "大小", render: (record) => formatBytes(record.size), width: "90px", align: "right" },
-            { key: "status", header: "状态", render: (record) => <Badge status={record.status} />, width: "100px" },
-            { key: "at", header: "时间", render: (record) => formatDateTime(record.created_at), width: "170px" },
-          ]}
-        />
-      ) : null}
-    </section>
+    </div>
   );
 }

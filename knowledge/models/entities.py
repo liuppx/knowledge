@@ -758,6 +758,9 @@ class AgentRun(Base):
     external_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     run_type: Mapped[str] = mapped_column(String(32), default="research", nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="running", nullable=False)
+    # Keep the original scope even if the authorization or knowledge base is deleted.
+    warehouse_kb_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    warehouse_authorization_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     warehouse_run_path: Mapped[str] = mapped_column(String(1024), default="", nullable=False)
     input_manifest_json: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     context_manifest_json: Mapped[list] = mapped_column(JSON, default=list, nullable=False)

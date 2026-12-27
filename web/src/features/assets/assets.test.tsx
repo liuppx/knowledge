@@ -35,8 +35,6 @@ const TASK = (id: number, status: string, extra: Record<string, unknown> = {}) =
 
 const base: Handler[] = [
   ({ path }) => (path === "/api/v2/public/warehouse/status" ? { wallet_address: "0x", credentials_ready: true, read_credentials_count: 1, current_app_root: "/apps/x", current_app_upload_dir: "/apps/x/uploads" } : undefined),
-  ({ path, method }) => (path === "/api/v2/public/warehouse/credentials/read" && method === "GET" ? [{ id: 3, credential_kind: "read", key_id: "AKREAD", key_secret_masked: "***", root_path: "/apps/x", status: "active", created_at: "", updated_at: "" }] : undefined),
-  ({ path, method }) => (path === "/api/v2/public/warehouse/credentials/write" && method === "GET" ? { configured: false, credential: null } : undefined),
 ];
 
 describe("assets workbench", () => {
@@ -61,32 +59,13 @@ describe("assets workbench", () => {
     await waitFor(() => expect(calls.some((call) => call.method === "POST" && call.url === "/api/v2/public/tasks/2:retry")).toBe(true));
   });
 
-  it("creates an import task from a source path with the chosen credential", async () => {
+  it("routes imports to authorized bindings without asking for credentials", async () => {
     loginAs();
-    const created: unknown[] = [];
-    const calls = mockFetch([
-      ...base,
-      ({ path, method }) => (path === "/api/v2/public/tasks" && method === "GET" ? created : undefined),
-      ({ path, method, body }) => {
-        if (path !== "/api/v2/public/knowledge/7/tasks:import" || method !== "POST") return undefined;
-        const task = TASK(11, "pending", { source_paths: (body as { source_paths: string[] }).source_paths });
-        created.push(task);
-        return task;
-      },
-      ({ path }) => (path === "/api/v2/public/tasks/11/items" ? [] : undefined),
-    ]);
-    const { router } = renderRoutes(routes, "/knowledge/7/assets?tab=tasks");
-    const user = userEvent.setup();
-
-    await user.click(await screen.findByRole("button", { name: "按存储路径手动创建任务" }));
-    await user.type(await screen.findByLabelText("源路径"), "/apps/x/uploads/demo.md");
-    await user.selectOptions(screen.getByLabelText("凭证"), "3");
-    await user.click(screen.getByRole("button", { name: "导入" }));
-
-    await waitFor(() => expect(calls.find((call) => call.url === "/api/v2/public/knowledge/7/tasks:import")?.body).toEqual({ source_paths: ["/apps/x/uploads/demo.md"], credential_id: 3 }));
-    // The new task opens in the drawer via the ?task= deep link.
-    await waitFor(() => expect(router.state.location.search).toContain("task=11"));
-    expect(await screen.findByRole("dialog")).toHaveTextContent("任务 #11");
+    const calls = mockFetch([...base, ({ path }) => path === "/api/v2/public/tasks" ? [] : undefined]);
+    renderRoutes(routes, "/knowledge/7/assets?tab=tasks");
+    expect(await screen.findByRole("link", { name: "从已授权目录导入" })).toHaveAttribute("href", "/knowledge/7/assets?tab=bindings");
+    expect(screen.queryByLabelText("凭证")).toBeNull();
+    expect(calls.some((item) => item.url.includes("/credentials"))).toBe(false);
   });
 
   it("binds a selected directory to the correct multi-space authorization", async () => {

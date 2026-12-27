@@ -13,7 +13,6 @@ class AssetAccessContext:
     authorization: object
     credential_root: str
     trace_id: str = ""
-    fallback_authorization: object | None = None
 
 
 @dataclass(frozen=True)

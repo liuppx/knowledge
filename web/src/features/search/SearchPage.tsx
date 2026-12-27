@@ -44,7 +44,7 @@ export function SearchPage() {
 
       <section className="panel">
         <form className="search-form" onSubmit={run} aria-label="检索">
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="输入问题，例如：读凭证和写凭证分别用于什么场景？" aria-label="查询" />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="输入问题，例如：这个项目有哪些待办事项？" aria-label="查询" />
           <label className="field">
             <span>top_k</span>
             <input type="number" min={1} max={50} value={topK} onChange={(event) => setTopK(Math.max(1, Number(event.target.value) || 1))} aria-label="top_k" />
