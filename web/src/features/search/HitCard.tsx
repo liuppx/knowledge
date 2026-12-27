@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { SearchHit } from "../../api/endpoints/search";
+import { evidenceTypeLabel } from "../../api/endpoints/production";
 import { Badge } from "../../ui";
 
 function highlight(text: string, query: string) {
@@ -41,7 +42,7 @@ export function HitCard({ hit, kbId, query }: { hit: SearchHit; kbId: number; qu
       ) : (
         <h4>
           <Link to={`/knowledge/${kbId}/production?evidence=${hit.evidence_id}`}>资料片段 #{hit.evidence_id}</Link>
-          {hit.evidence_type ? <span className="muted"> · {hit.evidence_type}</span> : null}
+          {hit.evidence_type ? <span className="muted"> · {evidenceTypeLabel(hit.evidence_type)}</span> : null}
         </h4>
       )}
       {body ? <p className="hit-body">{highlight(body, query)}</p> : null}

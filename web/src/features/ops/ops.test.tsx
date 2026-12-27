@@ -19,6 +19,7 @@ describe("ops page", () => {
     renderRoutes([{ path: "/ops", element: <OpsPage /> }], "/ops");
 
     expect(await screen.findByText("排队任务")).toBeInTheDocument();
+    expect(screen.getByText("知识库 / 文档 / 文本块")).toBeInTheDocument();
     expect(screen.getByText("1.2 s / 3.4 s")).toBeInTheDocument();
     expect(screen.getByText("分析排队")).toBeInTheDocument();
     expect(screen.getByText("1 / 3")).toBeInTheDocument();

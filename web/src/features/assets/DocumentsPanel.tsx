@@ -28,7 +28,7 @@ export function DocumentsPanel({ kbId, onGoToTasks }: { kbId: number; onGoToTask
   return (
     <section className="panel">
       <h2>文档</h2>
-      <p className="muted">导入任务产出的文档及其 chunk。文件级处理状态在这里可见；删除只移除索引，不动 Warehouse 原文件。</p>
+      <p className="muted">这里展示导入的文件，以及为检索拆分出的文本块。删除只移除 Knowledge 中的索引数据，不动 Warehouse 原文件。</p>
       {documents.isLoading ? <LoadingState /> : null}
       {documents.isError ? <ErrorState error={documents.error} fallback="加载文档失败" onRetry={() => void documents.refetch()} /> : null}
       {documents.data ? (
@@ -62,7 +62,7 @@ export function DocumentsPanel({ kbId, onGoToTasks }: { kbId: number; onGoToTask
             { key: "type", header: "类型", width: "90px", render: (document) => document.file_type },
             { key: "kind", header: "来源", width: "110px", render: (document) => document.source_kind },
             { key: "status", header: "处理状态", width: "110px", render: (document) => <Badge status={document.parse_status} /> },
-            { key: "chunks", header: "Chunk", width: "80px", align: "right", render: (document) => document.chunk_count },
+            { key: "chunks", header: "文本块", width: "80px", align: "right", render: (document) => document.chunk_count },
             { key: "indexed", header: "最近索引", width: "170px", render: (document) => formatDateTime(document.last_indexed_at) },
             {
               key: "actions",
@@ -105,7 +105,7 @@ export function DocumentsPanel({ kbId, onGoToTasks }: { kbId: number; onGoToTask
                 <dd>{formatDateTime(detail.data.last_indexed_at)}</dd>
               </div>
             </dl>
-            <h3 style={{ margin: "16px 0 8px" }}>Chunk（{detail.data.chunks?.length ?? 0}）</h3>
+            <h3 style={{ margin: "16px 0 8px" }}>文本块（{detail.data.chunks?.length ?? 0}）</h3>
             <div className="chunk-list">
               {(detail.data.chunks ?? []).map((chunk) => (
                 <article key={chunk.id} className="chunk">
@@ -125,7 +125,7 @@ export function DocumentsPanel({ kbId, onGoToTasks }: { kbId: number; onGoToTask
       <ConfirmDialog
         open={deleting !== null}
         title={`删除「${deleting?.source_file_name ?? ""}」的索引？`}
-        description="将移除该文档的 chunk 与向量；Warehouse 原文件保留，可随时重新导入。"
+        description="将移除该文档的文本块与检索索引；Warehouse 原文件保留，可随时重新导入。"
         confirmLabel="删除索引"
         danger
         busy={remove.isPending}

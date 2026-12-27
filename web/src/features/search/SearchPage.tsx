@@ -198,7 +198,7 @@ function SourceGovernancePanel({ kbId }: { kbId: number }) {
           资产与导入 →
         </Link>
       </div>
-      <p className="muted">缺失或变更的资产会影响引用可信度；检索可按「可用性」过滤这些来源。</p>
+      <p className="muted">来源文件缺失或已变更时，已导入内容可能与当前文件不同。可以按可用性筛选来源，并在「资产与导入」中重新导入。</p>
       {governance.isLoading ? <LoadingState /> : null}
       {governance.isError ? <ErrorState error={governance.error} fallback="加载来源健康失败" onRetry={() => void governance.refetch()} /> : null}
       {governance.data ? (

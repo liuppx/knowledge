@@ -39,7 +39,7 @@ export function OpsPage() {
             <Metric label="分析失败 / 取消" value={`${data.analysis_runs_failed} / ${data.analysis_runs_cancelled}`} tone={data.analysis_runs_failed ? "danger" : undefined} />
           </div>
           <div className="metric-grid">
-            <Metric label="知识库 / 文档 / Chunk" value={`${data.knowledge_bases} / ${data.documents} / ${data.chunks}`} />
+            <Metric label="知识库 / 文档 / 文本块" value={`${data.knowledge_bases} / ${data.documents} / ${data.chunks}`} />
             <Metric label="缺失 / 变更资产" value={`${data.source_assets_missing} / ${data.source_assets_stale}`} tone={data.source_assets_missing ? "danger" : data.source_assets_stale ? "warning" : undefined} />
             <Metric label="检索日志" value={data.retrieval_logs} />
             <Metric label="上传 / 任务总数" value={`${data.uploads} / ${data.tasks_total}`} />

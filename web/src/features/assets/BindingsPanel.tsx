@@ -101,7 +101,7 @@ export function BindingsPanel({ kbId, onTaskCreated }: { kbId: number; onTaskCre
                 </div>
                 {expanded ? <div className="binding-manage">
                   <div className="binding-state">
-                    <span>{binding.scope_type === "directory" ? "目录" : "文件"} · {binding.chunk_count} 个分块</span>
+                    <span>{binding.scope_type === "directory" ? "目录" : "文件"} · {binding.chunk_count} 个文本块</span>
                     {binding.latest_task_id ? <>
                       <span>最近任务 #{binding.latest_task_id}</span>
                       <Badge status={binding.latest_task_status} />

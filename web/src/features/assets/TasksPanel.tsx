@@ -158,7 +158,7 @@ function TaskDrawer({ task, onClose }: { task: Task | null; onClose: () => void 
                 { key: "file", header: "文件", render: (item) => <span className="ellipsis" title={item.source_path}>{item.file_name || item.source_path}</span> },
                 { key: "status", header: "状态", width: "100px", render: (item) => <Badge status={item.status} /> },
                 { key: "stage", header: "阶段", width: "110px", render: (item) => item.stage ?? "—" },
-                { key: "chunks", header: "Chunk", width: "70px", align: "right", render: (item) => item.processed_chunks ?? 0 },
+                { key: "chunks", header: "文本块", width: "70px", align: "right", render: (item) => item.processed_chunks ?? 0 },
                 { key: "duration", header: "耗时", width: "90px", align: "right", render: (item) => formatDuration(item.duration_ms) },
                 { key: "message", header: "说明", render: (item) => <span className="muted">{[item.error_type, item.message].filter(Boolean).join(" · ") || "—"}</span> },
               ]}

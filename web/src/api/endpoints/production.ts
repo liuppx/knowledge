@@ -23,6 +23,21 @@ export const LIFECYCLE_STATUSES = ["candidate", "confirmed", "rejected", "archiv
 export type EvidenceFilters = { source_id?: number | null; asset_id?: number | null; evidence_type?: string | null; vector_status?: string | null };
 export type Scope = { kind: "source" | "asset"; id: number };
 
+const EVIDENCE_TYPE_LABELS: Record<string, string> = {
+  markdown_section: "文档段落",
+  pdf_passage: "PDF 段落",
+  json_record: "JSON 记录",
+  csv_row_group: "表格行组",
+  yaml_block: "YAML 内容块",
+  text_passage: "文本段落",
+  text_span: "文本片段",
+  paragraph: "段落",
+};
+
+export function evidenceTypeLabel(value: string): string {
+  return EVIDENCE_TYPE_LABELS[value] ?? value;
+}
+
 export const productionApi = {
   evidence: {
     list: (kbId: number, filters: EvidenceFilters = {}) => request<Evidence[]>(`/api/v2/public/knowledge/${kbId}/evidence`, { query: filters }),

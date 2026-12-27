@@ -49,7 +49,7 @@ export function OverviewPage() {
       <div className="metric-grid">
         <Metric label="绑定目录" value={data.stats.bindings_count} />
         <Metric label="文档" value={data.stats.documents_count} />
-        <Metric label="Chunk" value={data.stats.chunks_count} />
+        <Metric label="文本块" value={data.stats.chunks_count} />
         <Metric label="最近任务" value={<Badge status={data.stats.latest_task_status} />} hint={formatRelative(data.stats.latest_task_finished_at)} />
       </div>
 

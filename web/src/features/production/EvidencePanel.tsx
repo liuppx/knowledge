@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { messageFor } from "../../api/client";
-import type { Scope } from "../../api/endpoints/production";
+import { evidenceTypeLabel, type Scope } from "../../api/endpoints/production";
 import { useBuildEvidenceMutation, useEvidenceDetailQuery, useEvidenceQuery, useGenerateCandidatesMutation, useReindexUnitsMutation } from "../../api/queries/production";
 import { Badge, DataTable, Drawer, EmptyState, ErrorState, LoadingState, formatDateTime, useToast } from "../../ui";
 import { ScopePicker } from "./ScopePicker";
@@ -101,7 +101,7 @@ export function EvidencePanel({ kbId, initialScope = null, selectedEvidenceId, o
           empty={<EmptyState title="还没有资料片段" description="绑定并导入资料后会自动生成片段。手动添加的来源需要先扫描，再选择来源或文件生成片段。" />}
           columns={[
             { key: "id", header: "#", width: "70px", render: (unit) => unit.id },
-            { key: "type", header: "类型", width: "110px", render: (unit) => unit.evidence_type },
+            { key: "type", header: "类型", width: "110px", render: (unit) => evidenceTypeLabel(unit.evidence_type) },
             { key: "text", header: "内容", render: (unit) => <span title={unit.text}>{excerpt(unit.text)}</span> },
             { key: "asset", header: "资产", width: "80px", align: "right", render: (unit) => `#${unit.asset_id}` },
             { key: "vector", header: "向量", width: "100px", render: (unit) => <Badge status={unit.vector_status} /> },
@@ -117,7 +117,7 @@ export function EvidencePanel({ kbId, initialScope = null, selectedEvidenceId, o
             <div className="actions" style={{ marginBottom: 10 }}>
               <Badge status={detail.data.vector_status} />
               <span className="muted">
-                {detail.data.evidence_type} · 资产 #{detail.data.asset_id} · {formatDateTime(detail.data.created_at)}
+                {evidenceTypeLabel(detail.data.evidence_type)} · 文件 #{detail.data.asset_id} · {formatDateTime(detail.data.created_at)}
               </span>
             </div>
             <p className="evidence-text">{detail.data.text}</p>

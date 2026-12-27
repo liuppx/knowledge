@@ -107,6 +107,7 @@ describe("knowledge base management", () => {
     renderRoutes(routes, "/knowledge/7/overview");
 
     expect(await screen.findByText("2026.10.01")).toBeInTheDocument();
+    expect(screen.getByText("文本块")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "检索已发布的知识" })).toHaveAttribute("href", "/knowledge/7/search");
     expect(screen.getByText("/apps/x/docs", { selector: ".mono" })).toBeInTheDocument();
     expect(screen.getByText("import")).toBeInTheDocument();

@@ -35,6 +35,7 @@ describe("production workbench", () => {
     const user = userEvent.setup();
 
     await screen.findByText("读凭证用于浏览 warehouse 目录。");
+    expect(screen.getByText("段落")).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "待索引" })).toHaveValue("pending");
     expect(screen.getByRole("option", { name: "已索引" })).toHaveValue("indexed");
     expect(screen.getByRole("option", { name: "索引失败" })).toHaveValue("failed");

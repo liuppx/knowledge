@@ -176,6 +176,7 @@ describe("assets workbench", () => {
     renderRoutes(routes, "/knowledge/7/assets?tab=documents");
     const user = userEvent.setup();
 
+    expect(await screen.findByRole("columnheader", { name: "文本块" })).toBeInTheDocument();
     expect(await screen.findByText("a.md")).toBeInTheDocument();
     expect(screen.getByText("4", { selector: "td" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "删除 a.md" }));
