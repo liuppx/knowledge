@@ -362,12 +362,13 @@ class KnowledgeApi:
             content_type="application/json",
         )
 
-    def multipart_upload(self, path: str, file_path: Path, target_dir: str) -> Any:
+    def multipart_upload(self, path: str, file_path: Path, target_dir: str, authorization_id: str) -> Any:
         boundary = "----KnowledgeMigrationBoundary" + hashlib.sha256(os.urandom(32)).hexdigest()[:24]
         content = file_path.read_bytes()
         filename = file_path.name
         body = b"".join(
             [
+                f"--{boundary}\r\nContent-Disposition: form-data; name=\"warehouse_authorization_id\"\r\n\r\n{authorization_id}\r\n".encode(),
                 f"--{boundary}\r\nContent-Disposition: form-data; name=\"target_dir\"\r\n\r\n{target_dir}\r\n".encode(),
                 f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\nContent-Type: text/markdown\r\n\r\n".encode(),
                 content,
@@ -418,13 +419,19 @@ def validate_bundle(bundle: Path) -> list[dict[str, Any]]:
         except ValueError as exc:
             raise SystemExit("Session export contains an unsafe path") from exc
         parts = Path(relative).parts
-        if len(parts) < 4 or parts[0] != "sessions" or parts[1] not in {"codex", "claude"} or candidate.suffix != ".md":
+        if (
+            len(parts) < 4 or parts[0] != "sessions" or parts[1] not in {"codex", "claude"}
+            or not re.fullmatch(r"(?:unknown|[0-9]{4}/(?:0[1-9]|1[0-2]))", "/".join(parts[2:-1]))
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,180}\.md", candidate.name)
+        ):
             raise SystemExit("Session export contains an unsupported document path")
         if relative in seen:
             raise SystemExit("Session export contains duplicate file paths")
         seen.add(relative)
         content_size = candidate.stat().st_size
-        if content_size > 64 * 1024 * 1024 or content_size != int(item.get("size", -1)):
+        if content_size > 5 * 1024 * 1024:
+            raise SystemExit("单个归档文件不能超过 5 MiB，请先拆分再上传。")
+        if content_size != int(item.get("size", -1)):
             raise SystemExit("Session export file size does not match its manifest")
         if sha256_file(candidate) != item.get("sha256"):
             raise SystemExit("Session export checksum does not match its manifest")
@@ -437,10 +444,7 @@ def upload_bundle(args: argparse.Namespace) -> int:
     bundle = Path(args.bundle).expanduser()
     files = validate_bundle(bundle)
     api = KnowledgeApi(args.base_url, api_key=api_key)
-    identity = api.request("GET", "/api/v2/internal/migrations/whoami")
-    warehouse_root = str(identity.get("session_root") or "").rstrip("/")
-    if not warehouse_root:
-        raise RuntimeError("Knowledge did not provide the session archive path")
+    api.request("GET", "/api/v2/internal/migrations/whoami")
     if args.kb_id:
         kb_id = int(args.kb_id)
     else:
@@ -453,15 +457,25 @@ def upload_bundle(args: argparse.Namespace) -> int:
             },
         )
         kb_id = int(kb["id"])
-    binding_ids: list[int] = []
+    directories = api.request("GET", f"/api/v2/internal/migrations/knowledge/{kb_id}/directories")
+    if not directories:
+        raise RuntimeError(
+            f"请打开 {args.base_url.rstrip('/')}/warehouse?kb={kb_id} 为此知识库连接读写目录，"
+            f"然后使用 --kb-id {kb_id} 重新上传。"
+        )
+    choices = [item for item in directories if (not args.authorization_id or item["warehouse_authorization_id"] == args.authorization_id)
+               and (not args.session_root or item["session_root"] == args.session_root.rstrip("/"))]
+    if len(choices) != 1:
+        raise RuntimeError(f"请使用 --kb-id {kb_id} 和 --authorization-id、--session-root 选择唯一目录："
+                           + json.dumps(directories, ensure_ascii=False))
+    authorization_id = choices[0]["warehouse_authorization_id"]
+    session_root = choices[0]["session_root"]
     uploaded = 0
-    session_root = f"{warehouse_root}/{kb_id}"
     for item in files:
         relative_path = str(item["path"])
         parts = Path(relative_path).parts
-        provider = parts[1]
-        target_dir = f"{session_root}/{provider}"
-        api.multipart_upload(f"/api/v2/internal/migrations/knowledge/{kb_id}/sessions:upload", item["source"], target_dir)
+        target_dir = session_root + "/" + "/".join(parts[1:-1])
+        api.multipart_upload(f"/api/v2/internal/migrations/knowledge/{kb_id}/sessions:upload", item["source"], target_dir, authorization_id)
         uploaded += 1
     binding = api.json(
         "POST",
@@ -469,7 +483,7 @@ def upload_bundle(args: argparse.Namespace) -> int:
         {
             "source_path": session_root,
             "scope_type": "directory",
-            "credential_id": args.credential_id,
+            "warehouse_authorization_id": authorization_id,
         },
     )
     task = api.json(
@@ -504,7 +518,8 @@ def build_parser() -> argparse.ArgumentParser:
     upload.add_argument("--key-file", default="")
     upload.add_argument("--kb-id", type=int)
     upload.add_argument("--kb-name", default="Agent 会话归档")
-    upload.add_argument("--credential-id", type=int, help="Warehouse read credential id when multiple read credentials exist")
+    upload.add_argument("--authorization-id", help="Select one knowledge base directory authorization")
+    upload.add_argument("--session-root", help="Select one archive root when multiple directories are available")
     upload.set_defaults(handler=upload_bundle)
 
     status = subparsers.add_parser("status", help="check an import task using the migration API key")

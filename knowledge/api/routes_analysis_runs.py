@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from knowledge.adapters.warehouse_assets import build_warehouse_asset_store
+from knowledge.adapters.warehouse_tool import build_warehouse_asset_store
 from knowledge.api.deps import get_current_wallet
 from knowledge.db.session import SessionLocal, get_db
 from knowledge.models import AgentRun, AgentRunArtifact, AgentRunEvent, ServicePrincipal
@@ -27,7 +27,7 @@ agent_run_service = AgentRunService()
 manifest_service = AgentRunManifestService()
 principal_service = ServicePrincipalService()
 warehouse_access_service = WarehouseAccessService()
-asset_store = build_warehouse_asset_store(warehouse_access_service.warehouse_gateway)
+asset_store = build_warehouse_asset_store()
 
 
 class AnalysisRunCreateRequest(BaseModel):
@@ -214,10 +214,7 @@ def download_my_analysis_artifact(
         status = {"permission_denied": 403, "not_found": 404, "too_large": 413}.get(exc.code, 503)
         raise HTTPException(status, "无法下载分析结果，请检查目录授权和文件。") from exc
     except Exception as exc:  # noqa: BLE001
-        if "resolved" in locals() and warehouse_access_service.is_auth_error(exc):
-            warehouse_access_service.mark_access_invalid(resolved)
-            db.commit()
-        raise HTTPException(status_code=400, detail=f"unable to download analysis artifact: {exc}") from exc
+        raise HTTPException(503, "暂时无法下载分析结果。") from exc
     safe_name = quote(artifact.file_name, safe="")
     return Response(
         content=content,

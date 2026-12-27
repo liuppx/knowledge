@@ -1,23 +1,32 @@
 from __future__ import annotations
 
+import uuid
 from time import perf_counter
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from knowledge.adapters.warehouse_assets import build_warehouse_asset_store
+from knowledge.adapters.warehouse_tool import build_warehouse_asset_store
 from knowledge.core.settings import get_settings
-from knowledge.models import EmbeddingRecord, ImportedChunk, ImportedDocument, ImportTask, ImportTaskItem, KnowledgeBase, SourceBinding
+from knowledge.models import (
+    EmbeddingRecord,
+    ImportedChunk,
+    ImportedDocument,
+    ImportTask,
+    ImportTaskItem,
+    KnowledgeBase,
+    SourceBinding,
+)
+from knowledge.ports.storage import AssetEntry
+from knowledge.services.asset_inventory import list_warehouse_files
 from knowledge.services.document_chunking import build_document_chunker
 from knowledge.services.document_parsing import build_document_parser
 from knowledge.services.embedding import EmbeddingProvider, build_embedding_provider
 from knowledge.services.filetypes import infer_file_type
 from knowledge.services.vector_store import build_vector_store
-from knowledge.services.warehouse import WarehouseGateway, WarehouseFileEntry, build_warehouse_gateway
 from knowledge.services.warehouse_access import WarehouseAccessService
-from knowledge.services.warehouse_scope import warehouse_app_root
+from knowledge.services.warehouse_scope import authorized_path_root
 from knowledge.utils.time import utc_now
-import uuid
 
 
 class TaskCanceledError(Exception):
@@ -29,25 +38,24 @@ class TaskCanceledError(Exception):
 class IngestionService:
     def __init__(
         self,
-        warehouse_gateway: WarehouseGateway | None = None,
         embedding_provider: EmbeddingProvider | None = None,
     ) -> None:
         self.settings = get_settings()
-        self.warehouse_gateway = warehouse_gateway or build_warehouse_gateway()
         self.embedding_provider = embedding_provider or build_embedding_provider()
         self.parser = build_document_parser()
         self.chunker = build_document_chunker()
         self.vector_store = build_vector_store()
-        self.warehouse_access_service = WarehouseAccessService(warehouse_gateway=self.warehouse_gateway)
-        self.asset_store = build_warehouse_asset_store(self.warehouse_access_service.warehouse_gateway)
+        self.warehouse_access_service = WarehouseAccessService()
+        self.asset_store = build_warehouse_asset_store()
 
-    def create_task(self, db: Session, wallet_address: str, kb_id: int, task_type: str, source_paths: list[str]) -> ImportTask:
+    def create_task(self, db: Session, wallet_address: str, kb_id: int, task_type: str, source_paths: list[str], stats_json: dict | None = None) -> ImportTask:
         task = ImportTask(
             owner_wallet_address=wallet_address,
             kb_id=kb_id,
             task_type=task_type,
             source_paths=source_paths,
             status="pending",
+            stats_json=stats_json or self.task_access(db, wallet_address, kb_id, task_type, source_paths, {}),
         )
         db.add(task)
         db.commit()
@@ -78,6 +86,7 @@ class IngestionService:
         db.commit()
 
         processed_files = 0
+        successful_files = 0
         processed_chunks = 0
         failed_files = 0
         skipped_files = 0
@@ -120,12 +129,13 @@ class IngestionService:
                         self._raise_if_cancel_requested(db, task, rollback_plan)
                         processed_files += 1
                         file_started = perf_counter()
-                        task.last_stage = f"processing:{file_entry.path}"
+                        task.last_stage = f"processing:{file_entry.reference.object_id}"
                         task.heartbeat_at = utc_now()
                         db.commit()
                         try:
                             with db.begin_nested():
                                 chunks_created, item_status, used_version_hint = self._index_file(db, task, file_entry, rollback_plan)
+                            successful_files += 1
                             processed_chunks += chunks_created
                             if item_status == "skipped":
                                 skipped_files += 1
@@ -138,24 +148,26 @@ class IngestionService:
                             self._record_task_item(
                                 db,
                                 task_id=task.id,
-                                source_path=file_entry.path,
+                                source_path=file_entry.reference.object_id,
                                 file_name=file_entry.name,
                                 status="failed",
                                 message=str(exc),
                                 processed_chunks=0,
-                                source_version=file_entry.modified_at.isoformat() if file_entry.modified_at else "",
+                                source_version=file_entry.reference.modified_at.isoformat() if file_entry.reference.modified_at else "",
                                 stage="failed",
                                 duration_ms=self._duration_ms(file_started),
                                 error_type=type(exc).__name__,
                             )
-                            task.error_message = f"{task.error_message}\n{file_entry.path}: {exc}".strip()
-                            task.last_stage = f"failed:{file_entry.path}"
+                            task.error_message = f"{task.error_message}\n{file_entry.reference.object_id}: {exc}".strip()
+                            task.last_stage = f"failed:{file_entry.reference.object_id}"
                             task.heartbeat_at = utc_now()
                             db.commit()
 
             self._raise_if_cancel_requested(db, task, rollback_plan)
-            task.status = "partial_success" if failed_files else "succeeded"
-            task.last_stage = "completed"
+            task.status = "succeeded"
+            if failed_files:
+                task.status = "partial_success" if successful_files else "failed"
+            task.last_stage = "failed" if task.status == "failed" else "completed"
             task.stats_json = self._build_task_stats(
                 task=task,
                 processed_files=processed_files,
@@ -207,39 +219,13 @@ class IngestionService:
         self._delete_document_state(db, document)
         db.delete(document)
 
-    def _iter_files(self, db: Session, task: ImportTask, source_path: str) -> list[WarehouseFileEntry]:
+    def _iter_files(self, db: Session, task: ImportTask, source_path: str) -> list[AssetEntry]:
         resolved = self._resolve_read_access_for_task_path(db, task, source_path)
-        try:
-            if resolved.authorization_record is not None:
-                context = self.warehouse_access_service.asset_context(task.owner_wallet_address, resolved)
-                entries = [
-                    WarehouseFileEntry(
-                        path=item.reference.object_id,
-                        name=item.name,
-                        entry_type=item.entry_type,
-                        size=int(item.reference.size or 0),
-                        modified_at=item.reference.modified_at,
-                    )
-                    for item in self.asset_store.list(context, source_path)
-                ]
-            else:
-                entries = self.warehouse_gateway.browse(task.owner_wallet_address, source_path, auth=resolved.auth)
-            self.warehouse_access_service.mark_access_success(resolved)
-        except Exception as exc:  # noqa: BLE001
-            if self.warehouse_access_service.is_auth_error(exc):
-                self.warehouse_access_service.mark_access_invalid(resolved)
-                db.commit()
-            raise
-        if len(entries) == 1 and entries[0].path == source_path and entries[0].entry_type == "file":
-            return entries
-        files: list[WarehouseFileEntry] = []
-        for entry in entries:
-            if entry.entry_type == "file":
-                files.append(entry)
-                continue
-            if entry.entry_type == "directory":
-                files.extend(self._iter_files(db, task, entry.path))
-        return files
+        context = self.warehouse_access_service.asset_context(task.owner_wallet_address, resolved)
+        scope = resolved.binding.scope_type if resolved.binding and resolved.binding.source_path == source_path else "auto"
+        entries = list_warehouse_files(self.asset_store, context, source_path, scope)
+        self.warehouse_access_service.mark_access_success(resolved)
+        return entries
 
     @staticmethod
     def _normalize_source_path(path: str) -> str:
@@ -282,7 +268,7 @@ class IngestionService:
         self,
         db: Session,
         task: ImportTask,
-        file_entry: WarehouseFileEntry,
+        file_entry: AssetEntry,
         rollback_plan: dict[str, dict],
     ) -> tuple[int, str, bool]:
         file_started = perf_counter()
@@ -290,14 +276,14 @@ class IngestionService:
         if kb is None:
             raise ValueError("knowledge base not found")
 
-        source_kind = "app" if file_entry.path.startswith(f"{warehouse_app_root()}/") or file_entry.path == warehouse_app_root() else "external"
+        source_kind = "app" if file_entry.reference.object_id.startswith("/apps/") else "external"
         document = db.scalar(
             select(ImportedDocument)
             .where(ImportedDocument.kb_id == kb.id)
-            .where(ImportedDocument.source_path == file_entry.path)
+            .where(ImportedDocument.source_path == file_entry.reference.object_id)
         )
-        self._capture_document_snapshot(db, kb.id, task.owner_wallet_address, file_entry.path, rollback_plan)
-        current_version = file_entry.modified_at.isoformat() if file_entry.modified_at else ""
+        self._capture_document_snapshot(db, kb.id, task.owner_wallet_address, file_entry.reference.object_id, rollback_plan)
+        current_version = file_entry.reference.modified_at.isoformat() if file_entry.reference.modified_at else ""
         has_version_hint = bool(current_version)
         if (
             task.task_type == "import"
@@ -308,7 +294,7 @@ class IngestionService:
             self._record_task_item(
                 db,
                 task_id=task.id,
-                source_path=file_entry.path,
+                source_path=file_entry.reference.object_id,
                 file_name=file_entry.name,
                 status="skipped",
                 message="source unchanged",
@@ -319,18 +305,12 @@ class IngestionService:
             )
             return 0, "skipped", has_version_hint
 
-        resolved = self._resolve_read_access_for_task_path(db, task, file_entry.path)
-        try:
-            content = self.asset_store.read(
-                self.warehouse_access_service.asset_context(task.owner_wallet_address, resolved),
-                file_entry.path,
-            )
-            self.warehouse_access_service.mark_access_success(resolved)
-        except Exception as exc:  # noqa: BLE001
-            if self.warehouse_access_service.is_auth_error(exc):
-                self.warehouse_access_service.mark_access_invalid(resolved)
-                db.commit()
-            raise
+        resolved = self._resolve_read_access_for_task_path(db, task, file_entry.reference.object_id)
+        content = self.asset_store.read(
+            self.warehouse_access_service.asset_context(task.owner_wallet_address, resolved),
+            file_entry.reference.object_id,
+        )
+        self.warehouse_access_service.mark_access_success(resolved)
         parsed_text = self.parser.parse(file_entry.name, content)
         if not parsed_text.strip():
             raise ValueError("parsed text is empty")
@@ -346,7 +326,7 @@ class IngestionService:
             document = ImportedDocument(
                 kb_id=kb.id,
                 owner_wallet_address=task.owner_wallet_address,
-                source_path=file_entry.path,
+                source_path=file_entry.reference.object_id,
                 source_file_name=file_entry.name,
                 source_kind=source_kind,
                 source_etag_or_mtime=current_version,
@@ -376,7 +356,7 @@ class IngestionService:
                 chunk_index=index,
                 text=chunk_data.text,
                 metadata_json={
-                    "source_path": file_entry.path,
+                    "source_path": file_entry.reference.object_id,
                     "source_kind": source_kind,
                     "file_name": file_entry.name,
                     "file_type": file_type,
@@ -385,7 +365,7 @@ class IngestionService:
             )
             db.add(chunk)
             db.flush()
-            vector_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"knowledge:{kb.id}:{file_entry.path}:{index}"))
+            vector_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"knowledge:{kb.id}:{file_entry.reference.object_id}:{index}"))
             embedding = EmbeddingRecord(
                 chunk_id=chunk.id,
                 kb_id=kb.id,
@@ -404,7 +384,7 @@ class IngestionService:
                         "kb_id": kb.id,
                         "document_id": document.id,
                         "chunk_id": chunk.id,
-                        "source_path": file_entry.path,
+                        "source_path": file_entry.reference.object_id,
                         "source_kind": source_kind,
                         "file_name": file_entry.name,
                         "file_type": file_type,
@@ -422,13 +402,13 @@ class IngestionService:
 
         document.chunk_count = created
         document.last_indexed_at = utc_now()
-        binding = resolved.binding or self._find_related_binding(db, kb.id, file_entry.path)
+        binding = resolved.binding or self._find_related_binding(db, kb.id, file_entry.reference.object_id)
         if binding is not None:
             binding.last_imported_at = utc_now()
         self._record_task_item(
             db,
             task_id=task.id,
-            source_path=file_entry.path,
+            source_path=file_entry.reference.object_id,
             file_name=file_entry.name,
             status="indexed",
             message="indexed successfully",
@@ -469,32 +449,51 @@ class IngestionService:
             "embedding_model": self.settings.embedding_model,
         }
 
-    @staticmethod
-    def _preferred_binding_ids(task: ImportTask) -> list[int] | None:
-        stats = task.stats_json or {}
-        raw_ids = stats.get("binding_ids") or []
-        values = [int(item) for item in raw_ids if int(item) > 0]
-        return values or None
-
-    @staticmethod
-    def _explicit_credential_id(task: ImportTask) -> int | None:
-        stats = task.stats_json or {}
-        raw_value = stats.get("explicit_credential_id")
-        if raw_value in {None, ""}:
-            return None
-        value = int(raw_value)
-        return value if value > 0 else None
+    def task_access(
+        self, db: Session, wallet: str, kb_id: int, task_type: str, paths: list[str], stats: dict,
+    ) -> dict:
+        """Pin the exact grants before queuing. Retrying cannot change a task's grants."""
+        if task_type == "delete":
+            return stats
+        pinned = {}
+        access = self.warehouse_access_service
+        binding_ids = stats.get("binding_ids")
+        if binding_ids:
+            for binding_id in binding_ids:
+                binding = db.get(SourceBinding, binding_id)
+                if not binding or not binding.enabled or binding.kb_id != kb_id:
+                    raise ValueError("Warehouse binding is unavailable")
+                access.resolve_authorization_access(db, wallet, kb_id, binding.warehouse_authorization_id, binding.source_path)
+                pinned[binding.source_path] = binding.warehouse_authorization_id
+        for path in paths:
+            if binding_ids and path not in pinned:
+                raise ValueError("Warehouse binding path changed")
+            grant_id = stats.get("warehouse_authorization_id")
+            if grant_id:
+                access.resolve_authorization_access(db, wallet, kb_id, grant_id, path)
+                pinned[path] = grant_id
+            elif not binding_ids:
+                resolved = access.resolve_path_read_access(db, wallet, kb_id, path)
+                pinned[path] = resolved.authorization_record.id
+        if "path_grants" in stats and stats["path_grants"] != pinned:
+            raise ValueError("Warehouse authorization changed. Create a new task")
+        return {**stats, "path_grants": pinned}
 
     def _resolve_read_access_for_task_path(self, db: Session, task: ImportTask, path: str):
-        return self.warehouse_access_service.resolve_path_read_access(
-            db,
-            task.owner_wallet_address,
-            task.kb_id,
-            path,
-            preferred_binding_ids=self._preferred_binding_ids(task),
-            explicit_credential_id=self._explicit_credential_id(task),
-            allow_write_fallback=True,
-        )
+        stats = task.stats_json or {}
+        grants = stats.get("path_grants", {})
+        prefix = authorized_path_root(path, list(grants))
+        if not prefix:
+            raise ValueError("请重新连接 Warehouse 目录并新建导入任务")
+        access = self.warehouse_access_service
+        if stats.get("binding_ids"):
+            resolved = access.resolve_path_read_access(
+                db, task.owner_wallet_address, task.kb_id, path, preferred_binding_ids=stats["binding_ids"],
+            )
+            if resolved.authorization_record.id != grants[prefix]:
+                raise ValueError("Warehouse binding changed. Create a new task")
+            return resolved
+        return access.resolve_authorization_access(db, task.owner_wallet_address, task.kb_id, grants[prefix], path)
 
     @staticmethod
     def _duration_ms(started_at: float) -> int:

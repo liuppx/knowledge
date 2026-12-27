@@ -239,10 +239,15 @@ def update_kb(
         reindex_needed = _chunking_config_changed(previous_config, next_config)
     for key, value in updates.items():
         setattr(kb, key, value)
+    if reindex_needed:
+        try:
+            _schedule_reindex_if_needed(db, wallet_address, kb.id)
+        except ValueError as exc:
+            db.rollback()
+            raise HTTPException(409, "有文档缺少可用的目录授权，请重新绑定后再调整分块配置。") from exc
     db.commit()
     db.refresh(kb)
     if reindex_needed:
-        _schedule_reindex_if_needed(db, wallet_address, kb.id)
         _rebuild_source_evidence_if_needed(db, wallet_address, kb.id)
         db.refresh(kb)
     return kb

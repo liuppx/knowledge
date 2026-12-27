@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from knowledge.adapters.warehouse_assets import build_warehouse_asset_store
+from knowledge.adapters.warehouse_tool import build_warehouse_asset_store
 from knowledge.core.settings import get_settings
 from knowledge.models import EvidenceUnit, KnowledgeBase, Source, SourceAsset
 from knowledge.ports import DocumentChunkerPort, DocumentParserPort, SourceAssetRef
@@ -14,7 +14,6 @@ from knowledge.services.document_parsing import build_document_parser
 from knowledge.services.filetypes import infer_file_type
 from knowledge.services.source_connectors import build_source_connector_for_type
 from knowledge.services.source_registry import SourceRegistryService
-from knowledge.services.warehouse import WarehouseGateway, build_warehouse_gateway
 from knowledge.services.warehouse_access import WarehouseAccessService
 from knowledge.services.vector_store import build_vector_store
 from knowledge.utils.time import utc_now
@@ -38,15 +37,13 @@ class EvidenceBuildStats:
 class EvidencePipelineService:
     def __init__(
         self,
-        warehouse_gateway: WarehouseGateway | None = None,
         warehouse_access_service: WarehouseAccessService | None = None,
         parser: DocumentParserPort | None = None,
         chunker: DocumentChunkerPort | None = None,
     ) -> None:
         self.settings = get_settings()
-        self.warehouse_gateway = warehouse_gateway or build_warehouse_gateway()
-        self.warehouse_access_service = warehouse_access_service or WarehouseAccessService(warehouse_gateway=self.warehouse_gateway)
-        self.asset_store = build_warehouse_asset_store(self.warehouse_access_service.warehouse_gateway)
+        self.warehouse_access_service = warehouse_access_service or WarehouseAccessService()
+        self.asset_store = build_warehouse_asset_store()
         self.parser = parser or build_document_parser()
         self.chunker = chunker or build_document_chunker()
         self.vector_store = build_vector_store()
@@ -184,23 +181,13 @@ class EvidencePipelineService:
                 )
             )
 
-        resolved = self.warehouse_access_service.resolve_path_read_access(
-            db,
-            wallet_address,
-            kb.id,
-            asset.asset_path,
-            allow_write_fallback=True,
+        resolved = self.warehouse_access_service.resolve_authorization_access(
+            db, wallet_address, kb.id, source.warehouse_authorization_id, asset.asset_path,
         )
-        try:
-            raw_content = self.asset_store.read(
-                self.warehouse_access_service.asset_context(wallet_address, resolved),
-                asset.asset_path,
-            )
-            self.warehouse_access_service.mark_access_success(resolved)
-        except Exception as exc:
-            if self.warehouse_access_service.is_auth_error(exc):
-                self.warehouse_access_service.mark_access_invalid(resolved)
-            raise
+        raw_content = self.asset_store.read(
+            self.warehouse_access_service.asset_context(wallet_address, resolved), asset.asset_path,
+        )
+        self.warehouse_access_service.mark_access_success(resolved)
         return raw_content
 
     def _delete_existing_evidence(self, db: Session, asset: SourceAsset) -> None:

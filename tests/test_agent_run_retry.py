@@ -7,31 +7,37 @@ from fastapi.testclient import TestClient
 
 from knowledge.main import app
 from knowledge.workers.runner import Worker
-from tests.helpers import configure_warehouse_credentials
+import pytest
+from tests.helpers import files_url, grant_service_storage
 from tests.test_agent_runs import create_principal, login
 
 CSV = b"region,amount\neast,42\nwest,18\n"
 
 
-def _setup(client: TestClient, service_id: str) -> tuple[dict[str, str], str]:
-    owner_headers = login(client, Account.create())
-    configure_warehouse_credentials(client, owner_headers)
-    _, api_key = create_principal(client, owner_headers, service_id)
+pytestmark = pytest.mark.usefixtures("directory_store")
+
+
+def _setup(client: TestClient, service_id: str) -> tuple[dict[str, str], str, dict]:
+    account = Account.create()
+    owner_headers = login(client, account)
+    principal, api_key = create_principal(client, owner_headers, service_id)
+    grant = grant_service_storage(account.address, principal["id"])
     upload = client.post(
-        "/api/v2/public/warehouse:upload",
+        files_url(grant),
         headers=owner_headers,
         data={"target_dir": "/apps/knowledge.yeying.pub/uploads"},
         files={"file": ("sales.csv", CSV, "text/csv")},
     )
     upload.raise_for_status()
-    return {"X-Service-Api-Key": api_key}, upload.json()["warehouse_path"]
+    return {"X-Service-Api-Key": api_key}, upload.json()["warehouse_path"], grant
 
 
-def _create_run(client: TestClient, headers: dict[str, str], path: str, *, sha256: str = "", external_id: str) -> dict:
+def _create_run(client: TestClient, headers: dict[str, str], path: str, grant: dict, *, sha256: str = "", external_id: str) -> dict:
     created = client.post(
         "/api/v2/internal/agents/runs",
         headers=headers,
         json={
+            **grant,
             "session_id": "chat-session-retry",
             "external_id": external_id,
             "run_type": "spreadsheet_analysis",
@@ -50,8 +56,8 @@ def _events(client: TestClient, headers: dict[str, str], run_id: str) -> list[st
 
 def test_retry_of_cancelled_run_queues_new_attempt_and_leaves_original_untouched():
     with TestClient(app) as client:
-        headers, path = _setup(client, "chat-retry-cancelled")
-        original = _create_run(client, headers, path, external_id="retry-1")
+        headers, path, grant = _setup(client, "chat-retry-cancelled")
+        original = _create_run(client, headers, path, grant, external_id="retry-1")
         cancelled = client.post(f"/api/v2/internal/agents/runs/{original['id']}:cancel", headers=headers, json={})
         assert cancelled.json()["status"] == "cancelled"
         original_events = _events(client, headers, original["id"])
@@ -92,9 +98,9 @@ def test_retry_of_cancelled_run_queues_new_attempt_and_leaves_original_untouched
 
 def test_retry_reuses_frozen_inputs_so_a_changed_file_is_detected():
     with TestClient(app) as client:
-        headers, path = _setup(client, "chat-retry-failed")
+        headers, path, grant = _setup(client, "chat-retry-failed")
         wrong_sha = hashlib.sha256(b"a different file version").hexdigest()
-        original = _create_run(client, headers, path, sha256=wrong_sha, external_id="retry-2")
+        original = _create_run(client, headers, path, grant, sha256=wrong_sha, external_id="retry-2")
         assert Worker().process_once() == 1
         assert client.get(f"/api/v2/internal/agents/runs/{original['id']}", headers=headers).json()["status"] == "failed"
 
@@ -115,8 +121,8 @@ def test_retry_reuses_frozen_inputs_so_a_changed_file_is_detected():
 
 def test_retry_rejects_active_non_spreadsheet_and_foreign_runs():
     with TestClient(app) as client:
-        headers, path = _setup(client, "chat-retry-guards")
-        queued = _create_run(client, headers, path, external_id="retry-3")
+        headers, path, grant = _setup(client, "chat-retry-guards")
+        queued = _create_run(client, headers, path, grant, external_id="retry-3")
         assert client.post(f"/api/v2/internal/agents/runs/{queued['id']}:retry", headers=headers).status_code == 409
 
         research = client.post("/api/v2/internal/agents/runs", headers=headers, json={"external_id": "retry-4", "run_type": "research"}).json()
@@ -124,6 +130,6 @@ def test_retry_rejects_active_non_spreadsheet_and_foreign_runs():
         assert client.post(f"/api/v2/internal/agents/runs/{research['id']}:retry", headers=headers).status_code == 400
 
         client.post(f"/api/v2/internal/agents/runs/{queued['id']}:cancel", headers=headers, json={})
-        other_headers, _ = _setup(client, "chat-retry-other")
+        other_headers, _, _ = _setup(client, "chat-retry-other")
         assert client.post(f"/api/v2/internal/agents/runs/{queued['id']}:retry", headers=other_headers).status_code == 404
         assert client.post("/api/v2/internal/agents/runs/run_missing:retry", headers=headers).status_code == 404

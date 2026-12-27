@@ -4,7 +4,16 @@ from __future__ import annotations
 from contextlib import contextmanager
 from typing import Annotated, Iterator
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, Query, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Path,
+    Query,
+    UploadFile,
+)
 from sqlalchemy.orm import Session
 
 from knowledge.adapters.warehouse_tool import WarehouseToolAssetStore
@@ -13,11 +22,19 @@ from knowledge.core.settings import get_settings
 from knowledge.db.session import get_db
 from knowledge.models import UploadRecord
 from knowledge.ports.storage import AssetAccessContext, AssetStoreError
-from knowledge.schemas.warehouse import UploadResponse, WarehouseBrowseResponse, WarehouseEntry, WarehousePreviewResponse
+from knowledge.schemas.warehouse import (
+    UploadResponse,
+    WarehouseBrowseResponse,
+    WarehouseEntry,
+    WarehousePreviewResponse,
+)
 from knowledge.services.document_parsing import build_document_parser
 from knowledge.services.filetypes import infer_file_type
 from knowledge.services.warehouse_access import WarehouseAccessService
-from knowledge.services.warehouse_scope import authorized_path_root, normalize_authorized_path
+from knowledge.services.warehouse_scope import (
+    authorized_path_root,
+    normalize_authorized_path,
+)
 
 router = APIRouter(
     prefix="/api/v2/public/knowledge/{kbid}/warehouse/authorizations/{authorizationid}",
@@ -100,6 +117,13 @@ def upload_directory_file(
     target_dir: Annotated[str, Form(min_length=1, max_length=1024)], file: Annotated[UploadFile, File()],
     wallet: str = Depends(get_current_wallet), db: Session = Depends(get_db),
 ) -> UploadResponse:
+    return save_directory_file(kbid, authorizationid, target_dir, file, wallet, db)
+
+
+def save_directory_file(
+    kbid: int, authorizationid: str, target_dir: str, file: UploadFile, wallet: str, db: Session,
+    *, allow_identical: bool = False,
+) -> UploadResponse:
     with _directory(db, wallet, kbid, authorizationid, target_dir, write=True) as context:
         directory = normalize_authorized_path(target_dir)
         name = file.filename or ""
@@ -112,7 +136,16 @@ def upload_directory_file(
             raise HTTPException(400, "不能上传空文件。")
         if len(content) > store.MAX_WRITE_BYTES:
             raise HTTPException(413, "单个文件不能超过 5 MiB。")
-        asset = store.write(context, directory, name, content, content_type=file.content_type, overwrite=False)
+        try:
+            asset = store.write(context, directory, name, content, content_type=file.content_type, overwrite=False)
+        except AssetStoreError as exc:
+            if not allow_identical or exc.code != "conflict":
+                raise
+            # A reviewed migration bundle can resume after an interrupted upload.
+            path = f"{directory}/{name}"
+            if store.read(context, path) != content:
+                raise
+            asset = store.stat(context, path)
         if asset.object_id != f"{directory}/{name}":
             raise AssetStoreError("upstream_error")
         record = UploadRecord(

@@ -6,11 +6,21 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from knowledge.models import AgentRun, AgentRunInput, AgentRunStep, EvidenceUnit, KnowledgeItem, RetrievalLog, ServiceGrant, ServicePrincipal
+from knowledge.models import (
+    AgentRun,
+    AgentRunInput,
+    AgentRunStep,
+    EvidenceUnit,
+    KnowledgeItem,
+    RetrievalLog,
+    ServiceGrant,
+    ServicePrincipal,
+    WarehouseAuthorization,
+)
 from knowledge.models.entities import AGENT_RUN_STATUSES, AGENT_RUN_TYPES
-from knowledge.services.warehouse_access import WarehouseAccessService
-from knowledge.services.warehouse_scope import authorized_path_root, warehouse_app_path
 from knowledge.services.agent_run_progress import AgentRunProgressService
+from knowledge.services.warehouse_access import WarehouseAccessService
+from knowledge.services.warehouse_scope import authorized_path_root
 from knowledge.utils.time import utc_now
 
 
@@ -30,17 +40,24 @@ class AgentRunService:
         db: Session, owner: str, run_id: str, inputs: list[dict],
         kb_id: int | None, authorization_id: str | None,
     ) -> str:
-        if kb_id is None and authorization_id is None:
-            return warehouse_app_path(f"runs/{run_id}")
-        if not kb_id or not authorization_id or len(inputs) != 1:
-            raise ValueError("An analysis requires a knowledge base, a directory authorization and one file")
-        path = inputs[0]["warehousePath"]
-        resolved = WarehouseAccessService().resolve_authorization_access(
-            db, owner, kb_id, authorization_id, path, write=True,
-        )
-        root = authorized_path_root(path, resolved.authorization_record.path_prefixes)
-        if not root or path == root:
-            raise ValueError("Please select a spreadsheet inside the authorized directory")
+        if kb_id is None and authorization_id is None and not inputs:
+            return ""
+        if not kb_id or not authorization_id:
+            raise ValueError("Warehouse inputs require a knowledge base and a directory authorization")
+        access = WarehouseAccessService()
+        paths = [item["warehousePath"] for item in inputs]
+        if not paths:
+            grant = db.get(WarehouseAuthorization, authorization_id)
+            paths = list(grant.path_prefixes or []) if grant and grant.kb_id == kb_id and grant.owner_wallet_address == owner else []
+            if len(paths) != 1:
+                raise ValueError("Select a single authorized directory for outputs")
+        root = None
+        for path in paths:
+            resolved = access.resolve_authorization_access(db, owner, kb_id, authorization_id, path, write=True)
+            current = authorized_path_root(path, resolved.authorization_record.path_prefixes)
+            if not current or (inputs and path == current) or (root and root != current):
+                raise ValueError("Please select files inside one authorized directory")
+            root = current
         output = f"{root}/runs/{run_id}"
         # An artifact key is at most 128 characters, plus a 32-character suffix.
         if len(output + "/artifacts/") + 128 + 32 > 1024:
@@ -74,6 +91,8 @@ class AgentRunService:
                 return existing
         run_id = self._new_run_id()
         normalized_inputs = self._normalize_inputs(inputs or [], require_spreadsheet=normalized_type == "spreadsheet_analysis")
+        if warehouse_kb_id and (metadata or {}).get("created_via") != "analyses":
+            WarehouseAccessService.check_service_grant(db, principal.id, principal.owner_wallet_address, warehouse_kb_id)
         run = AgentRun(
             id=run_id,
             owner_wallet_address=principal.owner_wallet_address,
@@ -232,6 +251,8 @@ class AgentRunService:
             raise AgentRunConflictError(f"agent run is {original.status}; only failed or cancelled runs can be retried")
 
         frozen_inputs = [dict(item) for item in (original.input_manifest_json or [])]
+        if original.warehouse_kb_id and (original.metadata_json or {}).get("created_via") != "analyses":
+            WarehouseAccessService.check_service_grant(db, principal.id, principal.owner_wallet_address, original.warehouse_kb_id)
         new_id = self._new_run_id()
         retry = AgentRun(
             id=new_id,

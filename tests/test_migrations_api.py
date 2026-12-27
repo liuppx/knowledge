@@ -7,8 +7,11 @@ from eth_account.messages import encode_defunct
 from fastapi.testclient import TestClient
 
 from knowledge.main import app
-from knowledge.services.warehouse_scope import warehouse_app_path
-from tests.helpers import configure_warehouse_credentials
+import pytest
+from tests.helpers import sample_path, create_warehouse_grant
+
+
+pytestmark = pytest.mark.usefixtures("directory_store")
 
 
 def _login(client: TestClient, account) -> str:
@@ -56,6 +59,7 @@ def test_migration_api_key_can_manage_migration_owned_data():
         )
         kb.raise_for_status()
         kb_id = kb.json()["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
         durable = client.post(
             "/api/v2/internal/migrations/memories/durable",
@@ -86,7 +90,7 @@ def test_migration_api_key_can_manage_migration_owned_data():
         assert working.json()["memory_namespace"] == "codex"
 
         missing_task = client.get(
-            "/api/v2/internal/migrations/api/v2/public/tasks/999999",
+            "/api/v2/internal/migrations/tasks/999999",
             headers=headers,
         )
         assert missing_task.status_code == 404
@@ -94,13 +98,13 @@ def test_migration_api_key_can_manage_migration_owned_data():
         blocked_path = client.post(
             f"/api/v2/internal/migrations/knowledge/{kb_id}/bindings",
             headers=headers,
-            json={"source_path": "/apps/knowledge.yeying.pub/uploads", "scope_type": "directory"},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_path": "/apps/knowledge.yeying.pub/uploads", "scope_type": "directory"},
         )
         assert blocked_path.status_code == 400
         traversal = client.post(
             f"/api/v2/internal/migrations/knowledge/{kb_id}/bindings",
             headers=headers,
-            json={"source_path": f"/apps/knowledge.yeying.pub/uploads/agent-sessions/{kb_id}/../other", "scope_type": "directory"},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_path": f"/apps/knowledge.yeying.pub/uploads/agent-sessions/{kb_id}/../other", "scope_type": "directory"},
         )
         assert traversal.status_code == 400
         empty_import = client.post(
@@ -148,7 +152,6 @@ def test_migration_upload_binding_and_task_flow_is_scoped_to_one_kb():
     account = Account.create()
     with TestClient(app) as client:
         wallet_headers = {"Authorization": f"Bearer {_login(client, account)}"}
-        configure_warehouse_credentials(client, wallet_headers)
         api_key = _create_migration_key(client, wallet_headers)
         migration_headers = {"X-Service-Api-Key": api_key}
         kb = client.post(
@@ -157,20 +160,42 @@ def test_migration_upload_binding_and_task_flow_is_scoped_to_one_kb():
             json={"name": f"Archive {uuid4().hex[:8]}", "description": "migration test"},
         ).json()
         kb_id = kb["id"]
-        target_dir = warehouse_app_path(f"uploads/agent-sessions/{kb_id}/codex")
+        grant = create_warehouse_grant(kb_id=kb_id)
+        target_dir = sample_path(f"agent-sessions/{kb_id}/codex")
+        directories = client.get(f"/api/v2/internal/migrations/knowledge/{kb_id}/directories", headers=migration_headers)
+        assert directories.json() == [{
+            "warehouse_authorization_id": grant["warehouse_authorization_id"],
+            "session_root": sample_path(f"agent-sessions/{kb_id}"),
+        }]
+        for directory in (sample_path("private"), target_dir + "/../other", target_dir.replace(f"/{kb_id}/", f"/{kb_id}2/")):
+            denied = client.post(
+                f"/api/v2/internal/migrations/knowledge/{kb_id}/sessions:upload",
+                headers=migration_headers,
+                data={"warehouse_authorization_id": grant["warehouse_authorization_id"], "target_dir": directory},
+                files={"file": ("session-1.md", b"wrong", "text/markdown")},
+            )
+            assert denied.status_code == 400
         upload = client.post(
             f"/api/v2/internal/migrations/knowledge/{kb_id}/sessions:upload",
             headers=migration_headers,
-            data={"target_dir": target_dir},
+            data={"warehouse_authorization_id": grant["warehouse_authorization_id"], "target_dir": target_dir},
             files={"file": ("session-1.md", b"# Reviewed session\n", "text/markdown")},
         )
         assert upload.status_code == 200
         assert upload.json()["warehouse_path"] == f"{target_dir}/session-1.md"
+        for content, status in [(b"# Reviewed session\n", 200), (b"changed", 409)]:
+            repeated = client.post(
+                f"/api/v2/internal/migrations/knowledge/{kb_id}/sessions:upload",
+                headers=migration_headers,
+                data={"warehouse_authorization_id": grant["warehouse_authorization_id"], "target_dir": target_dir},
+                files={"file": ("session-1.md", content, "text/markdown")},
+            )
+            assert repeated.status_code == status
 
         binding = client.post(
             f"/api/v2/internal/migrations/knowledge/{kb_id}/bindings",
             headers=migration_headers,
-            json={"source_path": warehouse_app_path(f"uploads/agent-sessions/{kb_id}"), "scope_type": "directory"},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_path": sample_path(f"agent-sessions/{kb_id}"), "scope_type": "directory"},
         )
         assert binding.status_code == 200
         task = client.post(
@@ -183,4 +208,9 @@ def test_migration_upload_binding_and_task_flow_is_scoped_to_one_kb():
         status_response = client.get(f"/api/v2/internal/migrations/tasks/{task_id}", headers=migration_headers)
         assert status_response.status_code == 200
         assert status_response.json()["kb_id"] == kb_id
-        assert status_response.json()["source_paths"] == [warehouse_app_path(f"uploads/agent-sessions/{kb_id}")]
+        assert status_response.json()["source_paths"] == [sample_path(f"agent-sessions/{kb_id}")]
+
+        from knowledge.workers.runner import Worker
+
+        Worker().process_once()
+        assert client.get(f"/api/v2/internal/migrations/tasks/{task_id}", headers=migration_headers).json()["status"] == "succeeded"

@@ -73,11 +73,11 @@ def test_tables_are_flattened_and_other_fields_keep_model_defaults(config_dir: P
     _write(
         config_dir,
         "knowledge.toml",
-        '[application]\napp_name = "x"\n[warehouse]\nwarehouse_app_id = "y"\n[retrieval]\nchunk_size = 123\n',
+        '[application]\napp_name = "x"\n[warehouse]\nwarehouse_base_url = "https://store.example"\n[retrieval]\nchunk_size = 123\n',
     )
     settings = Settings()
     assert settings.app_name == "x"
-    assert settings.warehouse_app_id == "y"
+    assert settings.warehouse_base_url == "https://store.example"
     assert settings.chunk_size == 123
     assert settings.app_env == "development"
     assert settings.worker_run_lease_ttl_seconds == 120
@@ -135,7 +135,6 @@ def test_shipped_toml_template_declares_all_settings() -> None:
     intentional_template_values = {
         "jwt_secret": "replace-with-a-random-secret",
         "warehouse_base_url": "https://warehouse.example",
-        "warehouse_mock_root": ".mock_warehouse",
         "local_file_connector_root": ".local_source_files",
     }
     for key, value in declared.items():

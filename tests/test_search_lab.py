@@ -7,11 +7,13 @@ from eth_account import Account
 from eth_account.messages import encode_defunct
 from fastapi.testclient import TestClient
 
-from tests.helpers import configure_warehouse_credentials
+import pytest
+from tests.helpers import sample_path, create_warehouse_grant, files_url, directory_path
 
-from knowledge.core.settings import get_settings
 from knowledge.main import app
-from knowledge.services.warehouse_scope import warehouse_app_path
+
+
+pytestmark = pytest.mark.usefixtures("directory_store")
 
 
 def _login(client: TestClient, account) -> str:
@@ -27,8 +29,7 @@ def _login(client: TestClient, account) -> str:
 
 
 def _warehouse_fs_path(wallet_address: str, warehouse_path: str) -> Path:
-    settings = get_settings()
-    return Path(settings.warehouse_mock_root) / wallet_address.lower() / warehouse_path.lstrip("/")
+    return directory_path(wallet_address, warehouse_path)
 
 
 def _upload_source_and_build_evidence(
@@ -40,10 +41,11 @@ def _upload_source_and_build_evidence(
     file_name: str,
     content: bytes,
 ) -> tuple[dict, list[dict], dict]:
+    grant = create_warehouse_grant(kb_id=kb_id)
     upload = client.post(
-        "/api/v2/public/warehouse:upload",
+        files_url(grant),
         headers=headers,
-        data={"target_dir": warehouse_app_path(source_dir)},
+        data={"target_dir": sample_path(source_dir)},
         files={"file": (file_name, content, "text/plain")},
     )
     upload.raise_for_status()
@@ -51,8 +53,8 @@ def _upload_source_and_build_evidence(
         f"/api/v2/public/knowledge/{kb_id}/sources",
         headers=headers,
         json={
-            "source_type": "warehouse",
-            "source_path": warehouse_app_path(source_dir),
+            "warehouse_authorization_id": grant["warehouse_authorization_id"], "source_type": "warehouse",
+            "source_path": sample_path(source_dir),
             "scope_type": "directory",
         },
     )
@@ -140,7 +142,6 @@ def test_service_search_writes_retrieval_logs_and_log_detail_is_auditable():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Log KB", "description": "log"}).json()["id"]
 
         _source, evidence, _upload = _upload_source_and_build_evidence(
@@ -203,7 +204,6 @@ def test_search_lab_compare_returns_formal_evidence_and_formal_first_views():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Compare KB", "description": "compare"}).json()["id"]
 
         _source, evidence, _upload = _upload_source_and_build_evidence(
@@ -260,7 +260,6 @@ def test_formal_search_uses_linked_evidence_when_candidate_summary_is_sparse():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Evidence-ranked KB", "description": "search"}).json()["id"]
 
         _source, evidence, _upload = _upload_source_and_build_evidence(
@@ -300,7 +299,6 @@ def test_source_governance_exposes_source_missing_and_service_search_keeps_audit
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Governance KB", "description": "governance"}).json()["id"]
 
         source, evidence, upload = _upload_source_and_build_evidence(
@@ -357,7 +355,6 @@ def test_search_lab_compare_explains_stale_penalty_or_ranks_healthy_before_stale
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Stale KB", "description": "stale"}).json()["id"]
 
         source_a, evidence_a, upload_a = _upload_source_and_build_evidence(

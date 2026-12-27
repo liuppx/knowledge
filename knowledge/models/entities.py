@@ -30,7 +30,7 @@ SERVICE_GRANT_RELEASE_SELECTION_MODES = ("latest_published", "pinned_release")
 RETRIEVAL_QUERY_MODES = ("formal_first", "formal_only", "evidence_only", "audit", "search_lab_compare", "ontology")
 AGENT_RUN_STATUSES = ("queued", "running", "completed", "failed", "cancelled")
 AGENT_RUN_TYPES = ("research", "spreadsheet_analysis")
-AGENT_RUN_MANIFEST_SYNC_STATUSES = ("pending", "synced", "failed")
+AGENT_RUN_MANIFEST_SYNC_STATUSES = ("pending", "synced", "failed", "skipped")
 AGENT_ARTIFACT_STATUSES = ("draft", "final")
 WAREHOUSE_ACCESS_CREDENTIAL_KINDS = ("read", "read_write")
 WAREHOUSE_ACCESS_CREDENTIAL_STATUSES = ("active", "invalid", "revoked_local")
@@ -129,7 +129,6 @@ class SourceBinding(Base):
     source_type: Mapped[str] = mapped_column(String(32), default="warehouse", nullable=False)
     source_path: Mapped[str] = mapped_column(String(1024), nullable=False)
     scope_type: Mapped[str] = mapped_column(String(16), default="file", nullable=False)
-    credential_id: Mapped[Optional[int]] = mapped_column(Integer, index=True, nullable=True)
     warehouse_authorization_id: Mapped[Optional[str]] = mapped_column(ForeignKey("warehouse_authorizations.id", ondelete="SET NULL"), index=True, nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     last_imported_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
@@ -289,46 +288,6 @@ class UploadRecord(Base):
     size: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="uploaded", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
-
-
-class WarehouseAccessCredential(Base):
-    __tablename__ = "warehouse_access_credentials"
-    __table_args__ = (
-        UniqueConstraint(
-            "owner_wallet_address",
-            "credential_kind",
-            "key_id",
-            "root_path",
-            name="uq_warehouse_access_credential_owner_kind_key_root",
-        ),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    owner_wallet_address: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
-    credential_kind: Mapped[str] = mapped_column(String(16), nullable=False)
-    key_id: Mapped[str] = mapped_column(String(128), nullable=False)
-    encrypted_key_secret: Mapped[str] = mapped_column(Text, nullable=False)
-    root_path: Mapped[str] = mapped_column(String(1024), nullable=False)
-    status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
-    last_verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
-    last_used_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
-
-
-class WarehouseToolCredential(Base):
-    __tablename__ = "warehouse_tool_credentials"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    owner_wallet_address: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
-    warehouse_credential_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
-    encrypted_secret: Mapped[str] = mapped_column(Text, nullable=False)
-    scopes: Mapped[list[str]] = mapped_column(JSON, nullable=False)
-    path_prefixes: Mapped[list[str]] = mapped_column(JSON, nullable=False)
-    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
-    status: Mapped[str] = mapped_column(String(24), default="active", nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
 
 class WarehouseAuthorization(Base):

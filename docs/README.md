@@ -2,6 +2,10 @@
 
 本目录是 Knowledge 全部文档的入口。文档按读者任务分目录存放；判断一项能力是否已经实现时，以代码、[OpenAPI](openapi/knowledge.openapi.yaml) 和 [知识库架构 V1](roadmap/知识库架构V1.md) 为准，[知识库架构 V2](roadmap/知识库架构V2.md) 只描述尚未完成的目标。
 
+## 文档的适用范围
+
+当前功能的事实来源包括已发布的接口契约、部署版本对应的实现和架构 V1。查阅历史决策时，需要谨慎区分归档资料、规划和已发布功能。归档中出现的旧密钥流程已停用，请按当前的目录授权说明操作。
+
 ## 从这里开始
 
 第一次接触本项目，按以下顺序阅读：
@@ -50,7 +54,7 @@
 - [Warehouse 集成收敛方案](integrations/Warehouse集成收敛方案.md)：资产端口、Tool 凭证与集成阶段。
 - [Warehouse 应用授权 API 契约](integrations/Warehouse应用授权API契约.md)：在 Node 登记应用，从知识库发起目录授权、绑定、导入和撤销。
 - [Warehouse 集成要求](integrations/Warehouse集成要求.md)：Knowledge 对 Warehouse 的契约要求、阻塞项和联调探针。
-- [Warehouse 凭证使用说明](integrations/Warehouse凭证使用说明.md)：读写凭证的导入与使用。
+- [Warehouse 目录授权使用说明](integrations/Warehouse凭证使用说明.md)：授权、导入、上传与表格分析。
 - [Warehouse 鉴权与绑定重构说明](integrations/Warehouse鉴权与绑定重构说明.md)：凭证与绑定模型的重构背景。
 
 ### guides：使用与功能说明
@@ -69,6 +73,8 @@
 - [向量索引运维手册](operations/向量索引运维手册.md)：单元级向量索引的上线、再索引、切换模型与故障降级。
 
 ### validation：验证与评测
+
+- [Warehouse 目录授权验收](validation/Warehouse目录授权验收.md) 覆盖用户操作、服务任务和升级检查。
 
 - [产品验证知识库](validation/产品验证知识库.md)：用项目自身文档验证完整产品链路的题集（Q01–Q12）与验收标准；`scripts/product_acceptance.py` 和检索评测依赖它。
 - [运营本体 V1 合成演练包](validation/ontology-v1/README.md)：对象身份、时态、冲突、Release 与 Evidence 失效的评分流程和研究数据。

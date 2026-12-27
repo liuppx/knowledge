@@ -7,11 +7,13 @@ from eth_account import Account
 from eth_account.messages import encode_defunct
 from fastapi.testclient import TestClient
 
-from tests.helpers import configure_warehouse_credentials
+import pytest
+from tests.helpers import sample_path, create_warehouse_grant, files_url, directory_path
 
-from knowledge.core.settings import get_settings
 from knowledge.main import app
-from knowledge.services.warehouse_scope import warehouse_app_path
+
+
+pytestmark = pytest.mark.usefixtures("directory_store")
 
 
 def _login(client: TestClient, account) -> str:
@@ -27,19 +29,19 @@ def _login(client: TestClient, account) -> str:
 
 
 def _app_path(relative_path: str) -> str:
-    return warehouse_app_path(relative_path)
+    return sample_path(relative_path)
 
 
 def _warehouse_fs_path(wallet_address: str, warehouse_path: str) -> Path:
-    settings = get_settings()
-    return Path(settings.warehouse_mock_root) / wallet_address.lower() / warehouse_path.lstrip("/")
+    return directory_path(wallet_address, warehouse_path)
 
 
 def _create_source_and_scan(client: TestClient, headers: dict[str, str], kb_id: int, source_path: str) -> tuple[dict, list[dict]]:
+    grant = create_warehouse_grant(kb_id=kb_id)
     source = client.post(
         f"/api/v2/public/knowledge/{kb_id}/sources",
         headers=headers,
-        json={"source_type": "warehouse", "source_path": source_path, "scope_type": "directory"},
+        json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_type": "warehouse", "source_path": source_path, "scope_type": "directory"},
     )
     source.raise_for_status()
     scan = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source.json()['id']}:scan", headers=headers)
@@ -54,23 +56,23 @@ def test_build_evidence_for_source_creates_evidence_units_with_locators():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Evidence KB", "description": "evidence"}).json()["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
         markdown_upload = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
             data={"target_dir": _app_path("library/evidence-source")},
             files={"file": ("notes.md", b"# Title\n\n## Section\n\nEvidence body", "text/markdown")},
         )
         json_upload = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
             data={"target_dir": _app_path("library/evidence-source")},
             files={"file": ("facts.json", b'{\"fact\": \"value\", \"items\": [1, 2]}', "application/json")},
         )
-        assert markdown_upload.status_code == 200
-        assert json_upload.status_code == 200
+        assert markdown_upload.status_code == 201
+        assert json_upload.status_code == 201
 
         source, assets = _create_source_and_scan(client, headers, kb_id, _app_path("library/evidence-source"))
         assert len(assets) == 2
@@ -105,16 +107,16 @@ def test_rebuild_evidence_for_asset_replaces_existing_units_after_change():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Evidence Rebuild KB", "description": "rebuild"}).json()["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
         upload = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
             data={"target_dir": _app_path("library/rebuild-source")},
             files={"file": ("story.txt", b"original evidence body", "text/plain")},
         )
-        assert upload.status_code == 200
+        assert upload.status_code == 201
 
         source, assets = _create_source_and_scan(client, headers, kb_id, _app_path("library/rebuild-source"))
         asset_id = assets[0]["id"]
@@ -151,23 +153,23 @@ def test_source_build_skips_missing_assets_and_explicit_missing_asset_build_fail
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Evidence Missing KB", "description": "missing"}).json()["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
         upload_a = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
             data={"target_dir": _app_path("library/missing-evidence")},
             files={"file": ("keep.txt", b"keep me", "text/plain")},
         )
         upload_b = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
             data={"target_dir": _app_path("library/missing-evidence")},
             files={"file": ("gone.txt", b"remove me", "text/plain")},
         )
-        assert upload_a.status_code == 200
-        assert upload_b.status_code == 200
+        assert upload_a.status_code == 201
+        assert upload_b.status_code == 201
 
         source, assets = _create_source_and_scan(client, headers, kb_id, _app_path("library/missing-evidence"))
         gone_asset = next(item for item in assets if item["asset_name"] == "gone.txt")

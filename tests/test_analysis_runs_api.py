@@ -8,7 +8,7 @@ from knowledge.core.settings import get_settings
 from knowledge.main import app
 from knowledge.models import AgentRun, AgentRunArtifact, AgentRunEvent, ServicePrincipal
 from knowledge.services.agent_runs import AgentRunService
-from knowledge.services.warehouse_scope import warehouse_app_path
+from tests.helpers import sample_path
 from tests.helpers import create_warehouse_grant
 
 
@@ -67,7 +67,7 @@ def test_analysis_events_and_artifacts_are_limited_to_run_owner(warehouse_files)
         )
         assert created.status_code == 200
         run_id = created.json()["id"]
-        artifact_path = warehouse_app_path(f"runs/{run_id}/artifacts/summary.md")
+        artifact_path = sample_path(f"runs/{run_id}/artifacts/summary.md")
         warehouse_files[grant["warehouse_authorization_id"]][artifact_path] = b"# Summary\n"
         with session_scope() as db:
             db.add(AgentRunEvent(run_id=run_id, sequence=2, event_type="progress", stage="load", progress=25, message="读取数据"))

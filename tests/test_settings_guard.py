@@ -18,7 +18,6 @@ def _settings(**overrides) -> Settings:
         debug=False,
         jwt_secret=SECURE_SECRET,
         model_provider_mode="gateway",
-        warehouse_gateway_mode="",
         token_encryption_secret=SECURE_SECRET,
     )
     base.update(overrides)
@@ -61,11 +60,6 @@ def test_mock_model_rejected() -> None:
         validate_runtime_settings(_settings(model_provider_mode="mock"), token_secret_explicit=True)
 
 
-def test_mock_warehouse_rejected() -> None:
-    with pytest.raises(ProductionConfigError, match="warehouse_gateway_mode"):
-        validate_runtime_settings(_settings(warehouse_gateway_mode="mock"), token_secret_explicit=True)
-
-
 def test_derived_token_secret_rejected() -> None:
     with pytest.raises(ProductionConfigError, match="token_encryption_secret"):
         validate_runtime_settings(_settings(), token_secret_explicit=False)
@@ -76,10 +70,9 @@ def test_all_problems_reported_together() -> None:
         debug=True,
         jwt_secret=DEFAULT_JWT_SECRET,
         model_provider_mode="mock",
-        warehouse_gateway_mode="mock",
     )
     with pytest.raises(ProductionConfigError) as excinfo:
         validate_runtime_settings(settings, token_secret_explicit=False)
     message = str(excinfo.value)
-    for token in ("jwt_secret", "debug", "model_provider_mode", "warehouse_gateway_mode", "token_encryption_secret"):
+    for token in ("jwt_secret", "debug", "model_provider_mode", "token_encryption_secret"):
         assert token in message

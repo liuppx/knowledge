@@ -3,10 +3,10 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from knowledge.models import KnowledgeBase, Source, WarehouseAuthorization
+from knowledge.models import KnowledgeBase, Source
 from knowledge.models.entities import SOURCE_MISSING_POLICIES
-from knowledge.services.warehouse_scope import authorized_path_root, ensure_current_app_path, normalize_authorized_path
-from knowledge.utils.time import utc_now
+from knowledge.services.warehouse_access import WarehouseAccessService
+from knowledge.services.warehouse_scope import normalize_authorized_path
 
 
 class SourceRegistryService:
@@ -51,15 +51,9 @@ class SourceRegistryService:
             raise ValueError("Warehouse authorizations require a Warehouse source")
         if warehouse_authorization_id:
             normalized_path = normalize_authorized_path(source_path)
-            authorization = db.get(WarehouseAuthorization, warehouse_authorization_id)
-            if authorization is None or authorization.owner_wallet_address != wallet_address.lower() or authorization.kb_id != kb.id or authorization.status != "active":
-                raise ValueError("Warehouse authorization is not active for this knowledge base")
-            if authorization.expires_at is None or authorization.expires_at <= utc_now() or "asset:read" not in (authorization.scopes or []):
-                raise ValueError("Warehouse authorization does not allow asset reads")
-            if authorized_path_root(normalized_path, authorization.path_prefixes or []) is None:
-                raise ValueError("source_path is outside the Warehouse authorization scope")
+            WarehouseAccessService.require_read_grant(db, wallet_address, warehouse_authorization_id, kb.id, normalized_path)
         elif normalized_source_type == "warehouse":
-            normalized_path = ensure_current_app_path(source_path, "source_path")
+            raise ValueError("warehouse_authorization_id is required for Warehouse sources")
         else:
             normalized_path = str(source_path or "").strip()
             if not normalized_path:

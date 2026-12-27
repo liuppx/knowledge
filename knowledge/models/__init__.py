@@ -34,8 +34,6 @@ from knowledge.models.entities import (
     SourceBinding,
     UploadRecord,
     WalletUser,
-    WarehouseAccessCredential,
-    WarehouseToolCredential,
     WarehouseAuthorization,
     WorkerStatus,
 )
@@ -90,8 +88,6 @@ __all__ = [
     "SourceBinding",
     "UploadRecord",
     "WalletUser",
-    "WarehouseAccessCredential",
-    "WarehouseToolCredential",
     "WarehouseAuthorization",
     "WorkerStatus",
     "OntologyConflictResolution",

@@ -5,7 +5,7 @@ import json
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from knowledge.adapters.warehouse_assets import build_warehouse_asset_store
+from knowledge.adapters.warehouse_tool import build_warehouse_asset_store
 from knowledge.models import AgentRun, AgentRunArtifact, ServicePrincipal
 from knowledge.services.warehouse_access import WarehouseAccessService
 from knowledge.utils.time import utc_now
@@ -14,9 +14,13 @@ from knowledge.utils.time import utc_now
 class AgentRunManifestService:
     def __init__(self, warehouse_access_service: WarehouseAccessService | None = None) -> None:
         self.warehouse_access_service = warehouse_access_service or WarehouseAccessService()
-        self.asset_store = build_warehouse_asset_store(self.warehouse_access_service.warehouse_gateway)
+        self.asset_store = build_warehouse_asset_store()
 
     def sync(self, db: Session, run: AgentRun) -> AgentRun:
+        if not run.warehouse_run_path:
+            run.manifest_sync_status = "skipped"
+            db.commit()
+            return run
         try:
             resolved = self.warehouse_access_service.resolve_run_access(db, run, run.warehouse_run_path, write=True)
             self.asset_store.write(

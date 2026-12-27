@@ -36,6 +36,13 @@ def settings_fields(source_path: Path) -> set[str]:
 
 
 RETIRED = {
+    "warehouse_gateway_mode",
+    "warehouse_webdav_prefix",
+    "object_storage_endpoint",
+    "object_storage_region",
+    "warehouse_app_id",
+    "warehouse_apps_prefix",
+    "warehouse_mock_root",
     "identity_redirect_uri",
     "warehouse_api_base_url",
     "warehouse_public_base_url",
@@ -69,10 +76,6 @@ def upgrade_configuration(text: str, config: dict, values: dict) -> str:
     for key in ("warehouse_api_base_url", "warehouse_public_base_url"):
         if values.get(key) and normalize_origin(values[key]) != normalize_origin(values.get("warehouse_base_url", "")):
             raise ValueError(f"{key} conflicts with warehouse_base_url")
-    for alias, primary in (("s3_endpoint_url", "object_storage_endpoint"), ("s3_region", "object_storage_region")):
-        if values.get(alias) and values[alias] != values.get(primary):
-            raise ValueError(f"{alias} conflicts with {primary}, set {primary} before upgrading")
-
     client = values.get("warehouse_oauth_client_id")
     if client and client != values.get("identity_app_id"):
         raise ValueError("warehouse_oauth_client_id conflicts with identity_app_id")

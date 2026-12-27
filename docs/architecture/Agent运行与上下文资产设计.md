@@ -25,7 +25,7 @@ warehouse  -> 文件/对象、路径权限、凭证、配额、checksum、WebDAV
 1. Chat 能使用现有 `ServicePrincipal` 创建一次 run。
 2. run 能记录用户输入、知识检索结果、工具输出和最终 artifact。
 3. 能回答一个 artifact 由哪个服务、哪次 run、基于哪些来源生成。
-4. artifact 文件可通过 Warehouse WebDAV/S3 访问。
+4. 产物通过原知识库目录授权访问。
 5. Knowledge 数据库记录和 Warehouse manifest 可以相互校验。
 6. 撤销 ServicePrincipal 后不能创建或修改 run，但历史记录保留。
 
@@ -39,7 +39,7 @@ warehouse  -> 文件/对象、路径权限、凭证、配额、checksum、WebDAV
 - `SourceAsset / EvidenceUnit`：来源与证据。
 - `KnowledgeItemRevision / KBRelease`：正式知识版本。
 - `WarehouseAccessCredential`：Knowledge 访问 Warehouse 的后端凭证。
-- `WarehouseGateway`：文件上传、读取、列举和目录创建。
+- `WarehouseToolAssetStore` 按授权列目录、读写文件和获取元数据。
 - `ImportTask` worker 模式：异步任务实现参考，但不复用其数据模型。
 
 不直接复用：
@@ -113,7 +113,7 @@ warehouse  -> 文件/对象、路径权限、凭证、配额、checksum、WebDAV
   "kind": "warehouse_asset|evidence|knowledge_item|retrieval_log|tool_output",
   "role": "source|summary|citation|tool_result",
   "referenceId": "...",
-  "warehousePath": "/apps/knowledge.yeying.pub/...",
+  "warehousePath": "/personal/项目资料/...",
   "sha256": "...",
   "recordedAt": "2026-08-01T08:00:00Z"
 }
@@ -123,10 +123,12 @@ warehouse  -> 文件/对象、路径权限、凭证、配额、checksum、WebDAV
 
 ## 5. Warehouse 目录
 
-第一阶段继续遵守 Knowledge 当前 app-only 边界：
+服务在 `POST /api/v2/internal/agents/runs` 传入 `kb_id` 与 `warehouse_authorization_id`。使用存储需要同一用户的有效服务授权和目录读写授权，所有输入必须位于同一授权目录内。没有文件输入时，使用单一授权目录保存产物。无存储的研究运行可以省略两个字段，此时清单状态为 `skipped`，无法上传产物。
+
+以用户选择的个人目录为例，运行产物和清单保存在该目录下。
 
 ```text
-/apps/knowledge.yeying.pub/
+/personal/项目资料/
   uploads/
   library/
   exports/
@@ -141,11 +143,11 @@ warehouse  -> 文件/对象、路径权限、凭证、配额、checksum、WebDAV
 
 规则：
 
-- Knowledge 使用 owner 已配置的 `read_write` Warehouse 凭证写入。
+- Knowledge 通过知识库的指定目录授权写入，要求同时具有读取和写入权限。
 - run 路径由 Knowledge 服务端生成，不接受调用方绝对路径。
 - `manifest.json` 由 Knowledge 写入并维护。
 - `tmp/` 不进入最终 manifest，可设置清理策略。
-- 用户原始上传仍在 `uploads/`，run input 通过路径和 checksum 引用，不重复复制大文件。
+- 用户原始上传保留在所选目录，run input 通过路径和 checksum 引用，不重复复制大文件。
 - chunk 和 embedding 继续只保存在 Knowledge/向量后端，不写入 Warehouse。
 
 验证通过后，若 Warehouse 提供 workload/service identity，再评估迁移到 `/services/knowledge`。当前不依赖该能力。
@@ -281,7 +283,7 @@ Chat 的 `ChatMessage` 只保存可选 `runId`，不保存 manifest 全量内容
 - manifest 不写 API key、UCAN、模型密钥、完整系统 prompt。
 - 错误只保存脱敏摘要。
 - context 默认保存引用和必要摘要，不复制完整聊天历史。
-- Warehouse 路径必须通过 `ensure_current_app_path()` 校验。
+- Warehouse 路径必须落在本次运行授权的具体目录内。
 - artifact 文件名不能参与路径拼接，服务端生成安全 key。
 - 每次 artifact 登记验证大小、MIME 和 SHA-256。
 - owner 删除或撤销凭证时，Knowledge 保留数据库记录并显示 Warehouse asset unavailable。
@@ -297,10 +299,10 @@ Chat 的 `ChatMessage` 只保存可选 `runId`，不保存 manifest 全量内容
 
 ### M2：Warehouse 投影
 
-- 使用现有写凭证创建 `runs/<run-id>`。
+- 使用本次知识库目录授权创建 `runs/<run-id>`。
 - 写 artifact 和 manifest。
 - 增加 manifest 同步状态及重试。
-- WebDAV/S3 验证文件可读。
+- 使用原目录授权验证文件可读。
 
 ### M3：Chat 产品验证
 
@@ -323,6 +325,6 @@ Chat 的 `ChatMessage` 只保存可选 `runId`，不保存 manifest 全量内容
 - 同一个 external id 重试不生成重复 run。
 - artifact 路径始终位于 Knowledge app 的当前 run 下。
 - manifest 可以从数据库重建。
-- WebDAV/S3 可读取 manifest 和 artifact。
+- Warehouse Tool 可读取 manifest 和 artifact。
 - principal 撤销后历史 run 可审查、新 run 被拒绝。
 - Chat 普通聊天和现有 Warehouse 上传/导入流程不回归。

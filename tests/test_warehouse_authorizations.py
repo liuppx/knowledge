@@ -50,7 +50,7 @@ def _create_owner_and_kb(db, wallet: str) -> int:
 
 
 def test_authorization_create_exchange_replay_and_path_scoped_asset_access():
-    wallet = f"0x{uuid4().hex[:40]}"
+    wallet = "0xABcd" + uuid4().hex + "Ef01"
     calls = []
 
     def respond(request: httpx.Request) -> httpx.Response:
@@ -147,7 +147,7 @@ def test_authorization_create_exchange_replay_and_path_scoped_asset_access():
         access = access_service.resolve_path_read_access(db, wallet, kb_id, "/personal/research/notes.md")
         context = access_service.asset_context(wallet, access)
         assert access.authorization_record is not None
-        assert access.credential is None
+        assert access.authorization_record.id == active.id
         assert context.credential_root == "/personal/research"
         second_binding = SourceBinding(kb_id=kb_id, source_path="/personal/archive", scope_type="directory", warehouse_authorization_id=active.id)
         db.add(second_binding)
@@ -155,7 +155,7 @@ def test_authorization_create_exchange_replay_and_path_scoped_asset_access():
         second_access = access_service.resolve_path_read_access(db, wallet, kb_id, "/personal/archive/notes.md")
         second_context = access_service.asset_context(wallet, second_access)
         assert second_context.credential_root == "/personal/archive"
-        with pytest.raises(ValueError, match="does not cover"):
+        with pytest.raises(ValueError, match="outside the Warehouse authorization scope"):
             access_service.resolve_path_read_access(db, wallet, kb_id, "/personal/private/notes.md")
 
         app_binding = create_binding(
@@ -196,7 +196,7 @@ def test_authorization_create_exchange_replay_and_path_scoped_asset_access():
         assert revoked.status == "revoked" and not revoked.encrypted_secret
         for root in (app_binding.source_path, source.source_path):
             with pytest.raises(ValueError, match="not active"):
-                access_service.resolve_path_read_access(db, wallet, kb_id, root + "/notes.md", allow_write_fallback=True)
+                access_service.resolve_path_read_access(db, wallet, kb_id, root + "/notes.md")
 
         db.delete(source)
         db.delete(db.get(SourceBinding, app_binding.id))
@@ -210,7 +210,7 @@ def test_authorization_create_exchange_replay_and_path_scoped_asset_access():
 
 
 def test_authorization_completion_rejects_replay_with_different_idempotency_key():
-    wallet = f"0x{uuid4().hex[:40]}"
+    wallet = "0xABcd" + uuid4().hex + "Ef01"
     calls = []
 
     def respond(request: httpx.Request) -> httpx.Response:
@@ -284,7 +284,7 @@ def test_authorization_completion_rejects_replay_with_different_idempotency_key(
 
 
 def test_authorization_creation_retries_with_same_state_and_pkce_verifier():
-    wallet = f"0x{uuid4().hex[:40]}"
+    wallet = "0xABcd" + uuid4().hex + "Ef01"
     calls = []
 
     def respond(request: httpx.Request) -> httpx.Response:

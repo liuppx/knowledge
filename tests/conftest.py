@@ -21,9 +21,6 @@ database_url = os.environ.get(
 (_test_config_root / "knowledge.toml").write_text(
     "[application]\n"
     f"database_url = {json.dumps(database_url)}\n"
-    "[warehouse]\n"
-    'warehouse_gateway_mode = "mock"\n'
-    'warehouse_mock_root = "/tmp/knowledge_test_runtime/mock_warehouse"\n'
     "[vector_store]\n"
     'vector_store_mode = "db"\n'
     "[model]\n"
@@ -94,3 +91,11 @@ def warehouse_files(monkeypatch):
 
     monkeypatch.setattr(WarehouseToolAssetStore, "_call", call)
     return objects
+
+@pytest.fixture
+def directory_store(monkeypatch, tmp_path):
+    from knowledge.adapters.warehouse_tool import WarehouseToolAssetStore
+    from tests import helpers
+
+    monkeypatch.setattr(helpers, "store_root", tmp_path, raising=False)
+    monkeypatch.setattr(WarehouseToolAssetStore, "_call", helpers.directory_call)

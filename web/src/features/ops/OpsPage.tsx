@@ -73,9 +73,9 @@ export function OpsPage() {
                 </dd>
               </div>
               <div>
-                <dt>对象存储</dt>
+                <dt>Warehouse</dt>
                 <dd className="mono">
-                  {stores.data.object_storage_endpoint} · {stores.data.object_storage_region}
+                  {stores.data.warehouse_base_url}
                 </dd>
               </div>
             </dl>

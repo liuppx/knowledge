@@ -1,32 +1,50 @@
 from __future__ import annotations
-from typing import Annotated
 
 import json
 import time
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile, Path
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    Path,
+    Request,
+    UploadFile,
+)
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from knowledge.adapters.warehouse_tool import WarehouseToolAssetStore
 from knowledge.api.deps import get_current_wallet
 from knowledge.db.session import SessionLocal, get_db
-from knowledge.models import AgentRun, AgentRunArtifact, AgentRunEvent, AgentRunInput, AgentRunStep
+from knowledge.models import (
+    AgentRun,
+    AgentRunArtifact,
+    AgentRunEvent,
+    AgentRunInput,
+    AgentRunStep,
+)
+from knowledge.ports.storage import AssetStoreError
 from knowledge.schemas.agent_runs import (
     AgentRunArtifactRead,
     AgentRunContextUpdateRequest,
     AgentRunCreateRequest,
-    AgentRunFinishRequest,
     AgentRunEventRead,
+    AgentRunFinishRequest,
     AgentRunInputRead,
     AgentRunRead,
     AgentRunStepRead,
 )
-from knowledge.services.agent_runs import AgentRunConflictError, AgentRunService
 from knowledge.services.agent_run_artifacts import AgentRunArtifactService
 from knowledge.services.agent_run_manifests import AgentRunManifestService
+from knowledge.services.agent_runs import AgentRunConflictError, AgentRunService
 from knowledge.services.service_principals import ServicePrincipalService
-
+from knowledge.services.warehouse_access import WarehousePermissionError
 
 router = APIRouter(prefix="/api/v2/internal/agents", tags=["agent_runs"])
 agent_run_service = AgentRunService()
@@ -75,9 +93,13 @@ def create_agent_run(
             external_id=payload.external_id,
             run_type=payload.run_type,
             inputs=payload.inputs,
-            metadata={**payload.metadata, "intent": payload.intent, "constraints": payload.constraints.model_dump(exclude_none=True)},
+            warehouse_kb_id=payload.kb_id,
+            warehouse_authorization_id=payload.warehouse_authorization_id,
+            metadata={**payload.metadata, "created_via": "service", "intent": payload.intent, "constraints": payload.constraints.model_dump(exclude_none=True)},
         )
         return sync_manifest(db, run)
+    except WarehousePermissionError as exc:
+        raise HTTPException(403, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -248,7 +270,9 @@ async def upload_agent_run_artifact(
     principal=Depends(get_service_principal),
     db: Session = Depends(get_db),
 ) -> AgentRunArtifactRead:
-    content = await file.read()
+    content = await file.read(WarehouseToolAssetStore.MAX_WRITE_BYTES + 1)
+    if len(content) > WarehouseToolAssetStore.MAX_WRITE_BYTES:
+        raise HTTPException(413, "单个文件不能超过 5 MiB。")
     try:
         item = artifact_service.upload(
             db,
@@ -267,6 +291,11 @@ async def upload_agent_run_artifact(
         run = agent_run_service.get_run(db, principal, run_id)
         sync_manifest(db, run)
         return item
+    except WarehousePermissionError as exc:
+        raise HTTPException(403, str(exc)) from exc
+    except AssetStoreError as exc:
+        status_code = {"permission_denied": 403, "conflict": 409, "too_large": 413}.get(exc.code, 503)
+        raise HTTPException(status_code, "无法写入 Warehouse，请检查目录授权或稍后重试。") from exc
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:

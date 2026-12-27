@@ -200,6 +200,12 @@ warehouse_authorization_redirect_uri = "https://app.example/warehouse/authorize/
 s3_endpoint_url = ""
 s3_region = ""
 warehouse_app_id = "existing-folder"
+warehouse_webdav_prefix = "/dav"
+warehouse_apps_prefix = "/apps"
+warehouse_gateway_mode = ""
+warehouse_mock_root = ".mock_warehouse"
+object_storage_region = "us-east-1"
+object_storage_endpoint = "https://s3.example"
 token_encryption_secret = "unchanged" # keep this
 """
 
@@ -222,7 +228,6 @@ def test_upgrade_migrates_only_the_target_and_is_repeatable(tmp_path: Path):
     assert cfg["application"] == {"identity_app_id": "app-a"}
     assert cfg["warehouse"] == {
         "warehouse_base_url": "https://store.example",
-        "warehouse_app_id": "existing-folder",
         "token_encryption_secret": "unchanged",
     }
     assert "s3_endpoint_url" not in migrated.read_text()
@@ -237,8 +242,6 @@ def test_upgrade_migrates_only_the_target_and_is_repeatable(tmp_path: Path):
     ('warehouse_oauth_client_id = "app-a"', 'warehouse_oauth_client_id = "app-b"'),
     ('warehouse_api_base_url = ""', 'warehouse_api_base_url = "https://other.example"'),
     ('/warehouse/authorize/callback', '/wrong'),
-    ('s3_endpoint_url = ""', 's3_endpoint_url = "https://s3.example"'),
-    ('s3_region = ""', 's3_region = "us-west-2"\nobject_storage_region = "us-east-1"'),
     ('warehouse_base_url = "https://store.example"', 'warehouse_base_url = ""'),
     ('[warehouse]', '[warehouse]\nidentity_app_id = "app-b"'),
     (

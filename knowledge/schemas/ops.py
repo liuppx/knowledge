@@ -38,10 +38,7 @@ class StoresHealthResponse(BaseModel):
     vector_store_status: dict = Field(default_factory=dict)
     model_provider_mode: str
     model_provider_status: str
-    object_storage_endpoint: str
-    object_storage_region: str
     # Deprecated fields retained for old console clients.
-    warehouse_gateway_mode: str = ""
     warehouse_base_url: str = ""
 
 

@@ -4,27 +4,26 @@ from datetime import timedelta
 from eth_account import Account
 from eth_account.messages import encode_defunct
 from fastapi.testclient import TestClient
-import httpx
 
-from tests.helpers import configure_warehouse_credentials
+import pytest
+from tests.helpers import APP_ROOT, sample_path, create_warehouse_grant, files_url
 
 from knowledge.db.session import engine, session_scope
 from knowledge.core.settings import get_settings
 from knowledge.main import app
 from knowledge.models import ImportTask
-from knowledge.services.warehouse import BoundTokenWarehouseGateway, WarehouseFileEntry, WarehouseGateway, WarehouseRequestAuth
-from knowledge.services.warehouse_access import WarehouseAccessService
-from knowledge.services.warehouse_scope import warehouse_app_path, warehouse_app_root, warehouse_default_upload_dir
 from knowledge.utils.time import utc_now
 from knowledge.workers.runner import Worker
 
 
-APP_ROOT = warehouse_app_root()
-UPLOADS_ROOT = warehouse_default_upload_dir()
+UPLOADS_ROOT = sample_path("uploads")
+
+
+pytestmark = pytest.mark.usefixtures("directory_store")
 
 
 def _app_path(relative_path: str) -> str:
-    return warehouse_app_path(relative_path)
+    return sample_path(relative_path)
 
 
 def _process_pending_tasks_once() -> int:
@@ -50,171 +49,36 @@ def test_backend_no_longer_serves_the_web_console():
         assert client.get("/assets/index.js").status_code == 404
 
 
-def test_read_credential_accepts_directory_scoped_key_without_parent_access():
-    class DirectoryScopedGateway(WarehouseGateway):
-        def browse(self, wallet_address: str, path: str, auth=None) -> list[WarehouseFileEntry]:
-            normalized = str(path).rstrip("/") or "/"
-            if normalized == f"{APP_ROOT}/uploads":
-                return [
-                    WarehouseFileEntry(
-                        path=f"{APP_ROOT}/uploads",
-                        name="uploads",
-                        entry_type="directory",
-                    )
-                ]
-            request = httpx.Request("PROPFIND", f"https://webdav.yeying.pub/dav{normalized}")
-            response = httpx.Response(401, request=request)
-            raise httpx.HTTPStatusError("401 Unauthorized", request=request, response=response)
-
-        def ensure_app_space(self, wallet_address: str, auth=None, **kwargs) -> None:
-            return None
-
-        def upload_file(self, wallet_address: str, target_dir: str, file_name: str, content: bytes, auth=None) -> str:
-            raise NotImplementedError
-
-        def read_file(self, wallet_address: str, path: str, auth=None) -> bytes:
-            raise NotImplementedError
-
-    account = Account.create()
-    service = WarehouseAccessService(warehouse_gateway=DirectoryScopedGateway())
-    with TestClient(app):
-        with session_scope() as db:
-            credential = service.create_read_credential(
-                db,
-                wallet_address=account.address,
-                key_id="ak_test_directory_only",
-                key_secret="sk_test_directory_only",
-                root_path=f"{APP_ROOT}/uploads",
-            )
-            assert credential.root_path == f"{APP_ROOT}/uploads"
-            assert credential.status == "active"
-
-
-def test_write_credential_bootstraps_app_space_on_save():
-    class BootstrapGateway(WarehouseGateway):
-        def __init__(self) -> None:
-            self.ensure_calls: list[tuple[str, str | None, str | None]] = []
-
-        def browse(self, wallet_address: str, path: str, auth=None) -> list[WarehouseFileEntry]:
-            normalized = str(path).rstrip("/") or "/"
-            request = httpx.Request("PROPFIND", f"https://webdav.yeying.pub/dav{normalized}")
-            response = httpx.Response(401, request=request)
-            raise httpx.HTTPStatusError("401 Unauthorized", request=request, response=response)
-
-        def ensure_app_space(self, wallet_address: str, auth=None, *, base_path=None, target_path=None) -> None:
-            self.ensure_calls.append((wallet_address, base_path, target_path))
-
-        def upload_file(self, wallet_address: str, target_dir: str, file_name: str, content: bytes, auth=None) -> str:
-            raise NotImplementedError
-
-        def read_file(self, wallet_address: str, path: str, auth=None) -> bytes:
-            raise NotImplementedError
-
-    account = Account.create()
-    gateway = BootstrapGateway()
-    service = WarehouseAccessService(warehouse_gateway=gateway)
-    with TestClient(app):
-        with session_scope() as db:
-            credential = service.upsert_write_credential(
-                db,
-                wallet_address=account.address,
-                key_id="ak_test_write_bootstrap",
-                key_secret="sk_test_write_bootstrap",
-                root_path=APP_ROOT,
-            )
-            assert credential.root_path == APP_ROOT
-            assert credential.status == "active"
-    assert gateway.ensure_calls == [(account.address, APP_ROOT, APP_ROOT)]
-
-
-def test_bound_token_gateway_bootstrap_does_not_probe_apps_parent(monkeypatch):
-    calls: list[tuple[str, str]] = []
-
-    def fake_request(method: str, url: str, **kwargs):
-        calls.append((method, url))
-        if method == "PROPFIND":
-            return httpx.Response(404, request=httpx.Request(method, url))
-        if method == "MKCOL":
-            return httpx.Response(201, request=httpx.Request(method, url))
-        raise AssertionError(f"unexpected method: {method}")
-
-    monkeypatch.setattr(httpx, "request", fake_request)
-    gateway = BoundTokenWarehouseGateway(base_url="https://webdav.yeying.pub", webdav_prefix="/dav")
-    gateway.ensure_app_space(
-        "0xabc",
-        auth=WarehouseRequestAuth.basic("ak_test_write_bootstrap", "sk_test_write_bootstrap"),
-        base_path=APP_ROOT,
-        target_path=APP_ROOT,
-    )
-
-    urls = [url for _, url in calls]
-    assert "https://webdav.yeying.pub/dav/apps" not in urls
-    assert "https://webdav.yeying.pub/dav/apps/knowledge.yeying.pub" in urls
-
-
-def test_bound_token_gateway_bootstrap_for_upload_scope_skips_unrelated_dirs(monkeypatch):
-    calls: list[tuple[str, str]] = []
-
-    def fake_request(method: str, url: str, **kwargs):
-        calls.append((method, url))
-        if method == "PROPFIND":
-            return httpx.Response(404, request=httpx.Request(method, url))
-        if method == "MKCOL":
-            return httpx.Response(201, request=httpx.Request(method, url))
-        raise AssertionError(f"unexpected method: {method}")
-
-    monkeypatch.setattr(httpx, "request", fake_request)
-    gateway = BoundTokenWarehouseGateway(base_url="https://webdav.yeying.pub", webdav_prefix="/dav")
-    gateway.ensure_app_space(
-        "0xabc",
-        auth=WarehouseRequestAuth.basic("ak_test_write_bootstrap", "sk_test_write_bootstrap"),
-        base_path=UPLOADS_ROOT,
-        target_path=UPLOADS_ROOT,
-    )
-
-    urls = [url for _, url in calls]
-    assert "https://webdav.yeying.pub/dav/apps" not in urls
-    assert "https://webdav.yeying.pub/dav/apps/knowledge.yeying.pub/library" not in urls
-    assert "https://webdav.yeying.pub/dav/apps/knowledge.yeying.pub/system" not in urls
-    assert urls == [
-        "https://webdav.yeying.pub/dav/apps/knowledge.yeying.pub/uploads",
-        "https://webdav.yeying.pub/dav/apps/knowledge.yeying.pub/uploads",
-    ]
-
-
 def test_end_to_end_auth_upload_import_search(monkeypatch):
     account = Account.create()
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
         monkeypatch.setattr(get_settings(), "admin_wallet_addresses", [account.address.lower()])
-        configure_warehouse_credentials(client, headers)
 
         kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Personal KB", "description": "demo"}).json()
         kb_id = kb["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
         upload = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
             data={"target_dir": UPLOADS_ROOT},
             files={"file": ("hello.txt", b"hello warehouse and knowledge search", "text/plain")},
         )
-        assert upload.status_code == 200
+        assert upload.status_code == 201
         upload_data = upload.json()
         assert upload_data["warehouse_path"].startswith(f"{APP_ROOT}/")
 
-        uploads = client.get("/api/v2/public/warehouse/uploads", headers=headers)
-        assert uploads.status_code == 200
-        assert any(item["warehouse_target_path"] == upload_data["warehouse_path"] for item in uploads.json())
-
-        preview = client.get(f"/api/v2/public/warehouse/preview?path={upload_data['warehouse_path']}", headers=headers)
+        preview = client.get(files_url(grant).removesuffix("/files") + "/preview",
+                             params={"path": upload_data["warehouse_path"]}, headers=headers)
         assert preview.status_code == 200
         assert "warehouse and knowledge search" in preview.json()["preview"]
 
         bind = client.post(
             f"/api/v2/public/knowledge/{kb_id}/bindings",
             headers=headers,
-            json={"source_path": upload_data["warehouse_path"], "scope_type": "file"},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_path": upload_data["warehouse_path"], "scope_type": "file"},
         )
         assert bind.status_code == 200
 
@@ -225,7 +89,7 @@ def test_end_to_end_auth_upload_import_search(monkeypatch):
         task = client.post(
             f"/api/v2/public/knowledge/{kb_id}/tasks:import",
             headers=headers,
-            json={"source_paths": [upload_data["warehouse_path"]]},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_paths": [upload_data["warehouse_path"]]},
         )
         assert task.status_code == 200
 
@@ -243,7 +107,7 @@ def test_end_to_end_auth_upload_import_search(monkeypatch):
         second_task = client.post(
             f"/api/v2/public/knowledge/{kb_id}/tasks:import",
             headers=headers,
-            json={"source_paths": [upload_data["warehouse_path"]]},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_paths": [upload_data["warehouse_path"]]},
         )
         assert second_task.status_code == 200
         processed_second = _process_pending_tasks_once()
@@ -260,56 +124,28 @@ def test_end_to_end_auth_upload_import_search(monkeypatch):
         assert len(ops_workers.json()) >= 1
 
 
-def test_upload_succeeds_with_write_credential_scoped_to_uploads_subtree():
-    account = Account.create()
-    with TestClient(app) as client:
-        token = _login(client, account)
-        headers = {"Authorization": f"Bearer {token}"}
-
-        write_response = client.post(
-            "/api/v2/public/warehouse/credentials/write",
-            headers=headers,
-            json={
-                "key_id": "ak_test_write_uploads_only",
-                "key_secret": "sk_test_write_uploads_only",
-                "root_path": UPLOADS_ROOT,
-            },
-        )
-        assert write_response.status_code == 200
-        assert write_response.json()["root_path"] == UPLOADS_ROOT
-
-        upload = client.post(
-            "/api/v2/public/warehouse:upload",
-            headers=headers,
-            data={"target_dir": _app_path("uploads/scoped/nested")},
-            files={"file": ("scoped.txt", b"uploads scoped write credential", "text/plain")},
-        )
-        assert upload.status_code == 200
-        assert upload.json()["warehouse_path"] == _app_path("uploads/scoped/nested/scoped.txt")
-
-
 def test_binding_auto_scope_resolves_directory_paths():
     account = Account.create()
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
 
         kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Auto Binding KB", "description": "auto"}).json()
         kb_id = kb["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
         upload = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
             data={"target_dir": _app_path("uploads/auto-binding")},
             files={"file": ("source.txt", b"auto scope binding", "text/plain")},
         )
-        assert upload.status_code == 200
+        assert upload.status_code == 201
 
         bind = client.post(
             f"/api/v2/public/knowledge/{kb_id}/bindings",
             headers=headers,
-            json={"source_path": _app_path("uploads/auto-binding"), "scope_type": "auto"},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_path": _app_path("uploads/auto-binding"), "scope_type": "auto"},
         )
         assert bind.status_code == 200
         assert bind.json()["scope_type"] == "directory"
@@ -321,52 +157,11 @@ def test_warehouse_uses_directory_authorization_without_wallet_key_bootstrap():
     assert not any("/warehouse/bootstrap" in path for path in paths)
 
 
-def test_warehouse_app_only_paths_reject_personal_scope():
-    account = Account.create()
-    with TestClient(app) as client:
-        token = _login(client, account)
-        headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
-
-        kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "App Only KB", "description": "app only"}).json()
-        kb_id = kb["id"]
-
-        browse = client.get("/api/v2/public/warehouse/browse?path=/personal", headers=headers)
-        assert browse.status_code == 400
-        assert APP_ROOT in browse.json()["message"]
-
-        upload = client.post(
-            "/api/v2/public/warehouse:upload",
-            headers=headers,
-            data={"target_dir": "/personal/uploads"},
-            files={"file": ("blocked.txt", b"should fail", "text/plain")},
-        )
-        assert upload.status_code == 400
-        assert APP_ROOT in upload.json()["message"]
-
-        bind = client.post(
-            f"/api/v2/public/knowledge/{kb_id}/bindings",
-            headers=headers,
-            json={"source_path": "/personal/uploads/blocked.txt", "scope_type": "file"},
-        )
-        assert bind.status_code == 400
-        assert APP_ROOT in bind.json()["message"]
-
-        task = client.post(
-            f"/api/v2/public/knowledge/{kb_id}/tasks:import",
-            headers=headers,
-            json={"source_paths": ["/personal/uploads/blocked.txt"]},
-        )
-        assert task.status_code == 400
-        assert APP_ROOT in task.json()["message"]
-
-
 def test_memory_crud():
     account = Account.create()
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
 
         created = client.post(
             "/api/v2/public/memories/durable",
@@ -416,10 +211,10 @@ def test_memory_ingestion_and_failure_ops(monkeypatch):
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
         monkeypatch.setattr(get_settings(), "admin_wallet_addresses", [account.address.lower()])
-        configure_warehouse_credentials(client, headers)
 
         kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Ops KB", "description": "ops"}).json()
         kb_id = kb["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
         ingestion = client.post(
             "/api/v2/public/memories:ingest",
@@ -472,7 +267,7 @@ def test_memory_ingestion_and_failure_ops(monkeypatch):
         failed_task = client.post(
             f"/api/v2/public/knowledge/{kb_id}/tasks:import",
             headers=headers,
-            json={"source_paths": [_app_path("missing/not-allowed.txt")]},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_paths": [_app_path("missing/not-allowed.txt")]},
         )
         assert failed_task.status_code == 200
         with session_scope() as db:
@@ -497,15 +292,15 @@ def test_worker_processes_pending_tasks_without_global_run_lease():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
 
         kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Queue KB", "description": "queue"}).json()
         kb_id = kb["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
         created = client.post(
             f"/api/v2/public/knowledge/{kb_id}/tasks:import",
             headers=headers,
-            json={"source_paths": [_app_path("missing/queued-not-allowed.txt")]},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_paths": [_app_path("missing/queued-not-allowed.txt")]},
         )
         assert created.status_code == 200
         task_id = created.json()["id"]
@@ -525,13 +320,13 @@ def test_worker_reclaims_stale_running_task_and_reprocesses_it():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
 
         kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Lease KB", "description": "lease"}).json()
+        grant = create_warehouse_grant(kb_id=kb["id"])
         created = client.post(
             f"/api/v2/public/knowledge/{kb['id']}/tasks:import",
             headers=headers,
-            json={"source_paths": [_app_path("missing/stale-lease-not-allowed.txt")]},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_paths": [_app_path("missing/stale-lease-not-allowed.txt")]},
         )
         assert created.status_code == 200
 
@@ -565,13 +360,13 @@ def test_cancel_pending_task_marks_canceled_without_processing():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
 
         kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Cancel KB", "description": "cancel"}).json()
+        grant = create_warehouse_grant(kb_id=kb["id"])
         created = client.post(
             f"/api/v2/public/knowledge/{kb['id']}/tasks:import",
             headers=headers,
-            json={"source_paths": [_app_path("missing/cancel-not-allowed.txt")]},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_paths": [_app_path("missing/cancel-not-allowed.txt")]},
         )
         assert created.status_code == 200
         task_id = created.json()["id"]
@@ -592,13 +387,13 @@ def test_cancel_running_task_marks_cancel_requested_in_db():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
 
         kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Cancel Running KB", "description": "cancel-running"}).json()
+        grant = create_warehouse_grant(kb_id=kb["id"])
         created = client.post(
             f"/api/v2/public/knowledge/{kb['id']}/tasks:import",
             headers=headers,
-            json={"source_paths": [_app_path("missing/cancel-running-not-allowed.txt")]},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_paths": [_app_path("missing/cancel-running-not-allowed.txt")]},
         )
         assert created.status_code == 200
         task_id = created.json()["id"]
@@ -621,31 +416,31 @@ def test_delete_kb_cleans_related_resources():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
 
         kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Delete KB", "description": "cleanup"}).json()
         kb_id = kb["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
         upload = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
             data={"target_dir": UPLOADS_ROOT},
             files={"file": ("delete-kb.txt", b"delete kb cleanup content", "text/plain")},
         )
-        assert upload.status_code == 200
+        assert upload.status_code == 201
         source_path = upload.json()["warehouse_path"]
 
         bind = client.post(
             f"/api/v2/public/knowledge/{kb_id}/bindings",
             headers=headers,
-            json={"source_path": source_path, "scope_type": "file"},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_path": source_path, "scope_type": "file"},
         )
         assert bind.status_code == 200
 
         import_task = client.post(
             f"/api/v2/public/knowledge/{kb_id}/tasks:import",
             headers=headers,
-            json={"source_paths": [source_path]},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_paths": [source_path]},
         )
         assert import_task.status_code == 200
         processed = _process_pending_tasks_once()
@@ -654,7 +449,7 @@ def test_delete_kb_cleans_related_resources():
         pending_reindex = client.post(
             f"/api/v2/public/knowledge/{kb_id}/tasks:reindex",
             headers=headers,
-            json={"source_paths": [source_path]},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_paths": [source_path]},
         )
         assert pending_reindex.status_code == 200
 
@@ -706,7 +501,6 @@ def test_kb_config_update_reindexes_existing_documents_and_uses_latest_limits():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
 
         kb = client.post(
             "/api/v2/public/knowledge",
@@ -725,28 +519,29 @@ def test_kb_config_update_reindexes_existing_documents_and_uses_latest_limits():
         )
         assert kb.status_code == 200
         kb_id = kb.json()["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
         content = ("knowledge search chunk metadata verification " * 40).encode()
         upload = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
             data={"target_dir": UPLOADS_ROOT},
             files={"file": ("config.txt", content, "text/plain")},
         )
-        assert upload.status_code == 200
+        assert upload.status_code == 201
         source_path = upload.json()["warehouse_path"]
 
         bind = client.post(
             f"/api/v2/public/knowledge/{kb_id}/bindings",
             headers=headers,
-            json={"source_path": source_path, "scope_type": "file"},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_path": source_path, "scope_type": "file"},
         )
         assert bind.status_code == 200
 
         task = client.post(
             f"/api/v2/public/knowledge/{kb_id}/tasks:import",
             headers=headers,
-            json={"source_paths": [source_path]},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_paths": [source_path]},
         )
         assert task.status_code == 200
 
@@ -814,7 +609,6 @@ def test_kb_config_update_rebuilds_existing_source_evidence_with_latest_chunking
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
 
         kb = client.post(
             "/api/v2/public/knowledge",
@@ -833,20 +627,21 @@ def test_kb_config_update_rebuilds_existing_source_evidence_with_latest_chunking
         )
         assert kb.status_code == 200
         kb_id = kb.json()["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
         content = ("evidence rebuild after config update " * 60).encode()
         upload = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
             data={"target_dir": _app_path("evidence-config")},
             files={"file": ("evidence.txt", content, "text/plain")},
         )
-        assert upload.status_code == 200
+        assert upload.status_code == 201
 
         source = client.post(
             f"/api/v2/public/knowledge/{kb_id}/sources",
             headers=headers,
-            json={"source_type": "warehouse", "source_path": _app_path("evidence-config"), "scope_type": "directory"},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_type": "warehouse", "source_path": _app_path("evidence-config"), "scope_type": "directory"},
         )
         assert source.status_code == 200
         source_id = source.json()["id"]
@@ -906,31 +701,31 @@ def test_delete_document_route_cleans_vector_store(monkeypatch):
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
 
         kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Cleanup KB", "description": "cleanup"}).json()
         kb_id = kb["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
         upload = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
             data={"target_dir": _app_path("cleanup")},
             files={"file": ("cleanup.txt", b"cleanup vector store document", "text/plain")},
         )
-        assert upload.status_code == 200
+        assert upload.status_code == 201
         source_path = upload.json()["warehouse_path"]
 
         bind = client.post(
             f"/api/v2/public/knowledge/{kb_id}/bindings",
             headers=headers,
-            json={"source_path": source_path, "scope_type": "file"},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_path": source_path, "scope_type": "file"},
         )
         assert bind.status_code == 200
 
         task = client.post(
             f"/api/v2/public/knowledge/{kb_id}/tasks:import",
             headers=headers,
-            json={"source_paths": [source_path]},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_paths": [source_path]},
         )
         assert task.status_code == 200
         process = _process_pending_tasks_once()
@@ -963,31 +758,31 @@ def test_directory_scope_delete_task_removes_nested_documents_and_updates_bindin
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
 
         kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Directory KB", "description": "directory scope"}).json()
         kb_id = kb["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
         first_upload = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
             data={"target_dir": _app_path("dir-scope")},
             files={"file": ("a.txt", b"first nested document", "text/plain")},
         )
-        assert first_upload.status_code == 200
+        assert first_upload.status_code == 201
 
         second_upload = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
             data={"target_dir": _app_path("dir-scope/nested")},
             files={"file": ("b.txt", b"second nested document", "text/plain")},
         )
-        assert second_upload.status_code == 200
+        assert second_upload.status_code == 201
 
         binding = client.post(
             f"/api/v2/public/knowledge/{kb_id}/bindings",
             headers=headers,
-            json={"source_path": _app_path("dir-scope"), "scope_type": "directory"},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_path": _app_path("dir-scope"), "scope_type": "directory"},
         )
         assert binding.status_code == 200
         assert binding.json()["last_imported_at"] is None
@@ -995,7 +790,7 @@ def test_directory_scope_delete_task_removes_nested_documents_and_updates_bindin
         import_task = client.post(
             f"/api/v2/public/knowledge/{kb_id}/tasks:import",
             headers=headers,
-            json={"source_paths": [_app_path("dir-scope")]},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_paths": [_app_path("dir-scope")]},
         )
         assert import_task.status_code == 200
         process_import = _process_pending_tasks_once()
@@ -1011,7 +806,7 @@ def test_directory_scope_delete_task_removes_nested_documents_and_updates_bindin
         delete_task = client.post(
             f"/api/v2/public/knowledge/{kb_id}/tasks:delete",
             headers=headers,
-            json={"source_paths": [_app_path("dir-scope")]},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_paths": [_app_path("dir-scope")]},
         )
         assert delete_task.status_code == 200
         process_delete = _process_pending_tasks_once()
@@ -1026,38 +821,38 @@ def test_binding_based_task_endpoints_create_tasks_from_enabled_bindings():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
 
         kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Binding Tasks KB", "description": "binding tasks"}).json()
         kb_id = kb["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
         upload_a = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
             data={"target_dir": _app_path("binding-tasks")},
             files={"file": ("alpha.txt", b"alpha binding task content", "text/plain")},
         )
-        assert upload_a.status_code == 200
+        assert upload_a.status_code == 201
 
         upload_b = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
             data={"target_dir": _app_path("binding-tasks")},
             files={"file": ("beta.txt", b"beta binding task content", "text/plain")},
         )
-        assert upload_b.status_code == 200
+        assert upload_b.status_code == 201
 
         binding_a = client.post(
             f"/api/v2/public/knowledge/{kb_id}/bindings",
             headers=headers,
-            json={"source_path": upload_a.json()["warehouse_path"], "scope_type": "file"},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_path": upload_a.json()["warehouse_path"], "scope_type": "file"},
         )
         assert binding_a.status_code == 200
 
         binding_b = client.post(
             f"/api/v2/public/knowledge/{kb_id}/bindings",
             headers=headers,
-            json={"source_path": upload_b.json()["warehouse_path"], "scope_type": "file"},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_path": upload_b.json()["warehouse_path"], "scope_type": "file"},
         )
         assert binding_b.status_code == 200
 
@@ -1107,15 +902,15 @@ def test_duplicate_active_task_reuses_existing_task():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
 
         kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Duplicate Task KB", "description": "duplicate"}).json()
         kb_id = kb["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
         created = client.post(
             f"/api/v2/public/knowledge/{kb_id}/tasks:import",
             headers=headers,
-            json={"source_paths": [_app_path("dup"), _app_path("dup/file.txt")]},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_paths": [_app_path("dup"), _app_path("dup/file.txt")]},
         )
         assert created.status_code == 200
         created_payload = created.json()
@@ -1124,7 +919,7 @@ def test_duplicate_active_task_reuses_existing_task():
         duplicate = client.post(
             f"/api/v2/public/knowledge/{kb_id}/tasks:import",
             headers=headers,
-            json={"source_paths": [_app_path("dup")]},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_paths": [_app_path("dup")]},
         )
         assert duplicate.status_code == 200
         assert duplicate.json()["id"] == created_payload["id"]
@@ -1135,27 +930,27 @@ def test_binding_based_task_endpoints_validate_requested_binding_ids():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
 
         kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Binding Validation KB", "description": "binding validation"}).json()
         kb_id = kb["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
         no_binding_task = client.post(f"/api/v2/public/knowledge/{kb_id}/tasks:importfrombindings", headers=headers, json={})
         assert no_binding_task.status_code == 400
         assert "no enabled bindings" in no_binding_task.json()["message"]
 
         upload = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
             data={"target_dir": _app_path("binding-validation")},
             files={"file": ("gamma.txt", b"gamma binding validation", "text/plain")},
         )
-        assert upload.status_code == 200
+        assert upload.status_code == 201
 
         binding = client.post(
             f"/api/v2/public/knowledge/{kb_id}/bindings",
             headers=headers,
-            json={"source_path": upload.json()["warehouse_path"], "scope_type": "file"},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_path": upload.json()["warehouse_path"], "scope_type": "file"},
         )
         assert binding.status_code == 200
 
@@ -1173,23 +968,23 @@ def test_binding_status_management_and_kb_workbench_summary():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
 
         kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Workbench KB", "description": "workbench"}).json()
         kb_id = kb["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
         upload = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
             data={"target_dir": _app_path("workbench")},
             files={"file": ("workbench.txt", b"binding workbench content", "text/plain")},
         )
-        assert upload.status_code == 200
+        assert upload.status_code == 201
 
         binding = client.post(
             f"/api/v2/public/knowledge/{kb_id}/bindings",
             headers=headers,
-            json={"source_path": upload.json()["warehouse_path"], "scope_type": "file"},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_path": upload.json()["warehouse_path"], "scope_type": "file"},
         )
         assert binding.status_code == 200
         binding_id = binding.json()["id"]

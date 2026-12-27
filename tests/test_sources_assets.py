@@ -7,11 +7,13 @@ from eth_account import Account
 from eth_account.messages import encode_defunct
 from fastapi.testclient import TestClient
 
-from tests.helpers import configure_warehouse_credentials
+import pytest
+from tests.helpers import sample_path, create_warehouse_grant, files_url, directory_path
 
-from knowledge.core.settings import get_settings
 from knowledge.main import app
-from knowledge.services.warehouse_scope import warehouse_app_path
+
+
+pytestmark = pytest.mark.usefixtures("directory_store")
 
 
 def _login(client: TestClient, account) -> str:
@@ -27,8 +29,7 @@ def _login(client: TestClient, account) -> str:
 
 
 def _mock_path(wallet_address: str, warehouse_path: str) -> Path:
-    settings = get_settings()
-    return Path(settings.warehouse_mock_root) / wallet_address.lower() / warehouse_path.lstrip("/")
+    return directory_path(wallet_address, warehouse_path)
 
 
 def test_source_registration_and_scan_discovers_assets():
@@ -36,30 +37,30 @@ def test_source_registration_and_scan_discovers_assets():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
 
         kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Source KB", "description": "sources"}).json()
         kb_id = kb["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
         upload_a = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
-            data={"target_dir": warehouse_app_path("library/source-a")},
+            data={"target_dir": sample_path("library/source-a")},
             files={"file": ("alpha.txt", b"alpha asset", "text/plain")},
         )
         upload_b = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
-            data={"target_dir": warehouse_app_path("library/source-a/nested")},
+            data={"target_dir": sample_path("library/source-a/nested")},
             files={"file": ("beta.txt", b"beta asset", "text/plain")},
         )
-        assert upload_a.status_code == 200
-        assert upload_b.status_code == 200
+        assert upload_a.status_code == 201
+        assert upload_b.status_code == 201
 
         created = client.post(
             f"/api/v2/public/knowledge/{kb_id}/sources",
             headers=headers,
-            json={"source_path": warehouse_app_path("library/source-a"), "scope_type": "directory"},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_path": sample_path("library/source-a"), "scope_type": "directory"},
         )
         assert created.status_code == 200
         source = created.json()
@@ -69,7 +70,7 @@ def test_source_registration_and_scan_discovers_assets():
         duplicate = client.post(
             f"/api/v2/public/knowledge/{kb_id}/sources",
             headers=headers,
-            json={"source_path": warehouse_app_path("library/source-a"), "scope_type": "directory"},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_path": sample_path("library/source-a"), "scope_type": "directory"},
         )
         assert duplicate.status_code == 200
         assert duplicate.json()["id"] == source["id"]
@@ -93,27 +94,27 @@ def test_source_registration_and_scan_discovers_assets():
         assert all(item["availability_status"] == "discovered" for item in assets.json())
 
 
-def test_source_registration_enforces_app_only_scope_and_update():
+def test_source_registration_enforces_directory_scope_and_update():
     account = Account.create()
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Scope KB", "description": "scope"}).json()
         kb_id = kb["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
         invalid = client.post(
             f"/api/v2/public/knowledge/{kb_id}/sources",
             headers=headers,
-            json={"source_path": "/personal/uploads/not-allowed", "scope_type": "directory"},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_path": "/personal/uploads/not-allowed", "scope_type": "directory"},
         )
         assert invalid.status_code == 400
-        assert warehouse_app_path("") in invalid.json()["message"]
+        assert "authorization scope" in invalid.json()["message"]
 
         created = client.post(
             f"/api/v2/public/knowledge/{kb_id}/sources",
             headers=headers,
-            json={"source_path": warehouse_app_path("uploads/source-b"), "scope_type": "directory"},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_path": sample_path("uploads/source-b"), "scope_type": "directory"},
         )
         assert created.status_code == 200
         source_id = created.json()["id"]
@@ -134,22 +135,22 @@ def test_source_scan_marks_changed_and_missing_assets():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Change KB", "description": "change"}).json()
         kb_id = kb["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
         upload = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
-            data={"target_dir": warehouse_app_path("library/source-c")},
+            data={"target_dir": sample_path("library/source-c")},
             files={"file": ("gamma.txt", b"original asset", "text/plain")},
         )
-        assert upload.status_code == 200
-        source_path = warehouse_app_path("library/source-c")
+        assert upload.status_code == 201
+        source_path = sample_path("library/source-c")
         created = client.post(
             f"/api/v2/public/knowledge/{kb_id}/sources",
             headers=headers,
-            json={"source_path": source_path, "scope_type": "directory"},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_path": source_path, "scope_type": "directory"},
         )
         assert created.status_code == 200
         source_id = created.json()["id"]
@@ -196,23 +197,23 @@ def test_source_scan_marks_source_missing_when_root_removed():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Missing Root KB", "description": "missing-root"}).json()
         kb_id = kb["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
-        source_path = warehouse_app_path("library/missing-root")
+        source_path = sample_path("library/missing-root")
         upload = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
             data={"target_dir": source_path},
             files={"file": ("root.txt", b"root asset", "text/plain")},
         )
-        assert upload.status_code == 200
+        assert upload.status_code == 201
 
         created = client.post(
             f"/api/v2/public/knowledge/{kb_id}/sources",
             headers=headers,
-            json={"source_path": source_path, "scope_type": "directory"},
+            json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_path": source_path, "scope_type": "directory"},
         )
         assert created.status_code == 200
         source_id = created.json()["id"]

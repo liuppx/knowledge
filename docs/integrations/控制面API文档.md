@@ -53,145 +53,29 @@ Passkey 登录的版本化接口包括 `POST /api/v2/public/passports/sessions`�
 
 - `knowledge JWT`
 
-## 2. Warehouse 目录访问与既有应用存储接口
+## 2. Warehouse 目录授权
 
-控制台的文件浏览、预览、上传、导入和表格分析统一使用 [Warehouse 目录授权](Warehouse应用授权API契约.md)。导入只申请读取，上传和分析需要用户主动授予读写权限。控制台不再接收 Warehouse 登录令牌，已移除账户级 Tool 凭证接口。
+创建知识库使用 `POST /api/v2/public/knowledge`。通过 `POST /api/v2/public/knowledge/{kbid}/warehouse/authorizations` 申请目录授权，用户在 Warehouse 确认后由 Knowledge 完成回调。详见 [应用授权 API 契约](Warehouse应用授权API契约.md)。
 
-下列存储凭证接口用于已有应用存储调用方和绑定维护。新接入请使用知识库授权下的 `entries`、`preview` 和 `files`。
+查询 `GET /api/v2/public/knowledge/{kbid}/warehouse/authorizations`。选用当前知识库中状态为 `active`、在有效期内且覆盖目标路径的授权。下文的 `authorizationid` 和请求体中的 `warehouse_authorization_id` 都取列表项的本地 `id`。
 
-### 2.1 读凭证
+## 3. 浏览、预览与上传文件
 
-#### `GET /api/v2/public/warehouse/credentials/read`
+以下接口的共同前缀为 `/api/v2/public/knowledge/{kbid}/warehouse/authorizations/{authorizationid}`。
 
-返回当前钱包的读凭证列表。
+| 操作 | 请求 | 所需权限 |
+| --- | --- | --- |
+| 浏览直接子项 | `GET /entries?path=/personal/docs` | 读取 |
+| 预览文件 | `GET /preview?path=/personal/docs/demo.md` | 读取 |
+| 上传文件 | `POST /files`，表单字段 `target_dir` 和 `file` | 读取和写入 |
 
-#### `POST /api/v2/public/warehouse/credentials/read`
-
-输入：
-
-```json
-{
-  "key_id": "ak_xxx",
-  "key_secret": "sk_xxx",
-  "root_path": "/apps/knowledge.yeying.pub/library/contracts"
-}
-```
-
-行为：
-
-- 校验 key 格式
-- 校验 `root_path` 在当前 app 目录内
-- 用 Basic Auth 访问目标路径
-- 可访问才保存
-
-#### `GET /api/v2/public/warehouse/credentials/read/{credentialid}/secret`
-
-返回明文 `sk`。
-
-#### `DELETE /api/v2/public/warehouse/credentials/read/{credentialid}`
-
-删除读凭证。
-
-约束：
-
-- 如果仍被 `SourceBinding` 引用，会返回冲突
-
-### 2.2 写凭证
-
-#### `GET /api/v2/public/warehouse/credentials/write`
-
-返回当前钱包的写凭证摘要：
-
-```json
-{
-  "configured": true,
-  "credential": {
-    "id": 1,
-    "credential_kind": "read_write",
-    "key_id": "ak_xxx",
-    "key_secret_masked": "sk_t****rite",
-    "root_path": "/apps/knowledge.yeying.pub",
-    "status": "active"
-  }
-}
-```
-
-#### `POST /api/v2/public/warehouse/credentials/write`
-
-输入与读凭证相同，但语义为写凭证配置。
-
-行为：
-
-- 当前钱包只保留一条写凭证
-- 再次保存会覆盖旧写凭证
-
-#### `GET /api/v2/public/warehouse/credentials/write/secret`
-
-返回当前写凭证的明文 `sk`。
-
-#### `DELETE /api/v2/public/warehouse/credentials/write`
-
-删除当前写凭证。
-
-## 3. Warehouse 浏览与上传
-
-### `GET /api/v2/public/warehouse/status`
-
-这里只统计账户的直接存储凭证。请通过 `GET /api/v2/public/knowledge/{kbid}/warehouse/authorizations` 查看当前知识库的目录授权状态。
-
-字段示例：
-
-- `credentials_ready`
-- `read_credentials_count`
-- `write_credential_id`
-- `write_credential_status`
-- `current_app_root`
-
-### `GET /api/v2/public/warehouse/browse`
-
-参数：
-
-- `path`
-- `credential_id`
-- `use_write_credential`
-
-示例：
-
-```http
-GET /api/v2/public/warehouse/browse?path=/apps/knowledge.yeying.pub/uploads&credential_id=2
-```
-
-或：
-
-```http
-GET /api/v2/public/warehouse/browse?path=/apps/knowledge.yeying.pub/uploads&use_write_credential=true
-```
-
-### `GET /api/v2/public/warehouse/preview`
-
-参数与浏览一致，但只支持文件。
-
-### `POST /api/v2/public/warehouse:upload`
-
-表单字段：
-
-- `file`
-- `target_dir`
-
-说明：
-
-- 只使用写凭证
-- 没有写凭证时直接失败
-
-### `GET /api/v2/public/warehouse/uploads`
-
-返回最近上传记录。
+上传单文件最大 5 MiB，成功返回 201，同名冲突返回 409。上传后创建绑定并调用 `POST /api/v2/public/knowledge/{kbid}/tasks:importfrombindings` 创建导入任务。
 
 ## 4. 绑定源
 
 ### `GET /api/v2/public/knowledge/{kbid}/bindings`
 
-返回当前知识库绑定源列表，以及每个绑定的凭证摘要和同步状态。
+返回当前知识库绑定源列表，以及每个绑定的目录授权 ID 和同步状态。
 
 ### `POST /api/v2/public/knowledge/{kbid}/bindings`
 
@@ -205,7 +89,7 @@ GET /api/v2/public/warehouse/browse?path=/apps/knowledge.yeying.pub/uploads&use_
 }
 ```
 
-路径须位于获准读取的目录内。请勿同时传入 `credential_id`。直接存储访问仍支持单独传入 `credential_id`，路径须在当前应用目录和读凭证范围内。
+路径须位于获准读取的目录内。重新绑定同一路径会更新目录授权。
 
 ### `PATCH /api/v2/public/knowledge/{kbid}/bindings/{bindingid}`
 
@@ -219,7 +103,7 @@ GET /api/v2/public/warehouse/browse?path=/apps/knowledge.yeying.pub/uploads&use_
 
 ### `DELETE /api/v2/public/knowledge/{kbid}/bindings/{bindingid}`
 
-只删除绑定，不删除原文件，也不删除读凭证。
+只删除绑定，不删除原文件，也不撤销目录授权。
 
 ## 5. 导入任务
 
@@ -236,14 +120,13 @@ GET /api/v2/public/warehouse/browse?path=/apps/knowledge.yeying.pub/uploads&use_
   "source_paths": [
     "/apps/knowledge.yeying.pub/uploads/demo.txt"
   ],
-  "credential_id": 2
+  "warehouse_authorization_id": "wauth_example"
 }
 ```
 
 说明：
 
-- `credential_id` 可选
-- 传入时会记录到 `stats_json.explicit_credential_id`
+导入与重建可显式指定目录授权，省略时必须已有覆盖路径的有效绑定或来源。删除本地索引无需访问 Warehouse。入队时记录任务使用的授权，重试不能更换授权。
 
 ### 按绑定源创建任务
 
@@ -262,7 +145,7 @@ GET /api/v2/public/warehouse/browse?path=/apps/knowledge.yeying.pub/uploads&use_
 说明：
 
 - 不传 `binding_ids` 时默认取全部启用中的绑定源
-- 绑定缺少凭证会直接报错
+- 导入和重建时，未授权、过期、撤销或越界的绑定会被拒绝
 - `stats_json.created_from = "bindings"`
 
 ### 任务查询与 worker 处理
@@ -306,12 +189,6 @@ GET /api/v2/public/warehouse/browse?path=/apps/knowledge.yeying.pub/uploads&use_
 - 每次成功访问和已登录但未获准的访问都会记录钱包地址、请求 ID、方法与路径
 
 ## 8. 当前状态字段说明
-
-### 凭证状态
-
-- `active`
-- `invalid`
-- `revoked_local`
 
 ### 绑定状态
 

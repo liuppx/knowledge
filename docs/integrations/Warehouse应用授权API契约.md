@@ -172,9 +172,9 @@ Idempotency-Key: <与本次完成操作绑定的唯一值>
 
 ### 3.5 来源与授权关联
 
-`POST /api/v2/public/knowledge/{kbid}/sources` 与 `POST /api/v2/public/knowledge/{kbid}/bindings` 请求增加可选字段 `warehouse_authorization_id`。Warehouse 类型的来源在新授权流程中必须填写该字段。来源路径必须位于授权返回的某个 `path_prefixes` 内，路径检查由 Knowledge 预检，并由 Warehouse 在每次资产操作时再次执行。
+`POST /api/v2/public/knowledge/{kbid}/sources` 与 `POST /api/v2/public/knowledge/{kbid}/bindings` 访问 Warehouse 时必须传入 `warehouse_authorization_id`。Warehouse 类型的来源在新授权流程中必须填写该字段。来源路径必须位于授权返回的某个 `path_prefixes` 内，路径检查由 Knowledge 预检，并由 Warehouse 在每次资产操作时再次执行。
 
-该字段为新增可选字段，现有客户端保持可解析。旧 AK/SK 绑定仅在迁移期继续工作，退出时间和拒绝旧凭证的版本安排需另行发布。
+创建绑定和 Warehouse 来源时必须提供本地授权 ID。历史绑定读取时该字段可以为空，需重新连接后才能导入。
 
 ### 3.6 浏览、预览和上传
 
@@ -201,9 +201,9 @@ Idempotency-Key: <与本次完成操作绑定的唯一值>
 }
 ```
 
-分析需要读写权限。任务记录保存知识库和授权引用，后台读取表格、写入清单和产物、重试、下载均按原授权检查。结果写入输入文件所属授权目录下的 `runs/{runid}/`。授权失效时不会改用账户密钥。独立服务任务仍使用原有应用存储契约。
+分析需要读写权限。任务记录保存知识库和授权引用，后台读取表格、写入清单和产物、重试、下载均按原授权检查。结果写入输入文件所属授权目录下的 `runs/{runid}/`。授权失效时不会改用账户密钥。服务任务使用存储时必须指定 `kb_id` 和 `warehouse_authorization_id`，并具备该知识库的有效服务授权。
 
-升级时统一发布 Knowledge Web、API 和 Worker，执行 Alembic 至 `20261227_analysis_scope`。新建用户分析的两个必填字段需要调用方同步更新。删除的 `/api/v2/public/warehouse/tool/credentials` 和 `/api/v2/public/warehouse/tool/credentials:connect` 不再接收 Warehouse 用户 JWT。保留以往任务和凭证记录。已有新授权分析记录时，降级迁移会拒绝丢弃授权字段。
+升级时统一发布 Knowledge Web、API 和 Worker，执行 Alembic 至 `20261227_retire_storage`。详见 [旧部署升级](Warehouse集成收敛方案.md#旧部署升级)。
 
 ## 4. Knowledge 调用的 Warehouse 接口
 
@@ -229,11 +229,10 @@ identity_app_id = "<Knowledge 在 Node 的 applications.uid>"
 
 [warehouse]
 warehouse_base_url = "https://warehouse.example"
-object_storage_endpoint = "https://s3.example"  # 仅用于 S3 访问
 token_encryption_secret = "<Knowledge 自己的 Fernet 密钥>"
 ```
 
-首次生成 Fernet 密钥可执行 `python3 -c 'import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())'`。已有部署保留原密钥。`warehouse_app_id` 还决定已有资产目录，不能为接入新授权直接更换目录标识。业务配置保存在各自服务中，建议权限 `0600`，升级脚本不需要应用密钥。尚未完成的旧请求需重新发起。
+首次生成 Fernet 密钥可执行 `python3 -c 'import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())'`。已有部署保留原密钥。业务配置保存在各自服务中，建议权限 `0600`，升级脚本不需要应用密钥。尚未完成的旧请求需重新发起。
 
 ## 6. 验收
 

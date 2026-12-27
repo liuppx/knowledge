@@ -53,15 +53,8 @@ auth_api_rate_limit_per_minute = 20
 ontology_identity_enabled = true        # set false to disable authenticated ontology APIs
 
 [warehouse]
-warehouse_gateway_mode = ""          # legacy switch; production leaves this empty
-# One HTTPS origin for Warehouse Web, API and Tool requests. S3 has its own endpoint.
+# One HTTPS origin for Warehouse Web, API and Tool requests.
 warehouse_base_url = "https://warehouse.example"
-warehouse_webdav_prefix = "/dav"
-object_storage_endpoint = "http://127.0.0.1:6066" # production S3 endpoint, e.g. https://s3.example
-object_storage_region = "us-east-1"
-warehouse_app_id = "knowledge.yeying.pub"
-warehouse_apps_prefix = "/apps"
-warehouse_mock_root = ".mock_warehouse"
 token_encryption_secret = ""         # generate with the Python command above; stable across releases
 
 [vector_store]

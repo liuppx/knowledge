@@ -4,10 +4,13 @@ from eth_account import Account
 from eth_account.messages import encode_defunct
 from fastapi.testclient import TestClient
 
-from tests.helpers import configure_warehouse_credentials
+import pytest
+from tests.helpers import sample_path, create_warehouse_grant, files_url, directory_path
 
 from knowledge.main import app
-from knowledge.services.warehouse_scope import warehouse_app_path
+
+
+pytestmark = pytest.mark.usefixtures("directory_store")
 
 
 def _login(client: TestClient, account) -> str:
@@ -75,10 +78,11 @@ def _upload_source_and_build_evidence(
     content: bytes,
     missing_policy: str = "mark_missing",
 ) -> tuple[dict, list[dict]]:
+    grant = create_warehouse_grant(kb_id=kb_id)
     upload = client.post(
-        "/api/v2/public/warehouse:upload",
+        files_url(grant),
         headers=headers,
-        data={"target_dir": warehouse_app_path(source_dir)},
+        data={"target_dir": sample_path(source_dir)},
         files={"file": (file_name, content, "text/plain")},
     )
     upload.raise_for_status()
@@ -86,8 +90,8 @@ def _upload_source_and_build_evidence(
         f"/api/v2/public/knowledge/{kb_id}/sources",
         headers=headers,
         json={
-            "source_type": "warehouse",
-            "source_path": warehouse_app_path(source_dir),
+            "warehouse_authorization_id": grant["warehouse_authorization_id"], "source_type": "warehouse",
+            "source_path": sample_path(source_dir),
             "scope_type": "directory",
             "missing_policy": missing_policy,
         },
@@ -157,7 +161,6 @@ def test_service_search_endpoints_support_result_views():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Service Search KB", "description": "search"}).json()["id"]
 
         _source, evidence = _upload_source_and_build_evidence(
@@ -229,7 +232,6 @@ def test_service_search_formal_first_falls_back_to_evidence():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Fallback KB", "description": "fallback"}).json()["id"]
 
         _source, evidence = _upload_source_and_build_evidence(
@@ -278,7 +280,6 @@ def test_service_search_availability_modes_filter_source_missing_results():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Availability KB", "description": "availability"}).json()["id"]
 
         source_dir = "library/availability-search"
@@ -298,13 +299,11 @@ def test_service_search_availability_modes_filter_source_missing_results():
         )
         _create_grant(client, headers, kb_id, principal_id=service_principal["id"], release_selection_mode="latest_published")
 
-        missing_path = warehouse_app_path(f"{source_dir}/missing.txt")
+        missing_path = sample_path(f"{source_dir}/missing.txt")
         delete = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source['id']}:scan", headers=headers)
         delete.raise_for_status()
-        from pathlib import Path
-        from knowledge.core.settings import get_settings
 
-        root = Path(get_settings().warehouse_mock_root) / account.address.lower() / missing_path.lstrip("/")
+        root = directory_path(account.address, missing_path)
         root.unlink()
         rescan = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source['id']}:scan", headers=headers)
         rescan.raise_for_status()
@@ -341,7 +340,6 @@ def test_service_search_uses_grant_default_result_view_when_request_omits_it():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Default View KB", "description": "default-view"}).json()["id"]
 
         _source, evidence = _upload_source_and_build_evidence(
@@ -396,7 +394,6 @@ def test_service_search_formal_first_dedupes_formal_evidence_overlap_for_referen
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Dedup KB", "description": "dedup"}).json()["id"]
 
         _source, evidence = _upload_source_and_build_evidence(
@@ -442,7 +439,6 @@ def test_service_search_treats_retained_missing_assets_as_stale():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Retained Missing KB", "description": "retain"}).json()["id"]
 
         source_dir = "library/retained-missing"
@@ -474,11 +470,9 @@ def test_service_search_treats_retained_missing_assets_as_stale():
         )
         _create_grant(client, headers, kb_id, principal_id=principal["id"], release_selection_mode="latest_published")
 
-        missing_path = warehouse_app_path(f"{source_dir}/retained.txt")
-        from pathlib import Path
-        from knowledge.core.settings import get_settings
+        missing_path = sample_path(f"{source_dir}/retained.txt")
 
-        root = Path(get_settings().warehouse_mock_root) / account.address.lower() / missing_path.lstrip("/")
+        root = directory_path(account.address, missing_path)
         root.unlink()
         rescan = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source['id']}:scan", headers=headers)
         rescan.raise_for_status()
@@ -511,7 +505,6 @@ def test_service_search_respects_latest_published_and_pinned_release_selection()
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Grant Release Search KB", "description": "grant-release"}).json()["id"]
 
         _source, evidence = _upload_source_and_build_evidence(

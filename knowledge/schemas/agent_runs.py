@@ -42,6 +42,8 @@ class SpreadsheetAnalysisConstraints(BaseModel):
 
 
 class AgentRunCreateRequest(BaseModel):
+    kb_id: int | None = Field(default=None, gt=0)
+    warehouse_authorization_id: str | None = Field(default=None, min_length=8, max_length=64)
     session_id: str = ""
     external_id: str | None = None
     run_type: str = "research"

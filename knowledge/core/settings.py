@@ -107,16 +107,8 @@ class Settings(BaseSettings):
 
     ontology_identity_enabled: bool = True
 
-    # Deprecated compatibility switch. Production uses the standard object
-    # storage gateway below; keep this only for legacy tests/transitional setups.
-    warehouse_gateway_mode: str = ""
-    warehouse_base_url: str = "https://webdav.yeying.pub"
-    warehouse_webdav_prefix: str = "/dav"
-    object_storage_endpoint: str = "http://127.0.0.1:6066"
-    object_storage_region: str = "us-east-1"
-    warehouse_app_id: str = "knowledge.yeying.pub"
-    warehouse_apps_prefix: str = "/apps"
-    warehouse_mock_root: str = str(_PROJECT_ROOT / ".mock_warehouse")
+    # Warehouse Web, API and Tool requests share one origin.
+    warehouse_base_url: str = "https://warehouse.example"
     token_encryption_secret: str = ""
 
     vector_store_mode: str = "db"
@@ -287,8 +279,6 @@ def validate_runtime_settings(settings: Settings, *, token_secret_explicit: bool
         problems.append("debug must be false")
     if settings.model_provider_mode == "mock":
         problems.append("model_provider_mode must not be 'mock'; connect a real model gateway")
-    if settings.warehouse_gateway_mode == "mock":
-        problems.append("warehouse_gateway_mode must not be 'mock'; use real object storage")
     if settings.kdg_mode not in ("disabled", "mock", "live"):
         problems.append("kdg_mode must be one of disabled / mock / live")
     if settings.kdg_mode == "mock":

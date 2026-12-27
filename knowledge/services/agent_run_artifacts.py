@@ -7,7 +7,7 @@ from pathlib import PurePath
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from knowledge.adapters.warehouse_assets import build_warehouse_asset_store
+from knowledge.adapters.warehouse_tool import build_warehouse_asset_store
 from knowledge.models import AgentRun, AgentRunArtifact, ServicePrincipal
 from knowledge.models.entities import AGENT_ARTIFACT_STATUSES
 from knowledge.services.agent_runs import AgentRunService
@@ -25,7 +25,7 @@ class AgentRunArtifactService:
     ) -> None:
         self.run_service = run_service or AgentRunService()
         self.warehouse_access_service = warehouse_access_service or WarehouseAccessService()
-        self.asset_store = build_warehouse_asset_store(self.warehouse_access_service.warehouse_gateway)
+        self.asset_store = build_warehouse_asset_store()
 
     def upload(
         self,

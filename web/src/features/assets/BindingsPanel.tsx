@@ -22,7 +22,7 @@ export function BindingsPanel({ kbId, onTaskCreated }: { kbId: number; onTaskCre
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const rows = bindings.data ?? [];
   const readableIds = new Set(grants.data?.filter(canReadDirectory).map((grant) => grant.id));
-  const canRead = (binding: Binding) => !binding.warehouse_authorization_id || readableIds.has(binding.warehouse_authorization_id);
+  const canRead = (binding: Binding) => !!binding.warehouse_authorization_id && readableIds.has(binding.warehouse_authorization_id);
   const enabledIds = rows.filter((binding) => binding.enabled && canRead(binding)).map((binding) => binding.id);
 
   async function submitTask(type: TaskType, bindingIds: number[], justBound = false) {

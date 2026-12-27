@@ -106,3 +106,53 @@ def test_export_uses_safe_paths_and_private_file_permissions(tmp_path: Path):
     assert output.stat().st_mode & 0o077 == 0
     assert all(file.stat().st_mode & 0o077 == 0 for file in output.rglob("*" ) if file.is_file())
     assert all(".." not in Path(item["path"]).parts for item in json.loads((output / "manifest.json").read_text())["files"])
+
+def test_upload_selects_a_single_archive_and_preserves_month(tmp_path, monkeypatch):
+    from argparse import Namespace
+
+    import pytest
+
+    from scripts import knowledge_session_migration as migration
+
+    codex = tmp_path / "test.sqlite"
+    _create_codex_fixture(codex)
+    bundle = tmp_path / "bundle"
+    manifest = export_bundle(bundle, codex, tmp_path / "empty")
+    month = "/".join(Path(manifest["files"][0]["path"]).parts[2:-1])
+    monkeypatch.setattr(migration, "read_api_key", lambda _: "test")
+    args = Namespace(bundle=bundle, base_url="https://knowledge.example", key_file=None, kb_id=7,
+                     authorization_id=None, session_root=None)
+    directories = []
+    uploads = []
+    bindings = []
+
+    def send(self, method, path, **kwargs):
+        if path.endswith("/whoami"):
+            return {}
+        if path.endswith("/directories"):
+            return directories
+        if path.endswith("/sessions:upload"):
+            uploads.append(kwargs["body"])
+            return {}
+        if path.endswith("/bindings"):
+            bindings.append(json.loads(kwargs["body"]))
+            return {"id": 11}
+        assert path.endswith("/tasks:importfrombindings")
+        assert json.loads(kwargs["body"]) == {"binding_ids": [11]}
+        return {"id": 12}
+
+    monkeypatch.setattr(migration.KnowledgeApi, "request", send)
+    with pytest.raises(RuntimeError, match="--kb-id 7"):
+        migration.upload_bundle(args)
+    directory = {"warehouse_authorization_id": "wauth_test", "session_root": "/personal/demo/agent-sessions/7"}
+    directories.extend([directory, {**directory, "session_root": "/services/team/agent-sessions/7"}])
+    with pytest.raises(RuntimeError, match="--session-root"):
+        migration.upload_bundle(args)
+    assert not uploads
+    directories.pop()
+    assert migration.upload_bundle(args) == 0
+    assert len(uploads) == 1
+    assert b'name="warehouse_authorization_id"\r\n\r\nwauth_test' in uploads[0]
+    assert f"/personal/demo/agent-sessions/7/codex/{month}".encode() in uploads[0]
+    assert bindings == [{"source_path": directory["session_root"], "scope_type": "directory",
+                         "warehouse_authorization_id": "wauth_test"}]

@@ -29,51 +29,24 @@ AssetStorePort
 
 资产端口返回稳定错误码：`not_found`、`permission_denied`、`conflict`、`version_conflict`、`quota_or_rate_limited`、`too_large`、`integrity_error`、`unavailable`、`invalid_request` 和 `upstream_error`。重试策略由 Knowledge 按错误码决定。
 
-## 当前兼容实现
+## 当前实现
 
-阶段一已引入 `AssetReference`、`AssetAccessContext`、`AssetStorePort`、`AssetStoreError` 和 `LegacyWarehouseAssetStore`。兼容 adapter 仍委托现有 S3/WebDAV `WarehouseGateway`；它没有提供不可变版本、Range、低成本 stat 或大对象上传会话，且不支持条件写入。
+Knowledge 的 Warehouse 文件读写统一使用 `WarehouseToolAssetStore`。个人、应用、服务空间均需选择具体目录。所有者登录后为知识库申请权限，Warehouse 通过 Node 应用中心验证应用和回调。每次授权独立保存，多个知识库之间不共享目录授权。
 
-Knowledge 的 Agent Run Artifact、manifest、表格输入读取、Evidence 构建、文档导入和分析产物下载已通过资产端口执行。访问凭证仍由 `WarehouseAccessService` 按现有模式解析；现阶段上下文携带的是兼容凭证，后续替换为 Tool credential 或委托授权。
+- 预览、绑定、导入、扫描和证据构建需要 `asset:read`。
+- 上传、会话迁移、带存储的 Agent Run 和分析需要同时允许 `asset:read` 与 `asset:write`。单文件最大 5 MiB。
+- 每个绑定或来源保存明确的本地授权 ID。导入任务在入队前记录路径及授权，Worker 与重试会再次检查权限。分析输入、产物、清单和下载使用原授权。
+- 授权失效、路径越界、对象过大或 Warehouse 拒绝访问时停止对应操作。移除索引无需访问远端。
+- 未接入存储的研究运行可以仅保存在 Knowledge，清单同步状态为 `skipped`。
 
-浏览和目录枚举仍由现有来源/资产管理路径直接调用 Warehouse gateway。Warehouse source connector 尚未完整实现为通用 `SourceConnectorPort` adapter。
+## 旧部署升级
 
-已核对 [Warehouse 资产 Tool 契约](https://github.com/yeying-community/warehouse/blob/main/docs/integrations/资产Tool契约.md) 与其 OpenAPI：HTTP Tool 调用入口为 `POST /api/v1/public/tools/warehouse/call`，凭证管理由用户登录 JWT 完成，资产调用使用 Bearer JWT 或短期 scoped Tool credential。当前 `warehouse.object.read` 内容上限为 5 MiB，`warehouse.object.put` 写入上限也是 5 MiB；Tool 还没有对外提供大对象上传会话。因此它能先承接 metadata、小对象读写和 manifest，但不能直接替代 Knowledge 当前更大表格输入所依赖的存储读取能力。Tool credential 的用户归属与 Knowledge 钱包身份映射也必须在迁移 AK/SK 前明确。
+升级前备份 PostgreSQL 和 `knowledge.toml`，停止旧 Worker，统一更新 API、Worker 与 Web。升级脚本移除直连存储设置，保留 `warehouse_base_url`、应用身份和现有加密密钥。请勿轮换 `token_encryption_secret`。
 
-## 迁移阶段
+迁移 `20261227_retire_storage` 删除运行库内旧凭证表及绑定的 `credential_id`。存在旧记录时，迁移将表和旧绑定关系隔离到 `knowledge_retired_20261227`，运行时代码不会查询该架构。已有文档、索引、绑定路径和新目录授权保留。需要回滚时恢复升级前的数据库备份，禁止混跑旧版 Worker。
 
-### 阶段一：端口与兼容 adapter
+请从 [目录授权使用说明](Warehouse凭证使用说明.md) 重新绑定缺少授权的路径，在新授权下新建导入任务。旧授权密钥不会在 Warehouse 自动撤销。核实其他使用者、回滚窗口和保留要求后，由管理员在 Warehouse 撤销旧密钥并处理隔离数据。
 
-- 建立统一资产引用、访问上下文和稳定错误码。
-- 把 Run、Evidence 和导入服务的二进制读写移到资产端口。
-- 保持现有数据模型和用户流程，验证行为兼容。
+## 验收
 
-### 阶段二　按知识库授权与 Tool adapter
-
-新接入以「资产与导入 → 绑定 → 连接 Warehouse 目录」为入口。Warehouse 查询 Node 的应用 ID、精确回调和上架状态，每次申请独立保存。Knowledge 通过 PKCE 完成授权，用户可以选择个人、应用和服务空间中的具体目录。此流程不传递两个产品的用户 JWT，不维护逐应用共享 secret。绑定和来源显式引用授权 ID，按授权读取时不回退到旧凭证。
-
-#### 文件和分析任务
-
-- 浏览、预览、上传和表格分析复用同一授权记录。普通导入仅读取，用户明确确认读写授权后才可上传并保存分析结果。
-- 控制台不再登录 Warehouse 获取账户级 Tool 凭证。后台使用授权对应的受限 Tool 调用 `warehouse.object.list/read/put`，单文件读写上限 5 MiB。超限、越界和授权失效均不会切换到应用密钥。
-- 历史绑定、独立服务任务和直接存储 API 仍能通过原有应用存储访问。剩余迁移范围包括大文件读写以及依赖应用凭证的自动化程序。
-
-### 阶段三：来源接入与 Run 输入冻结
-
-- 让 Warehouse 来源实现 `SourceConnectorPort`，把浏览、扫描与内容读取统一到来源端口。
-- 引入稳定 `AssetReference` 序列化，Run 创建时冻结版本、ETag、checksum 和大小。
-- 输入读取使用条件版本或 ETag；对象变化时返回明确冲突。
-
-### 阶段四：凭证退出与大对象能力
-
-- 迁移既有 AK/SK 用户到短时、可撤销、限路径/动作的 Tool credential 或 Run 委托授权。
-- Tool schema 支持 Range/stream、原子分片上传、幂等键、checksum 校验、请求关联及稳定错误码后，再开放大对象分析。
-- 停用旧的 WebDAV/S3 直连和长期 AK/SK 保存路径。
-
-## 验收门槛
-
-1. 业务服务不直接调用 `WarehouseGateway` 的内容读写方法。
-2. 所有上游失败被映射到稳定错误码，且不会把凭证或敏感响应写入日志。
-3. Run 的输入引用可追溯；版本能力缺失时，API 与 manifest 明确呈现过渡语义。
-4. Warehouse Tool 权限由 Warehouse 最终校验，Worker 不持有长期跨 Run 凭证。
-5. 条件读取、Range、原子上传和幂等语义通过真实 Warehouse 契约探针后，才启用对应生产能力。
-6. DB 与对象写入部分失败可观测、可重试、可对账；Warehouse manifest 始终是 Knowledge Run 状态的投影。
+在独立 PostgreSQL 测试库执行 `scripts/test.sh --suite integration` 和 `uv run python scripts/product_acceptance.py --max-accept 0`。后者在本地模拟 Warehouse 和模型。真实环境联验按 [验收清单](../validation/Warehouse目录授权验收.md) 进行。

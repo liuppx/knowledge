@@ -6,7 +6,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from knowledge.models import Source, SourceAsset
-from knowledge.services.asset_inventory import AssetInventoryService, SourcePathMissingError, SourceScopeMismatchError
+from knowledge.services.asset_inventory import (
+    AssetInventoryService,
+    SourcePathMissingError,
+)
 from knowledge.services.source_registry import SourceRegistryService
 from knowledge.utils.time import utc_now
 
@@ -44,10 +47,11 @@ class SourceSyncService:
                 source.scope_type,
                 kb_id=source.kb_id,
                 source_type=source.source_type,
+                warehouse_authorization_id=source.warehouse_authorization_id,
             )
         except SourcePathMissingError:
             return self._mark_source_missing(db, source)
-        except SourceScopeMismatchError:
+        except Exception:
             source.sync_status = "failed"
             db.commit()
             raise

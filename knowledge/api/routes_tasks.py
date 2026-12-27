@@ -1,20 +1,25 @@
 from __future__ import annotations
+
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path
-from sqlalchemy.exc import OperationalError
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from knowledge.api.deps import get_current_wallet
 from knowledge.db.session import get_db
 from knowledge.models import ImportTask, ImportTaskItem, KnowledgeBase, SourceBinding
-from knowledge.schemas.tasks import BindingTaskCreateRequest, TaskCreateRequest, TaskItemRead, TaskResponse
+from knowledge.schemas.tasks import (
+    BindingTaskCreateRequest,
+    TaskCreateRequest,
+    TaskItemRead,
+    TaskResponse,
+)
 from knowledge.services.ingestion import IngestionService
 from knowledge.services.task_queue import TaskQueueService
-from knowledge.services.warehouse_scope import ensure_current_app_path
+from knowledge.services.warehouse_scope import normalize_authorized_path
 from knowledge.utils.time import utc_now
-
 
 router = APIRouter(prefix="/api/v2/public", tags=["ingestion_tasks"])
 ingestion_service = IngestionService()
@@ -102,12 +107,16 @@ def _create_task(
     stats_json: dict | None = None,
 ) -> dict:
     try:
-        scoped_paths = [ensure_current_app_path(path, "source_path") for path in source_paths if str(path or "").strip()]
+        scoped_paths = [normalize_authorized_path(path) for path in source_paths if str(path or "").strip()]
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     normalized_paths = task_queue_service.compress_source_paths(scoped_paths)
     if not normalized_paths:
         raise HTTPException(status_code=400, detail="source_paths cannot be empty")
+    try:
+        stats_json = ingestion_service.task_access(db, wallet_address, kb_id, task_type, normalized_paths, stats_json or {})
+    except ValueError as exc:
+        raise HTTPException(403, str(exc)) from exc
     duplicate, conflict_message = task_queue_service.find_active_duplicate_or_conflict(
         db=db,
         wallet_address=wallet_address,
@@ -116,18 +125,12 @@ def _create_task(
         source_paths=normalized_paths,
     )
     if duplicate is not None:
-        if stats_json:
-            duplicate.stats_json = {**(duplicate.stats_json or {}), **stats_json}
-            db.commit()
-            db.refresh(duplicate)
+        if (duplicate.stats_json or {}).get("path_grants") != stats_json.get("path_grants"):
+            raise HTTPException(409, "An active task uses a different Warehouse authorization")
         return _create_task_response(db, duplicate)
     if conflict_message:
         raise HTTPException(status_code=409, detail=conflict_message)
-    task = ingestion_service.create_task(db, wallet_address, kb_id, task_type, normalized_paths)
-    if stats_json:
-        task.stats_json = {**(task.stats_json or {}), **stats_json}
-        db.commit()
-        db.refresh(task)
+    task = ingestion_service.create_task(db, wallet_address, kb_id, task_type, normalized_paths, stats_json=stats_json)
     return _create_task_response(db, task)
 
 
@@ -156,12 +159,6 @@ def _resolve_binding_paths(
             )
     if not bindings:
         raise HTTPException(status_code=400, detail="no enabled bindings available for knowledge base")
-    missing_credentials = [binding.id for binding in bindings if binding.credential_id is None]
-    if missing_credentials:
-        raise HTTPException(
-            status_code=400,
-            detail=f"selected bindings are missing credentials: {', '.join(str(item) for item in missing_credentials)}",
-        )
     source_paths = task_queue_service.compress_source_paths(
         [binding.source_path for binding in bindings if str(binding.source_path or "").strip()]
     )
@@ -178,7 +175,7 @@ def create_import_task(
     db: Session = Depends(get_db),
 ) -> ImportTask:
     _validate_kb(db, wallet_address, kb_id)
-    stats_json = {"explicit_credential_id": payload.credential_id} if payload.credential_id else None
+    stats_json = {"warehouse_authorization_id": payload.warehouse_authorization_id} if payload.warehouse_authorization_id else None
     return _create_task(db, wallet_address, kb_id, "import", payload.source_paths, stats_json=stats_json)
 
 
@@ -190,7 +187,7 @@ def create_reindex_task(
     db: Session = Depends(get_db),
 ) -> ImportTask:
     _validate_kb(db, wallet_address, kb_id)
-    stats_json = {"explicit_credential_id": payload.credential_id} if payload.credential_id else None
+    stats_json = {"warehouse_authorization_id": payload.warehouse_authorization_id} if payload.warehouse_authorization_id else None
     return _create_task(db, wallet_address, kb_id, "reindex", payload.source_paths, stats_json=stats_json)
 
 
@@ -202,7 +199,7 @@ def create_delete_task(
     db: Session = Depends(get_db),
 ) -> ImportTask:
     _validate_kb(db, wallet_address, kb_id)
-    stats_json = {"explicit_credential_id": payload.credential_id} if payload.credential_id else None
+    stats_json = {"warehouse_authorization_id": payload.warehouse_authorization_id} if payload.warehouse_authorization_id else None
     return _create_task(db, wallet_address, kb_id, "delete", payload.source_paths, stats_json=stats_json)
 
 
@@ -290,13 +287,19 @@ def retry_task(task_id: Annotated[int, Path(alias='taskid')], wallet_address: st
     task = db.get(ImportTask, task_id)
     if task is None or task.owner_wallet_address != wallet_address:
         raise HTTPException(status_code=404, detail="task not found")
+    if task.task_type != "delete" and not (task.stats_json or {}).get("path_grants"):
+        raise HTTPException(409, "历史任务没有目录授权，请重新连接目录并新建任务")
     return _create_task(
         db=db,
         wallet_address=wallet_address,
         kb_id=task.kb_id,
         task_type=task.task_type,
         source_paths=list(task.source_paths),
-        stats_json={"retried_from_task_id": task.id},
+        stats_json={
+            **{key: value for key, value in (task.stats_json or {}).items()
+               if key in {"warehouse_authorization_id", "binding_ids", "created_from", "path_grants"}},
+            "retried_from_task_id": task.id,
+        },
     )
 
 

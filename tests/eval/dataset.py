@@ -66,8 +66,8 @@ DOCS: dict[str, dict] = {
     "console_manual": {
         "file": "控制台操作手册.md",
         "passages": [
-            "控制台操作手册——首次登录后的推荐操作顺序：1) 使用 Passport 登录；2) 连接 warehouse 并配置读凭证；"
-            "3) 创建知识库；4) 从 warehouse 选择目录创建 Source 或绑定，触发导入任务；5) 在文档列表确认文件处理状态；"
+            "控制台操作手册——首次登录后的推荐操作顺序：1) 使用钱包登录；2) 创建知识库；"
+            "3) 连接 Warehouse 目录；4) 从 warehouse 选择目录创建 Source 或绑定，触发导入任务；5) 在文档列表确认文件处理状态；"
             "6) 在检索实验室完成一次可验证的检索。",
             "导入任务失败排查：先在控制台「文档列表」查看文件级处理状态（排队 / 处理中 / 失败）与错误信息，"
             "再进入「任务」页查看导入任务状态并重试；若任务长期停留在排队，需要检查 worker 是否在运行。",
@@ -77,8 +77,8 @@ DOCS: dict[str, dict] = {
     "control_plane_api": {
         "file": "控制面API文档.md",
         "passages": [
-            "控制面 API：创建知识库使用 POST /api/v2/public/knowledge；上传文件先经 GET /api/v2/public/warehouse/uploads 与 warehouse 的 uploads 目录"
-            "（/apps/knowledge.yeying.pub/uploads）完成；创建导入任务使用 POST /api/v2/public/knowledge/{kb_id}/tasks:import，"
+            "控制面 API：创建知识库使用 POST /api/v2/public/knowledge；上传文件使用 POST /api/v2/public/knowledge/{kbid}/warehouse/authorizations/{authorizationid}/files"
+            "（需选定读写目录）完成；创建导入任务使用 POST /api/v2/public/knowledge/{kb_id}/tasks:import，"
             "另有 POST /api/v2/public/knowledge/{kb_id}/tasks:reindex 与 POST /api/v2/public/knowledge/{kb_id}/tasks:delete。",
             "绑定与来源：POST /api/v2/public/knowledge/{kb_id}/bindings 绑定 warehouse 目录，POST /api/v2/public/knowledge/{kb_id}/sources 创建 Source；"
             "基于绑定的任务使用 POST /api/v2/public/knowledge/{kb_id}/tasks:importfrombindings。控制面端点面向 owner，"
@@ -89,7 +89,7 @@ DOCS: dict[str, dict] = {
         "file": "knowledge.openapi.yaml",
         "passages": [
             "openapi/knowledge.openapi.yaml 是接口契约真源：paths 列出 POST /api/v2/public/knowledge（创建知识库）、"
-            "GET /api/v2/public/warehouse/uploads（上传目录）、POST /api/v2/public/knowledge/{kb_id}/tasks:import（创建导入任务）以及 /api/v2/internal/search 系列检索接口。",
+            "POST /api/v2/public/knowledge/{kbid}/warehouse/authorizations/{authorizationid}/files（上传文件）、POST /api/v2/public/knowledge/{kb_id}/tasks:import（创建导入任务）以及 /api/v2/internal/search 系列检索接口。",
         ],
     },
     "system_architecture": {
@@ -115,20 +115,16 @@ DOCS: dict[str, dict] = {
     "warehouse_auth": {
         "file": "Warehouse鉴权与绑定重构说明.md",
         "passages": [
-            "Warehouse 鉴权与绑定重构说明：浏览、上传与绑定使用不同凭证语义，原因是安全边界不同——浏览只需只读授权，"
-            "上传需要写授权且应短期有效，绑定则是把用户的 warehouse 授权与知识库目录关联的长期关系。",
-            "凭证按最小权限原则分离：读凭证泄露仅影响可见性，写凭证泄露可能篡改语料，因此写凭证不作为通用凭证发放，"
-            "仅在上传会话内使用。",
+            "Warehouse 目录授权与绑定的权限边界。浏览和导入只需要读取，上传和表格分析还需要用户勾选写入。"
+            "绑定保存目录授权 ID 和路径，Worker 执行前复核知识库所属用户、目录、有效期和读写范围。",
+            "撤销后不允许换用其他授权，需由用户重新连接目录并更新绑定。",
         ],
     },
     "warehouse_credentials": {
         "file": "Warehouse凭证使用说明.md",
         "passages": [
-            "Warehouse 凭证使用说明：读凭证用于浏览 warehouse 目录和绑定 Source（只读场景），一把读凭证对应一个绑定源或"
-            "一类目录，不要把同一把读凭证复用到无关目录；写凭证用于上传文件到 warehouse（写入场景），单独配置一把 app 级写凭证，"
-            "不要把写凭证当通用读凭证来发放。",
-            "获取凭证：在控制台选择「连接 warehouse 初始化 uploads 读写凭证（推荐）」，或分别填入读凭证与写凭证；"
-            "绑定后即可在创建 Source 时浏览目录。",
+            "Warehouse 目录授权使用说明。只读目录用于浏览、预览、绑定和导入文件，读写目录还可以上传文件、分析表格并保存结果。",
+            "用户从知识库连接 Warehouse 目录，选择具体路径，检查读取和写入权限后确认授权。",
         ],
     },
     "worker_deploy": {
@@ -145,14 +141,14 @@ DOCS: dict[str, dict] = {
 }
 
 QUESTIONS: list[dict] = [
-    {"id": "Q01", "kind": "单文档事实", "query": "knowledge 中读凭证和写凭证分别用于什么场景？", "expected": ["warehouse_credentials"]},
+    {"id": "Q01", "kind": "单文档事实", "query": "Warehouse 的只读目录和读写目录分别适用于哪些场景？", "expected": ["warehouse_credentials"]},
     {"id": "Q02", "kind": "单文档事实", "query": "如何启动常驻 worker，并在需要时扩容到 4 个？", "expected": ["worker_deploy"]},
     {"id": "Q03", "kind": "单文档事实", "query": "Agent Run 的 manifest 包含哪些核心信息？", "expected": ["agent_run"]},
     {"id": "Q04", "kind": "API 定位", "query": "创建知识库、上传文件和创建导入任务分别使用哪些接口？", "expected": ["openapi_spec", "control_plane_api"]},
     {"id": "Q05", "kind": "用户流程", "query": "从第一次登录到完成一次可验证检索，推荐操作顺序是什么？", "expected": ["console_manual", "warehouse_credentials"]},
     {"id": "Q06", "kind": "架构理解", "query": "knowledge 的写路径和读路径分别经过哪些模块？", "expected": ["system_architecture"]},
     {"id": "Q07", "kind": "产品边界", "query": "Bot / Chat 知识库重构明确不做哪些事情？", "expected": ["bot_chat_prd"]},
-    {"id": "Q08", "kind": "权限边界", "query": "为什么 warehouse 浏览、上传和绑定需要使用不同凭证语义？", "expected": ["warehouse_auth", "warehouse_credentials"]},
+    {"id": "Q08", "kind": "权限边界", "query": "Warehouse 目录授权与绑定如何限制浏览、上传和导入的权限？", "expected": ["warehouse_auth", "warehouse_credentials"]},
     {"id": "Q09", "kind": "故障处理", "query": "导入任务失败后，用户应该从哪些页面和状态开始排查？", "expected": ["console_manual", "worker_deploy"]},
     {"id": "Q10", "kind": "跨域关联", "query": "Agent Run artifact 与 RetrievalLog 的职责有什么不同？", "expected": ["agent_run"]},
     {

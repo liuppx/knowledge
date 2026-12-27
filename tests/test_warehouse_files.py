@@ -8,7 +8,7 @@ from knowledge.main import app
 from knowledge.models import AgentRun, WarehouseAuthorization
 from knowledge.services.spreadsheet_analysis import SpreadsheetAnalysisService
 from knowledge.utils.time import utc_now
-from tests.helpers import configure_warehouse_credentials, create_warehouse_grant
+from tests.helpers import create_warehouse_grant
 from tests.test_analysis_runs_api import _login
 
 
@@ -73,7 +73,6 @@ def test_scoped_upload_preview_worker_and_download_use_the_selected_directory(wa
 def test_read_only_grant_can_browse_but_cannot_upload_or_start_analysis(warehouse_files):
     with TestClient(app) as client:
         owner, headers = _login(client)
-        configure_warehouse_credentials(client, headers)
         root = "/apps/knowledge.yeying.pub"
         grant = create_warehouse_grant(owner, scopes=["asset:read"])
         assert client.get(_url(grant) + "/entries", headers=headers, params={"path": root}).status_code == 200
@@ -109,7 +108,6 @@ def test_file_access_rejects_mismatched_scopes_and_oversize_files_before_io(ware
 def test_queued_analysis_never_switches_to_an_account_credential(warehouse_files, change):
     with TestClient(app) as client:
         owner, headers = _login(client)
-        configure_warehouse_credentials(client, headers)
         grant = create_warehouse_grant(owner)
         path = "/apps/knowledge.yeying.pub/sales.csv"
         run = _analysis(client, headers, grant, path).json()

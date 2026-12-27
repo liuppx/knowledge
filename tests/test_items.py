@@ -4,10 +4,13 @@ from eth_account import Account
 from eth_account.messages import encode_defunct
 from fastapi.testclient import TestClient
 
-from tests.helpers import configure_warehouse_credentials
+import pytest
+from tests.helpers import sample_path, create_warehouse_grant, files_url
 
 from knowledge.main import app
-from knowledge.services.warehouse_scope import warehouse_app_path
+
+
+pytestmark = pytest.mark.usefixtures("directory_store")
 
 
 def _login(client: TestClient, account) -> str:
@@ -23,17 +26,18 @@ def _login(client: TestClient, account) -> str:
 
 
 def _create_evidence_ready_source(client: TestClient, headers: dict[str, str], kb_id: int, relative_dir: str, file_name: str, content: bytes) -> tuple[dict, list[dict]]:
+    grant = create_warehouse_grant(kb_id=kb_id)
     upload = client.post(
-        "/api/v2/public/warehouse:upload",
+        files_url(grant),
         headers=headers,
-        data={"target_dir": warehouse_app_path(relative_dir)},
+        data={"target_dir": sample_path(relative_dir)},
         files={"file": (file_name, content, "text/plain")},
     )
     upload.raise_for_status()
     source = client.post(
         f"/api/v2/public/knowledge/{kb_id}/sources",
         headers=headers,
-        json={"source_type": "warehouse", "source_path": warehouse_app_path(relative_dir), "scope_type": "directory"},
+        json={"warehouse_authorization_id": grant["warehouse_authorization_id"], "source_type": "warehouse", "source_path": sample_path(relative_dir), "scope_type": "directory"},
     )
     source.raise_for_status()
     scan = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source.json()['id']}:scan", headers=headers)
@@ -50,7 +54,6 @@ def test_candidate_generation_from_source_and_accept_to_formal_item():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Candidate KB", "description": "candidate"}).json()["id"]
 
         def workflow():
@@ -121,7 +124,6 @@ def test_manual_item_create_records_manual_provenance_and_evidence_links():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Manual KB", "description": "manual"}).json()["id"]
 
         _source, evidence = _create_evidence_ready_source(
@@ -160,8 +162,8 @@ def test_manual_item_update_creates_new_revision_and_keeps_multiple_evidence_lin
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Revision KB", "description": "revisions"}).json()["id"]
+        grant = create_warehouse_grant(kb_id=kb_id)
 
         source, evidence = _create_evidence_ready_source(
             client,
@@ -172,9 +174,9 @@ def test_manual_item_update_creates_new_revision_and_keeps_multiple_evidence_lin
             b"1. Open release page\n2. Verify published snapshot",
         )
         extra_upload = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=headers,
-            data={"target_dir": warehouse_app_path("library/revision-source")},
+            data={"target_dir": sample_path("library/revision-source")},
             files={"file": ("note.txt", b"Rule: Never read workspace by default.", "text/plain")},
         )
         extra_upload.raise_for_status()
@@ -232,7 +234,6 @@ def test_invalid_manual_item_payload_returns_structured_contract_error():
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
         kb_id = client.post("/api/v2/public/knowledge", headers=headers, json={"name": "Invalid Contract KB", "description": "invalid"}).json()["id"]
 
         created = client.post(
@@ -257,7 +258,6 @@ def test_candidate_generation_respects_kb_ownership():
     with TestClient(app) as client:
         owner_token = _login(client, owner)
         owner_headers = {"Authorization": f"Bearer {owner_token}"}
-        configure_warehouse_credentials(client, owner_headers)
         kb_id = client.post("/api/v2/public/knowledge", headers=owner_headers, json={"name": "Owned KB", "description": "owned"}).json()["id"]
 
         source, evidence = _create_evidence_ready_source(

@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 import io
 import json
-from pathlib import Path
 from zipfile import ZipFile
 
 from eth_account import Account
@@ -12,12 +11,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from knowledge.main import app
-from knowledge.core.settings import get_settings
 from knowledge.db.session import session_scope
 from knowledge.models import AgentRunStep
 from knowledge.services.spreadsheet_analysis import SpreadsheetAnalysisService
 from knowledge.workers.runner import Worker
-from tests.helpers import configure_warehouse_credentials, create_warehouse_grant
+import pytest
+from tests.helpers import create_warehouse_grant, files_url, directory_path, grant_service_storage
+
+
+pytestmark = pytest.mark.usefixtures("directory_store")
 
 
 def login(client: TestClient, account) -> dict[str, str]:
@@ -46,10 +48,11 @@ def test_agent_run_lifecycle_is_idempotent_and_terminal():
     with TestClient(app) as client:
         account = Account.create()
         owner_headers = login(client, account)
-        configure_warehouse_credentials(client, owner_headers)
-        _, api_key = create_principal(client, owner_headers, "community-chat")
+        principal, api_key = create_principal(client, owner_headers, "community-chat")
+        grant = grant_service_storage(account.address, principal["id"])
         service_headers = {"X-Service-Api-Key": api_key}
         create_payload = {
+            **grant,
             "session_id": "chat-session-1",
             "external_id": "chat-session-1:message-42",
             "run_type": "research",
@@ -63,9 +66,7 @@ def test_agent_run_lifecycle_is_idempotent_and_terminal():
         assert run["warehouse_run_path"].endswith(f"/runs/{run['id']}")
         assert run["manifest_sync_status"] == "synced"
         manifest_path = (
-            Path(get_settings().warehouse_mock_root)
-            / account.address.lower()
-            / run["warehouse_run_path"].lstrip("/")
+            directory_path(account.address, run["warehouse_run_path"])
             / "manifest.json"
         )
         assert manifest_path.exists()
@@ -154,7 +155,7 @@ def test_agent_run_context_rejects_ungranted_knowledge_reference_and_owner_can_r
         )
         assert created.status_code == 200
         run = created.json()
-        assert run["manifest_sync_status"] == "failed"
+        assert run["manifest_sync_status"] == "skipped"
 
         denied = client.put(
             f"/api/v2/internal/agents/runs/{run['id']}/context",
@@ -163,32 +164,32 @@ def test_agent_run_context_rejects_ungranted_knowledge_reference_and_owner_can_r
         )
         assert denied.status_code == 409
 
-        configure_warehouse_credentials(client, owner_headers)
         retried = client.post(f"/api/v2/internal/agents/runs/{run['id']}/manifest:retry", headers=owner_headers)
         assert retried.status_code == 200
-        assert retried.json()["manifest_sync_status"] == "synced"
+        assert retried.json()["manifest_sync_status"] == "skipped"
 
 
 def test_spreadsheet_analysis_run_is_processed_by_worker():
     with TestClient(app) as client:
         account = Account.create()
         owner_headers = login(client, account)
-        configure_warehouse_credentials(client, owner_headers)
-        _, api_key = create_principal(client, owner_headers, "community-chat-spreadsheet")
+        principal, api_key = create_principal(client, owner_headers, "community-chat-spreadsheet")
+        grant = grant_service_storage(account.address, principal["id"])
         service_headers = {"X-Service-Api-Key": api_key}
         csv_content = b"region,amount,active\neast,42,true\nwest,18,false\neast,,true\n"
         upload = client.post(
-            "/api/v2/public/warehouse:upload",
+            files_url(grant),
             headers=owner_headers,
             data={"target_dir": "/apps/knowledge.yeying.pub/uploads"},
             files={"file": ("sales.csv", csv_content, "text/csv")},
         )
-        assert upload.status_code == 200
+        assert upload.status_code == 201
         source_path = upload.json()["warehouse_path"]
         created = client.post(
             "/api/v2/internal/agents/runs",
             headers=service_headers,
             json={
+                **grant,
                 "session_id": "chat-session-csv",
                 "external_id": "chat-session-csv:message-1",
                 "run_type": "spreadsheet_analysis",
@@ -274,9 +275,7 @@ def test_spreadsheet_analysis_run_is_processed_by_worker():
         }
         profile_artifact = next(item for item in artifacts if item["artifact_key"] == "profile")
         profile_path = (
-            Path(get_settings().warehouse_mock_root)
-            / account.address.lower()
-            / profile_artifact["warehouse_path"].lstrip("/")
+            directory_path(account.address, profile_artifact["warehouse_path"])
         )
         profile = json.loads(profile_path.read_text())
         assert profile["format"] == "csv"
@@ -286,9 +285,7 @@ def test_spreadsheet_analysis_run_is_processed_by_worker():
         assert profile["analysis"] == {"mode": "group_aggregate", "resultRowCount": 2}
         result_artifact = next(item for item in artifacts if item["artifact_key"] == "result")
         result_path = (
-            Path(get_settings().warehouse_mock_root)
-            / account.address.lower()
-            / result_artifact["warehouse_path"].lstrip("/")
+            directory_path(account.address, result_artifact["warehouse_path"])
         )
         result_text = result_path.read_text(encoding="utf-8-sig")
         assert result_text.splitlines() == ["region,total_amount", "east,42", "west,18"]
@@ -296,15 +293,11 @@ def test_spreadsheet_analysis_run_is_processed_by_worker():
         assert xlsx_artifact["content_type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         chart_artifact = next(item for item in artifacts if item["artifact_key"] == "chart")
         chart_path = (
-            Path(get_settings().warehouse_mock_root)
-            / account.address.lower()
-            / chart_artifact["warehouse_path"].lstrip("/")
+            directory_path(account.address, chart_artifact["warehouse_path"])
         )
         assert chart_path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
         manifest_path = (
-            Path(get_settings().warehouse_mock_root)
-            / account.address.lower()
-            / completed.json()["warehouse_run_path"].lstrip("/")
+            directory_path(account.address, completed.json()["warehouse_run_path"])
             / "manifest.json"
         )
         manifest = json.loads(manifest_path.read_text())

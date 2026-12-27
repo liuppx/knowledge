@@ -1,19 +1,23 @@
 from __future__ import annotations
+
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path
-import httpx
 from sqlalchemy.orm import Session
 
 from knowledge.api.deps import get_current_wallet
 from knowledge.db.session import get_db
+from knowledge.ports.storage import AssetStoreError
 from knowledge.schemas.future_domain import SourceCreateRequest, SourceRead
-from knowledge.schemas.sources import SourceScanResponse, SourceScanStatsResponse, SourceUpdateRequest
+from knowledge.schemas.sources import (
+    SourceScanResponse,
+    SourceScanStatsResponse,
+    SourceUpdateRequest,
+)
 from knowledge.services.asset_inventory import SourceScopeMismatchError
 from knowledge.services.source_registry import SourceRegistryService
 from knowledge.services.source_sync import SourceSyncService
 from knowledge.utils.time import utc_now
-
 
 router = APIRouter(prefix="/api/v2/public/knowledge", tags=["sources"])
 source_registry_service = SourceRegistryService()
@@ -106,8 +110,8 @@ def scan_source(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except SourceScopeMismatchError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except httpx.HTTPStatusError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except AssetStoreError as exc:
+        raise HTTPException(403 if exc.code == "permission_denied" else 503, "请检查 Warehouse 目录授权或稍后重试") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return SourceScanResponse(

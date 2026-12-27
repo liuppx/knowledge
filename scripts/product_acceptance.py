@@ -1,10 +1,10 @@
 """Product acceptance run for docs/validation/产品验证知识库.md §5/§6 using the real documents.
 
 Drives the real HTTP surface (in-process ASGI by default, or --base-url for a
-running server) through the whole product loop with the mock Warehouse gateway
+running server) through the whole product loop with a test Warehouse Tool in-process
 and mock model provider:
 
-  login → warehouse credentials → KB → upload 11 docs → bind → import task →
+  login → KB → directory authorization → upload docs → bind → import task →
   documents visible → source scan → evidence → candidates → accept → items with
   evidence links → publish → search-lab Q01–Q12 → service principal + grant →
   /api/v2/internal/search as a consumer → second-KB isolation check
@@ -25,7 +25,9 @@ import os
 import sys
 import tempfile
 import time
+from contextlib import ExitStack
 from pathlib import Path
+from uuid import uuid4
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -60,14 +62,15 @@ def _configure_config(args: argparse.Namespace) -> None:
 
     _acceptance_config_tempdir = tempfile.TemporaryDirectory(prefix="knowledge-acceptance-")
     config_root = Path(_acceptance_config_tempdir.name)
-    mock_root = Path("/tmp/knowledge_acceptance/mock_warehouse")
     (config_root / "knowledge.toml").write_text(
         "[application]\n"
         f"database_url = {json.dumps(args.database_url)}\n"
         'app_env = "development"\n'
+        'public_api_rate_limit_per_minute = 5000\n'
+        'identity_app_id = "knowledge-acceptance"\n'
         "[warehouse]\n"
-        'warehouse_gateway_mode = "mock"\n'
-        f"warehouse_mock_root = {json.dumps(str(mock_root))}\n"
+        'warehouse_base_url = "https://warehouse.example"\n'
+
         "[vector_store]\n"
         'vector_store_mode = "db"\n'
         "[model]\n"
@@ -81,7 +84,8 @@ def _configure_config(args: argparse.Namespace) -> None:
 class Client:
     """Thin wrapper so the same steps run in-process or against a live server."""
 
-    def __init__(self, base_url: str | None) -> None:
+    def __init__(self, base_url: str | None, resources: ExitStack) -> None:
+        self.resources = resources
         if base_url:
             import httpx
 
@@ -91,13 +95,16 @@ class Client:
 
             from knowledge.main import app
 
-            self._client = TestClient(app)
-            self._client.__enter__()
-        self.in_process = base_url is None
+            self._client = TestClient(app, base_url="https://knowledge.example")
+        resources.enter_context(self._client)
+        self.in_process = not base_url
         self.headers: dict[str, str] = {}
 
     def request(self, method: str, path: str, *, expect: int | tuple[int, ...] = 200, headers: dict | None = None, **kwargs):
         response = self._client.request(method, path, headers={**self.headers, **(headers or {})}, **kwargs)
+        if response.status_code == 429 and not self.in_process:
+            time.sleep(61)
+            response = self._client.request(method, path, headers={**self.headers, **(headers or {})}, **kwargs)
         allowed = expect if isinstance(expect, tuple) else (expect,)
         if response.status_code not in allowed:
             raise RuntimeError(f"{method} {path} -> {response.status_code}: {response.text[:400]}")
@@ -173,28 +180,94 @@ def spread_candidates(candidates: list[dict], limit: int) -> list[dict]:
     return selected
 
 
+def authorize_directory(client: Client, kb_id: int) -> dict:
+    endpoint = f"/api/v2/public/knowledge/{kb_id}/warehouse/authorizations"
+    scopes = ["asset:read", "asset:write"]
+    state = {}
+    if client.in_process:
+        from datetime import timedelta
+
+        import httpx
+
+        from knowledge.adapters.warehouse_tool import WarehouseToolAssetStore
+        from knowledge.api.routes_warehouse_authorizations import authorization_service
+        from knowledge.utils.time import utc_now
+        from tests import helpers
+
+        key = uuid4().hex
+        grant_id = "war_" + key
+        request_id = "wri_" + key
+        expires = (utc_now() + timedelta(hours=23)).isoformat() + "Z"
+
+        def respond(request):
+            if request.url.path.endswith("/integrations/authorizations"):
+                state.update(json.loads(request.content))
+                return httpx.Response(201, json={
+                    "id": grant_id, "requestId": request_id,
+                    "authorizationUrl": "https://warehouse.example/authorize?requestid=" + request_id,
+                    "expiresAt": (utc_now() + timedelta(minutes=10)).isoformat() + "Z", "maxExpiresAt": expires,
+                })
+            if request.url.path.endswith("/integrations/codes:exchange"):
+                return httpx.Response(200, json={
+                    "authorizationId": grant_id, "credentialId": "wt_" + key, "secret": uuid4().hex,
+                    "scopes": scopes, "pathPrefixes": ["/personal/acceptance"], "expiresAt": expires,
+                })
+            if request.url.path.endswith(f"/clients/authorizations/{grant_id}:revoke"):
+                return httpx.Response(200, json={"id": grant_id, "status": "revoked"})
+            raise AssertionError(request.url.path)
+
+        from unittest.mock import patch
+
+        http = client.resources.enter_context(httpx.Client(transport=httpx.MockTransport(respond)))
+        client.resources.enter_context(patch.object(authorization_service, "client", http))
+        client.resources.enter_context(patch.object(helpers, "store_root", Path(_acceptance_config_tempdir.name) / "assets"))
+        client.resources.enter_context(patch.object(WarehouseToolAssetStore, "_call", helpers.directory_call))
+
+    pending = client.post(endpoint, headers={"Idempotency-Key": uuid4().hex}, expect=201,
+                          json={"scopes": scopes, "expires_in": 86400})
+    if client.in_process:
+        client.post("/api/v2/public/warehouse/authorizations:complete", headers={"Idempotency-Key": uuid4().hex},
+                    json={"state": state["state"], "authorization_code": "acceptance"})
+    else:
+        print("请在已登录的测试浏览器中打开下列链接，为验收知识库选择一个专用读写目录。", flush=True)
+        print(pending["authorization_url"], flush=True)
+    for _ in range(120):
+        item = client.get(f"{endpoint}/{pending['id']}")
+        if item["status"] == "active":
+            if not set(scopes).issubset(item["scopes"]) or len(item["path_prefixes"]) != 1:
+                raise RuntimeError("验收需要一个专用读写目录")
+            return item
+        if item["status"] != "pending":
+            break
+        time.sleep(2)
+    raise RuntimeError(f"知识库 {kb_id} 未完成目录授权")
+
+
 def run(args: argparse.Namespace) -> int:
+    with ExitStack() as resources:
+        return run_acceptance(args, resources)
+
+
+def run_acceptance(args: argparse.Namespace, resources: ExitStack) -> int:
     _configure_config(args)
-    from knowledge.core.settings import get_settings
-    from knowledge.services.warehouse_scope import warehouse_app_path
     from tests.eval.dataset import DOCS, QUESTIONS
 
     report = Report()
-    client = Client(args.base_url)
+    client = Client(args.base_url, resources)
     started = time.time()
 
     report.section("环境")
-    wallet = login(client)
-    report.line(f"- 钱包：`{wallet}`")
-    configured = get_settings()
-    report.line(f"- 模式：{'live ' + args.base_url if args.base_url else 'in-process (TestClient)'} · warehouse={configured.warehouse_gateway_mode} · model={configured.model_provider_mode}")
+    if client.in_process:
+        login(client)
+        report.line("- 本地 TestClient、PostgreSQL 和 Worker，模拟 Warehouse 授权与 Tool，使用测试模型。")
+    else:
+        from getpass import getpass
 
-    # Warehouse credentials (mock gateway accepts any key pair).
-    root = warehouse_app_path("")
-    write = client.post("/api/v2/public/warehouse/credentials/write", json={"key_id": "ak_acceptance_write", "key_secret": "sk_w", "root_path": root})
-    read = client.post("/api/v2/public/warehouse/credentials/read", json={"key_id": "ak_acceptance_read", "key_secret": "sk_r", "root_path": root})
-    status = client.get("/api/v2/public/warehouse/status")
-    report.check("Warehouse 凭证就绪", bool(status["credentials_ready"]), f"write #{write['id']}, read #{read['id']}")
+        from knowledge.core.origins import normalize_origin
+
+        normalize_origin(args.base_url)
+        client.headers = {"Authorization": "Bearer " + getpass("测试账户临时访问令牌（仅本次验收） ")}
+        report.line(f"- 联机验收 {args.base_url}")
 
     # KB.
     kb = client.post("/api/v2/public/knowledge", json={"name": "Knowledge Product Handbook", "description": "产品验证知识库（验收运行）"})
@@ -203,15 +276,18 @@ def run(args: argparse.Namespace) -> int:
 
     # Upload the acceptance corpus.
     report.section("§6.1/§6.2 导入与文档可见")
-    target_dir = warehouse_app_path(CORPUS_DIR_NAME)
+    directory = authorize_directory(client, kb_id)
+    grant_id = directory["id"]
+    report.check("知识库读写目录授权已生效", directory["status"] == "active")
+    target_dir = f"{directory['path_prefixes'][0].rstrip('/')}/{CORPUS_DIR_NAME}-{kb_id}"
     uploaded = 0
     for name in CORPUS_FILES:
         content = (REPO_ROOT / "docs" / name).read_bytes()
-        client.post("/api/v2/public/warehouse:upload", data={"target_dir": target_dir}, files={"file": (Path(name).name, content, "text/markdown")})
+        client.post(f"/api/v2/public/knowledge/{kb_id}/warehouse/authorizations/{grant_id}/files", expect=201, data={"target_dir": target_dir}, files={"file": (Path(name).name, content, "text/markdown")})
         uploaded += 1
     report.check(f"{len(CORPUS_FILES)} 篇文档上传成功", uploaded == len(CORPUS_FILES), f"{uploaded}/{len(CORPUS_FILES)} → {target_dir}")
 
-    binding = client.post(f"/api/v2/public/knowledge/{kb_id}/bindings", json={"source_path": target_dir, "scope_type": "directory", "credential_id": read["id"]})
+    binding = client.post(f"/api/v2/public/knowledge/{kb_id}/bindings", json={"source_path": target_dir, "scope_type": "directory", "warehouse_authorization_id": grant_id})
     task = client.post(f"/api/v2/public/knowledge/{kb_id}/tasks:importfrombindings", json={"binding_ids": [binding["id"]]})
     task = wait_task(client, task["id"], report)
     items = client.get(f"/api/v2/public/tasks/{task['id']}/items")
@@ -226,7 +302,7 @@ def run(args: argparse.Namespace) -> int:
 
     # Evidence → candidates → items.
     report.section("知识生产：Evidence → 候选 → 正式知识项")
-    source = client.post(f"/api/v2/public/knowledge/{kb_id}/sources", json={"source_type": "warehouse", "source_path": target_dir, "scope_type": "directory"})
+    source = client.post(f"/api/v2/public/knowledge/{kb_id}/sources", json={"warehouse_authorization_id": grant_id, "source_type": "warehouse", "source_path": target_dir, "scope_type": "directory"})
     scan = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source['id']}:scan")
     build = client.post(f"/api/v2/public/knowledge/{kb_id}/sources/{source['id']}:buildevidence")
     evidence = client.get(f"/api/v2/public/knowledge/{kb_id}/evidence", params={"source_id": source["id"]})
@@ -290,7 +366,7 @@ def run(args: argparse.Namespace) -> int:
 
     # Consumer path: principal + grant + /api/v2/internal/search.
     report.section("消费方契约：Service Principal → Grant → /api/v2/internal/search")
-    principal = client.post("/api/v2/public/service/principals", json={"service_id": "acceptance.chat", "display_name": "Acceptance Chat", "identity_type": "api_key"})
+    principal = client.post("/api/v2/public/service/principals", json={"service_id": "acceptance.chat." + uuid4().hex, "display_name": "Acceptance Chat", "identity_type": "api_key"})
     grant = client.post(f"/api/v2/public/knowledge/{kb_id}/grants", json={"service_principal_id": principal["principal"]["id"], "release_selection_mode": "latest_published", "default_result_mode": "referenced"})
     service_headers = {"X-Service-Api-Key": principal["api_key"]}
     service = client.request("POST", "/api/v2/internal/search", headers=service_headers, json={"kb_id": kb_id, "query": QUESTIONS[0]["query"], "top_k": 5}, expect=(200, 401, 403))
@@ -306,7 +382,15 @@ def run(args: argparse.Namespace) -> int:
     isolated = not other_docs and not other_items and not other_search["formal_first"]["hits"]
     report.check("空知识库看不到另一个知识库的数据", isolated, f"docs={len(other_docs)} items={len(other_items)} hits={len(other_search['formal_first']['hits'])}")
     client.request("DELETE", f"/api/v2/public/knowledge/{other['id']}")
+    client.request("PATCH", f"/api/v2/public/service/principals/{principal['principal']['id']}",
+                   json={"principal_status": "revoked"})
     if not args.keep:
+        client.post(f"/api/v2/public/knowledge/{kb_id}/warehouse/authorizations/{grant_id}:revoke")
+        denied = client.post(f"/api/v2/public/knowledge/{kb_id}/tasks:importfrombindings",
+                             json={"binding_ids": [binding["id"]]}, expect=403)
+        if not denied.get("code"):
+            raise RuntimeError("Expected a structured error after revocation")
+        report.line("- 已撤销验收目录授权，再次导入返回 403。")
         client.request("DELETE", f"/api/v2/public/knowledge/{kb_id}")
 
     # Summary.
@@ -321,7 +405,7 @@ def run(args: argparse.Namespace) -> int:
         "| --- | --- | --- |",
     ] + [f"| {name} | {'✅' if ok else '❌'} | {detail} |" for name, ok, detail in report.checks]
     text = "\n".join(header + report.lines) + "\n"
-    out = REPO_ROOT / ".eval" / "acceptance_report.md"
+    out = args.report
     out.parent.mkdir(exist_ok=True)
     out.write_text(text, encoding="utf-8")
     print(text)
@@ -333,9 +417,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base-url", default="", help="run against a live server instead of in-process")
     parser.add_argument("--database-url", default=os.environ.get("TEST_DATABASE_URL", "postgresql://knowledge:knowledge@127.0.0.1:5432/knowledge_test?gssencmode=disable"))
+    parser.add_argument("--report", type=Path, default=REPO_ROOT / ".eval" / "acceptance_report.md")
     parser.add_argument("--max-accept", type=int, default=200, help="maximum candidates accepted, 0 accepts all")
     parser.add_argument("--keep", action="store_true", help="keep the acceptance KB instead of deleting it")
-    sys.exit(run(parser.parse_args()))
+    try:
+        sys.exit(run(parser.parse_args()))
+    finally:
+        if _acceptance_config_tempdir is not None:
+            _acceptance_config_tempdir.cleanup()
 
 
 if __name__ == "__main__":

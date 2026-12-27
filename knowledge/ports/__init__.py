@@ -5,10 +5,9 @@ from knowledge.ports.documents import DocumentParserPort
 from knowledge.ports.indexing import IndexBackendPort
 from knowledge.ports.runs import RunExecutorPort
 from knowledge.ports.sources import SourceAssetRef, SourceConnectorPort
-from knowledge.ports.storage import AssetAccessContext, AssetEntry, AssetReference, AssetStoreError, AssetStorePort, ArtifactStorePort
+from knowledge.ports.storage import AssetAccessContext, AssetEntry, AssetReference, AssetStoreError, AssetStorePort
 
 __all__ = [
-    "ArtifactStorePort",
     "AssetAccessContext",
     "AssetEntry",
     "AssetReference",

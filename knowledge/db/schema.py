@@ -17,10 +17,6 @@ TASK_ITEM_COLUMNS: dict[str, str] = {
     "error_type": "VARCHAR(128)",
 }
 
-SOURCE_BINDING_COLUMNS: dict[str, str] = {
-    "credential_id": "INTEGER",
-}
-
 RETRIEVAL_LOG_COLUMNS: dict[str, str] = {
     "agent_run_id": "VARCHAR(64)",
 }
@@ -36,7 +32,6 @@ def ensure_runtime_schema(engine: Engine) -> None:
     with engine.begin() as connection:
         _ensure_columns(connection, inspector, "import_tasks", TASK_COLUMNS)
         _ensure_columns(connection, inspector, "import_task_items", TASK_ITEM_COLUMNS)
-        _ensure_columns(connection, inspector, "source_bindings", SOURCE_BINDING_COLUMNS)
         _ensure_columns(connection, inspector, "retrieval_logs", RETRIEVAL_LOG_COLUMNS)
         _ensure_import_task_column_types(connection, inspector)
         inspector = inspect(connection)

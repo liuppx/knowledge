@@ -5,7 +5,6 @@ from eth_account.messages import encode_defunct
 from fastapi.testclient import TestClient
 
 from knowledge.main import app
-from tests.helpers import configure_warehouse_credentials
 
 
 def _login(client: TestClient, account) -> str:
@@ -43,12 +42,11 @@ def test_legacy_retrieval_and_context_routes_are_removed():
             assert response.status_code == 404, f"{path} should be removed"
 
 
-def test_legacy_warehouse_auth_routes_are_removed_and_new_status_route_exists():
+def test_legacy_warehouse_auth_routes_are_removed_including_account_status():
     account = Account.create()
     with TestClient(app) as client:
         token = _login(client, account)
         headers = {"Authorization": f"Bearer {token}"}
-        configure_warehouse_credentials(client, headers)
 
         removed_requests = [
             ("GET", "/warehouse/auth/status", None),
@@ -73,9 +71,6 @@ def test_legacy_warehouse_auth_routes_are_removed_and_new_status_route_exists():
             response = client.request(method, path, headers=headers, json=body)
             assert response.status_code == 404, f"{path} should be removed"
 
-        status = client.get("/api/v2/public/warehouse/status", headers=headers)
-        assert status.status_code == 200
-        payload = status.json()
-        assert payload["credentials_ready"] is True
-        assert payload["read_credentials_count"] >= 1
-        assert payload["write_credential_id"] is not None
+        assert client.get("/api/v2/public/warehouse/status", headers=headers).status_code == 404
+        paths = app.openapi()["paths"]
+        assert {path for path in paths if path.startswith("/api/v2/public/warehouse")} == {"/api/v2/public/warehouse/authorizations:complete"}

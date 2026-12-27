@@ -1,7 +1,7 @@
 # Local / single-host stack. API and worker share one image (see Dockerfile).
 # Copy knowledge.toml.template to knowledge.toml before starting this stack.
 # Edit knowledge.toml for this network: host=0.0.0.0, port=8002, database_url
-# host=postgres, warehouse_gateway_mode=mock, and mock/local roots under /data.
+# host=postgres, the Warehouse HTTPS origin, and local roots under /data.
 # Set weaviate_url host=weaviate when vector_store_mode=weaviate.
 #   docker compose up --build -d          # postgres + weaviate + api + worker
 #   docker compose up -d --scale worker=3 # more import workers

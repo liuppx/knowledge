@@ -68,8 +68,3 @@ class AssetStorePort(Protocol):
         if_match: str | None = None,
     ) -> AssetReference:
         ...
-
-
-# Kept as an import alias for any in-repository modules that adopted the first
-# artifact-only draft of this port.
-ArtifactStorePort = AssetStorePort

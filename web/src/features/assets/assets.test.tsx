@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { json, mockFetch, type Handler } from "../../test/mockFetch";
+import { json, mockFetch } from "../../test/mockFetch";
 import { loginAs, renderRoutes } from "../../test/render";
 import { AssetsPage } from "./AssetsPage";
 
@@ -33,17 +33,12 @@ const TASK = (id: number, status: string, extra: Record<string, unknown> = {}) =
   ...extra,
 });
 
-const base: Handler[] = [
-  ({ path }) => (path === "/api/v2/public/warehouse/status" ? { wallet_address: "0x", credentials_ready: true, read_credentials_count: 1, current_app_root: "/apps/x", current_app_upload_dir: "/apps/x/uploads" } : undefined),
-];
-
 describe("assets workbench", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("lists tasks with queue descriptions, polls while active and retries failed ones", async () => {
     loginAs();
     const calls = mockFetch([
-      ...base,
       ({ path, method }) => (path === "/api/v2/public/tasks" && method === "GET" ? [TASK(1, "pending"), TASK(2, "failed"), { ...TASK(3, "succeeded"), kb_id: 9 }] : undefined),
       ({ path, method }) => (path === "/api/v2/public/tasks/2:retry" && method === "POST" ? TASK(2, "pending") : undefined),
     ]);
@@ -61,7 +56,7 @@ describe("assets workbench", () => {
 
   it("routes imports to authorized bindings without asking for credentials", async () => {
     loginAs();
-    const calls = mockFetch([...base, ({ path }) => path === "/api/v2/public/tasks" ? [] : undefined]);
+    const calls = mockFetch([({ path }) => path === "/api/v2/public/tasks" ? [] : undefined]);
     renderRoutes(routes, "/knowledge/7/assets?tab=tasks");
     expect(await screen.findByRole("link", { name: "从已授权目录导入" })).toHaveAttribute("href", "/knowledge/7/assets?tab=bindings");
     expect(screen.queryByLabelText("凭证")).toBeNull();
@@ -75,7 +70,6 @@ describe("assets workbench", () => {
       scopes: ["asset:read"], expires_at: "2027-02-01T00:00:00Z",
     };
     const calls = mockFetch([
-      ...base,
       ({ path }) => path === "/api/v2/public/knowledge/7/warehouse/authorizations" ? { items: [scope], next_page_token: null } : undefined,
       ({ path, method, body }) => path === "/api/v2/public/knowledge/7/bindings" ? (method === "GET" ? [] : body) : undefined,
     ]);
@@ -116,13 +110,13 @@ describe("assets workbench", () => {
     }));
   });
 
-  it("toggles a binding and unbinds after confirmation", async () => {
+  it("asks for reconnection on unscoped bindings and still allows disabling and removal", async () => {
     loginAs();
     const calls = mockFetch([
-      ...base,
+      ({ path }) => path.endsWith("/warehouse/authorizations") ? { items: [], next_page_token: null } : undefined,
       ({ path, method }) =>
         path === "/api/v2/public/knowledge/7/bindings" && method === "GET"
-          ? [{ id: 5, kb_id: 7, source_type: "warehouse", source_path: "/apps/x/docs", scope_type: "directory", credential_id: 3, credential_key_id: "AKREAD", enabled: true, sync_status: "synced", document_count: 2, chunk_count: 9, active_task_count: 0 }]
+          ? [{ id: 5, kb_id: 7, source_type: "warehouse", source_path: "/apps/x/docs", scope_type: "directory", warehouse_authorization_id: null, enabled: true, sync_status: "synced", document_count: 2, chunk_count: 9, active_task_count: 0 }]
           : undefined,
       ({ path, method, body }) => (path === "/api/v2/public/knowledge/7/bindings/5" && method === "PATCH" ? { id: 5, kb_id: 7, source_type: "warehouse", source_path: "/apps/x/docs", scope_type: "directory", enabled: (body as { enabled: boolean }).enabled, sync_status: "synced", document_count: 2, chunk_count: 9, active_task_count: 0 } : undefined),
       ({ path, method }) => (path === "/api/v2/public/knowledge/7/bindings/5" && method === "DELETE" ? { ok: true } : undefined),
@@ -131,7 +125,10 @@ describe("assets workbench", () => {
     renderRoutes(routes, "/knowledge/7/assets");
     const user = userEvent.setup();
 
+    expect(await screen.findByText("请重新连接目录")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "导入" })).toBeDisabled();
     await user.click(await screen.findByRole("button", { name: "管理 /apps/x/docs" }));
+    expect(screen.getByRole("button", { name: "重建索引" })).toBeDisabled();
     await user.click(await screen.findByLabelText("启用 /apps/x/docs"));
     await waitFor(() => expect(calls.find((call) => call.method === "PATCH")?.body).toEqual({ enabled: false }));
 
@@ -143,7 +140,6 @@ describe("assets workbench", () => {
   it("shows documents with processing status and deletes an index after confirmation", async () => {
     loginAs();
     const calls = mockFetch([
-      ...base,
       ({ path, method }) =>
         path === "/api/v2/public/knowledge/7/documents" && method === "GET"
           ? [{ id: 21, source_path: "/apps/x/uploads/a.md", source_file_name: "a.md", file_type: "markdown", source_kind: "warehouse", parse_status: "parsed", chunk_count: 4, last_indexed_at: "2026-01-02T00:00:00" }]

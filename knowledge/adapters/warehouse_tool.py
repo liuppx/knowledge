@@ -201,3 +201,9 @@ class WarehouseToolAssetStore:
             413: "too_large",
             429: "quota_or_rate_limited",
         }.get(status, "unavailable" if status >= 500 else "upstream_error")
+
+
+def build_warehouse_asset_store() -> WarehouseToolAssetStore:
+    from knowledge.core.settings import get_settings
+
+    return WarehouseToolAssetStore(get_settings().warehouse_base_url)

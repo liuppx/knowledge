@@ -7,7 +7,9 @@ from pydantic import BaseModel, Field
 
 class TaskCreateRequest(BaseModel):
     source_paths: list[str]
-    credential_id: int | None = None
+    warehouse_authorization_id: str | None = Field(default=None, min_length=8, max_length=64)
+
+    model_config = {"extra": "forbid"}
 
 
 class BindingTaskCreateRequest(BaseModel):
