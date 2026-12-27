@@ -11,8 +11,7 @@ async function warehouseLogin(baseUrl: string, expectedWallet: string): Promise<
   const provider = await getProvider({ preferYeYing: true, timeoutMs: 3000 });
   if (!provider) throw new Error("未检测到可用钱包。");
   const result = await loginWithWalletIdentity({
-    baseUrl: `${baseUrl.replace(/\/+$/, "")}/api/v2/public/auth`,
-    scopes: ["identity.basic", "identity.wallet", "identity.username", "identity.email"],
+    baseUrl: `${baseUrl.replace(/\/+$/, "")}/api/v1/public/auth`,
     provider,
     credentials: "include",
     storeToken: false,

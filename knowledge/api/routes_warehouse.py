@@ -21,9 +21,6 @@ from knowledge.schemas.warehouse import (
     SourceBindingUpdateRequest,
     UploadResponse,
     WarehouseBrowseResponse,
-    WarehouseBootstrapChallengeResponse,
-    WarehouseBootstrapInitializeRequest,
-    WarehouseBootstrapInitializeResponse,
     WarehouseCredentialCreateRequest,
     WarehouseCredentialRevealResponse,
     WarehouseCredentialSummary,
@@ -39,7 +36,6 @@ from knowledge.services.document_parsing import build_document_parser
 from knowledge.services.filetypes import infer_file_type
 from knowledge.services.warehouse import build_warehouse_gateway
 from knowledge.services.warehouse_access import WarehouseAccessService
-from knowledge.services.warehouse_bootstrap import WarehouseBootstrapError, WarehouseBootstrapService
 from knowledge.services.warehouse_scope import authorized_path_root, ensure_current_app_path, normalize_authorized_path, warehouse_app_id, warehouse_app_root, warehouse_default_upload_dir
 from knowledge.services.warehouse_tool_credentials import WarehouseToolCredentialError, WarehouseToolCredentialService
 from knowledge.utils.time import utc_now
@@ -52,7 +48,6 @@ gateway = build_warehouse_gateway()
 asset_store = build_warehouse_asset_store(gateway)
 warehouse_access_service = WarehouseAccessService(warehouse_gateway=gateway)
 warehouse_tool_credential_service = WarehouseToolCredentialService()
-warehouse_bootstrap_service = WarehouseBootstrapService(warehouse_gateway=gateway)
 parser = build_document_parser()
 binding_service = BindingService()
 settings = get_settings()
@@ -152,21 +147,6 @@ def _current_app_binding_status(db: Session, wallet_address: str) -> WarehouseSt
     )
 
 
-def _warehouse_bootstrap_error_detail(exc: Exception) -> str:
-    if isinstance(exc, WarehouseBootstrapError):
-        if exc.status == 401:
-            return (
-                "warehouse 未接受当前钱包签名。请确认浏览器里签名的是当前 knowledge 登录钱包，"
-                "并且 warehouse 侧允许该钱包地址完成登录。"
-            )
-        if exc.status == 403:
-            return "warehouse 已识别当前钱包，但拒绝执行该初始化操作。请检查该账号在 warehouse 的目录写入权限。"
-        if exc.status == 404:
-            return "warehouse 未找到对应登录入口或钱包账号。请确认 warehouse 公网地址配置正确。"
-        return str(exc)
-    return str(exc)
-
-
 def _write_credential_response(db: Session, wallet_address: str) -> WarehouseWriteCredentialResponse:
     credential = warehouse_access_service.get_write_credential(db, wallet_address)
     if credential is None:
@@ -180,41 +160,6 @@ def _write_credential_response(db: Session, wallet_address: str) -> WarehouseWri
 @router.get("/warehouse/status", response_model=WarehouseStatusResponse)
 def warehouse_status(wallet_address: str = Depends(get_current_wallet), db: Session = Depends(get_db)) -> WarehouseStatusResponse:
     return _current_app_binding_status(db, wallet_address)
-
-
-@router.post("/warehouse/bootstrap:challenge", response_model=WarehouseBootstrapChallengeResponse)
-def warehouse_bootstrap_challenge(wallet_address: str = Depends(get_current_wallet)) -> WarehouseBootstrapChallengeResponse:
-    try:
-        payload = warehouse_bootstrap_service.request_challenge(wallet_address)
-    except Exception as exc:  # noqa: BLE001
-        logger.exception("failed to request warehouse bootstrap challenge", extra={"wallet_address": wallet_address})
-        raise HTTPException(status_code=400, detail=_warehouse_bootstrap_error_detail(exc)) from exc
-    return WarehouseBootstrapChallengeResponse.model_validate(payload)
-
-
-@router.post("/warehouse/bootstrap:initialize", response_model=WarehouseBootstrapInitializeResponse)
-def warehouse_bootstrap_initialize(
-    payload: WarehouseBootstrapInitializeRequest,
-    wallet_address: str = Depends(get_current_wallet),
-    db: Session = Depends(get_db),
-) -> WarehouseBootstrapInitializeResponse:
-    try:
-        result = warehouse_bootstrap_service.initialize_credentials(
-            db,
-            wallet_address=wallet_address,
-            signature=payload.signature,
-            mode=payload.mode,
-            warehouse_access_service=warehouse_access_service,
-        )
-        db.commit()
-    except Exception as exc:  # noqa: BLE001
-        db.rollback()
-        logger.exception(
-            "failed to initialize warehouse bootstrap credentials",
-            extra={"wallet_address": wallet_address, "mode": payload.mode},
-        )
-        raise HTTPException(status_code=400, detail=_warehouse_bootstrap_error_detail(exc)) from exc
-    return WarehouseBootstrapInitializeResponse.model_validate(result)
 
 
 @router.get("/warehouse/credentials/read", response_model=list[WarehouseCredentialSummary])

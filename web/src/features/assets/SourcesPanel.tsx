@@ -1,6 +1,8 @@
 import { FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { canReadDirectory, withinDirectory } from "../../api/endpoints/warehouse";
+import { useWarehouseAuthorizations } from "../../api/queries/warehouse";
 import { messageFor } from "../../api/client";
 import { SOURCE_TYPES, type Source } from "../../api/endpoints/sources";
 import { useCreateSourceMutation, useScanSourceMutation, useSourceAssetsQuery, useSourcesQuery, useUpdateSourceMutation } from "../../api/queries/sources";
@@ -13,6 +15,12 @@ export function SourcesPanel({ kbId }: { kbId: number }) {
   const update = useUpdateSourceMutation(kbId);
   const scan = useScanSourceMutation(kbId);
   const [type, setType] = useState<string>("warehouse");
+  const grants = useWarehouseAuthorizations(kbId);
+  const directories = (grants.data ?? [])
+    .filter(canReadDirectory)
+    .flatMap((item) => item.path_prefixes.map((root) => ({ root, id: item.id })));
+  const [selection, setSelection] = useState("");
+  const selected = directories.find(({ id, root }) => selection === id + root);
   const [path, setPath] = useState("");
   const [scope, setScope] = useState("directory");
   const [assetsFor, setAssetsFor] = useState<Source | null>(null);
@@ -20,11 +28,18 @@ export function SourcesPanel({ kbId }: { kbId: number }) {
   const assets = useSourceAssetsQuery(kbId, assetsFor?.id ?? null);
   const placeholder = SOURCE_TYPES.find((item) => item.value === type)?.placeholder ?? "";
 
+  const warehouse = type === "warehouse";
+  const canAdd = !!path.trim() && (!warehouse || (!!selected && withinDirectory(path.trim(), selected.root)));
+
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!path.trim() || create.isPending) return;
+    if (!canAdd || create.isPending) return;
     try {
-      await create.mutateAsync({ source_type: type, source_path: path.trim(), scope_type: scope, enabled: true, missing_policy: "mark_missing" });
+      await create.mutateAsync({
+        source_type: type, source_path: path.trim(), scope_type: scope, enabled: true, missing_policy: "mark_missing",
+        warehouse_authorization_id: warehouse ? selected?.id : undefined,
+      });
+      setSelection("");
       setPath("");
       toast.success("来源已添加，可先扫描查看资产");
     } catch (cause) {
@@ -47,27 +62,39 @@ export function SourcesPanel({ kbId }: { kbId: number }) {
     <section className="panel">
       <h2>来源</h2>
       <p className="muted">添加文件或目录后，点击对应行的「扫描」。扫描找到文件后，就可以构建证据。</p>
-      <form className="form-row" onSubmit={submit} aria-label="添加来源">
-        <select value={type} onChange={(event) => setType(event.target.value)} aria-label="来源类型">
+      <form className={selected ? "form-row source-form with-directory" : "form-row"} onSubmit={submit} aria-label="添加来源">
+        <select value={type} onChange={(event) => { setType(event.target.value); setPath(""); setSelection(""); }} aria-label="来源类型">
           {SOURCE_TYPES.map((item) => (
             <option key={item.value} value={item.value}>
               {item.label}
             </option>
           ))}
         </select>
-        <input value={path} onChange={(event) => setPath(event.target.value)} placeholder={placeholder} aria-label="来源路径" />
-        <div className="actions">
+        {warehouse && (directories.length ? (
+          <select aria-label="授权目录" value={selection} onChange={(event) => {
+            setSelection(event.target.value);
+            setPath(directories.find(({ id, root }) => event.target.value === id + root)?.root ?? "");
+            setScope("directory");
+          }}>
+            <option value="">选择已授权的目录</option>
+            {directories.map(({ id, root }) => <option value={id + root} key={id + root}>{root}</option>)}
+          </select>
+        ) : grants.isPending ? <LoadingState /> : <Link to={`/knowledge/${kbId}/assets?tab=bindings`}>连接 Warehouse 目录</Link>)}
+        {(!warehouse || !!selected) && <input value={path} onChange={(event) => setPath(event.target.value)} placeholder={placeholder} aria-label="来源路径" />}
+        {(!warehouse || !!selected) && <div className="actions">
           <select value={scope} onChange={(event) => setScope(event.target.value)} aria-label="范围">
             <option value="directory">目录</option>
             <option value="file">单文件</option>
           </select>
-          <button type="submit" className="primary-button" disabled={!path.trim() || create.isPending}>
+          <button type="submit" className="primary-button" disabled={!canAdd || create.isPending}>
             添加
           </button>
-        </div>
+        </div>}
       </form>
       <div className="kb-alternatives">
-        {type === "warehouse" ? <Link className="text-link" to={`/warehouse?kb=${kbId}`}>在 Warehouse 配置访问或上传文件</Link> : null}
+        {warehouse && grants.isError ? <ErrorState error={grants.error} fallback="加载授权目录失败" onRetry={() => void grants.refetch()} /> : null}
+        {warehouse && directories.length > 0 ? <Link className="text-link" to={`/knowledge/${kbId}/assets?tab=bindings`}>管理目录授权</Link> : null}
+        {warehouse && selected && !canAdd ? <span role="alert">请输入所选目录内的路径。</span> : null}
         {scannedSourceId !== null && scan.data?.stats && scan.data.stats.discovered_assets + scan.data.stats.available_assets + scan.data.stats.changed_assets > 0 ? (
           <Link className="text-link" to={`/knowledge/${kbId}/production?tab=evidence&source=${scannedSourceId}`}>继续构建证据</Link>
         ) : null}

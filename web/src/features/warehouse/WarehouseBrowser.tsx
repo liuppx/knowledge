@@ -5,22 +5,13 @@ import type { BrowseAccess, WarehouseEntry } from "../../api/endpoints/warehouse
 import { useBrowseQuery, usePreviewQuery, useReadCredentialsQuery, useWriteCredentialQuery } from "../../api/queries/warehouse";
 import { Drawer, EmptyState, ErrorState, LoadingState, formatBytes, formatDateTime } from "../../ui";
 
-export type PickedPath = { path: string; scope: "file" | "directory"; access: BrowseAccess };
-
-type Props = {
-  initialPath: string;
-  /** Called when the user confirms a directory or file. Omit for read-only browsing. */
-  onPick?: (picked: PickedPath) => void;
-  pickLabel?: string;
-};
-
 function crumbs(path: string): { label: string; path: string }[] {
   const parts = path.split("/").filter(Boolean);
   return parts.map((part, index) => ({ label: part, path: `/${parts.slice(0, index + 1).join("/")}` }));
 }
 
 /** Warehouse directory browser with credential selector, breadcrumbs and file preview. */
-export function WarehouseBrowser({ initialPath, onPick, pickLabel = "选择此目录" }: Props) {
+export function WarehouseBrowser({ initialPath }: { initialPath: string }) {
   const readCredentials = useReadCredentialsQuery();
   const writeCredential = useWriteCredentialQuery();
   const [accessKey, setAccessKey] = useState<string>("");
@@ -89,7 +80,7 @@ export function WarehouseBrowser({ initialPath, onPick, pickLabel = "选择此�
           </button>
         ))}
       </nav>
-      {!hasAccess ? <EmptyState title="请先选择浏览凭证" description="没有读凭证时可先在 Warehouse 页「一键初始化」或手工添加。" /> : null}
+      {!hasAccess ? <EmptyState title="请先选择浏览凭证" description="在「存储设置」中添加 S3 凭证后，可直接浏览应用文件。" /> : null}
       {hasAccess && browse.isLoading ? <LoadingState /> : null}
       {hasAccess && browse.isError ? <ErrorState error={browse.error} fallback="浏览失败" onRetry={() => void browse.refetch()} /> : null}
       {hasAccess && browse.data ? (
@@ -109,23 +100,10 @@ export function WarehouseBrowser({ initialPath, onPick, pickLabel = "选择此�
                 <span className="muted">{entry.entry_type === "file" ? formatBytes(entry.size) : ""}</span>
                 <span className="muted">{formatDateTime(entry.modified_at)}</span>
               </button>
-              {onPick && entry.entry_type === "file" ? (
-                <button type="button" className="outline-button" onClick={() => onPick({ path: entry.path, scope: "file", access })}>
-                  选择文件
-                </button>
-              ) : null}
             </li>
           ))}
           {!entries.length ? <li className="muted state-row">空目录</li> : null}
         </ul>
-      ) : null}
-      {onPick && hasAccess ? (
-        <div className="actions" style={{ marginTop: 12 }}>
-          <button type="button" className="primary-button" onClick={() => onPick({ path, scope: "directory", access })} disabled={!browse.data}>
-            {pickLabel}
-          </button>
-          <span className="muted mono">{path}</span>
-        </div>
       ) : null}
       <Drawer open={previewPath !== null} title={previewPath ?? ""} onClose={() => setPreviewPath(null)} width={720}>
         {preview.isLoading ? <LoadingState /> : null}

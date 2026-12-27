@@ -22,7 +22,7 @@
 
 Passkey 登录的版本化接口包括 `POST /api/v2/public/passports/sessions`、只读状态查询 `GET /api/v2/public/passports/sessions/{sessionid}`，以及获取登录令牌的 `POST /api/v2/public/passports/sessions/{sessionid}:complete`。
 
-钱包签名 challenge 流程也保留为版本化公开 API，供 Warehouse 初始化等需要独立签名证明的场景使用。
+钱包签名 challenge 流程也保留为版本化公开 API，供需要独立签名证明的场景使用。
 
 ### `POST /api/v2/public/auth:challenge`
 
@@ -53,7 +53,9 @@ Passkey 登录的版本化接口包括 `POST /api/v2/public/passports/sessions`�
 
 - `knowledge JWT`
 
-## 2. Warehouse 凭证管理
+## 2. Warehouse 高级存储凭证管理
+
+普通导入通过 [Warehouse 目录授权](Warehouse应用授权API契约.md) 完成。以下接口用于直接访问应用存储和维护既有凭证。
 
 ### 2.1 读凭证
 
@@ -133,9 +135,7 @@ Passkey 登录的版本化接口包括 `POST /api/v2/public/passports/sessions`�
 
 ### `GET /api/v2/public/warehouse/status`
 
-返回当前 `warehouse` 绑定状态摘要。
-
-Warehouse 初始化使用 `POST /api/v2/public/warehouse/bootstrap:challenge` 获取一次性签名消息，再使用 `POST /api/v2/public/warehouse/bootstrap:initialize` 提交签名并保存凭证。
+这里只统计账户的直接存储凭证。请通过 `GET /api/v2/public/knowledge/{kbid}/warehouse/authorizations` 查看当前知识库的目录授权状态。
 
 字段示例：
 
@@ -193,26 +193,17 @@ GET /api/v2/public/warehouse/browse?path=/apps/knowledge.yeying.pub/uploads&use_
 
 ### `POST /api/v2/public/knowledge/{kbid}/bindings`
 
-输入：
+使用当前用户在此知识库的有效目录授权创建绑定。
 
 ```json
 {
-  "source_path": "/apps/knowledge.yeying.pub/library/contracts",
-  "scope_type": "directory",
-  "credential_id": 2
+  "source_path": "/personal/项目文档",
+  "scope_type": "auto",
+  "warehouse_authorization_id": "<Knowledge 返回的授权 ID>"
 }
 ```
 
-说明：
-
-- `credential_id` 当前允许为空，但仅当当前钱包只有一把读凭证时可自动推断
-- 推荐始终显式传入
-
-校验规则：
-
-- `source_path` 必须位于当前 app 目录内
-- 必须在读凭证 `root_path` 范围内
-- 目标路径必须真实存在且类型匹配
+路径须位于获准读取的目录内。请勿同时传入 `credential_id`。直接存储访问仍支持单独传入 `credential_id`，路径须在当前应用目录和读凭证范围内。
 
 ### `PATCH /api/v2/public/knowledge/{kbid}/bindings/{bindingid}`
 

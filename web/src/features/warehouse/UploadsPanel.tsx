@@ -45,7 +45,7 @@ export function UploadsPanel({ defaultTargetDir, canUpload, onUploaded }: Props)
   return (
     <section className="panel">
       <h2>上传文件</h2>
-      {!canUpload ? <p className="muted">请先配置写凭证，之后即可把文件上传到 Warehouse 的 uploads 目录。</p> : null}
+      {!canUpload ? <p className="muted">如需直接上传，请在「存储设置」中添加 S3 写凭证。</p> : null}
       <form className="warehouse-form warehouse-upload" onSubmit={submit} aria-label="上传文件">
         <input type="file" multiple disabled={!canUpload} onChange={(event: ChangeEvent<HTMLInputElement>) => setFiles(Array.from(event.target.files ?? []))} aria-label="选择文件" />
         <input value={targetDir} onChange={(event) => setTargetDir(event.target.value)} placeholder="目标目录" aria-label="目标目录" disabled={!canUpload} />
@@ -70,7 +70,7 @@ export function UploadsPanel({ defaultTargetDir, canUpload, onUploaded }: Props)
           dense
           rows={uploads.data}
           rowKey={(record) => record.id}
-          empty={<EmptyState title="还没有上传记录" description="上传后可直接在「资产与导入」中以该路径创建导入任务或绑定。" />}
+          empty={<EmptyState title="还没有上传记录" description="上传后可以连接文件所在目录并导入。" />}
           columns={[
             { key: "name", header: "文件", render: (record) => record.file_name },
             { key: "path", header: "Warehouse 路径", render: (record) => <span className="mono ellipsis">{record.warehouse_target_path}</span> },

@@ -10,6 +10,7 @@ export const warehouseKeys = {
   uploads: ["warehouse", "uploads"] as const,
   browse: (path: string, access: BrowseAccess) => ["warehouse", "browse", path, access.credentialId ?? null, Boolean(access.useWriteCredential)] as const,
   preview: (path: string, access: BrowseAccess) => ["warehouse", "preview", path, access.credentialId ?? null, Boolean(access.useWriteCredential)] as const,
+  authorizations: (kbId: number) => ["kbs", kbId, "warehouse-authorizations"] as const,
   bindings: (kbId: number) => ["kbs", kbId, "bindings"] as const,
 };
 
@@ -78,6 +79,14 @@ export function useUploadMutation() {
       void client.invalidateQueries({ queryKey: warehouseKeys.uploads });
       void client.invalidateQueries({ queryKey: ["warehouse", "browse"] });
     },
+  });
+}
+
+export function useWarehouseAuthorizations(kbId: number) {
+  return useQuery({
+    queryKey: warehouseKeys.authorizations(kbId),
+    queryFn: ({ signal }) => warehouseApi.authorizations.list(kbId, signal),
+    refetchOnMount: "always",
   });
 }
 

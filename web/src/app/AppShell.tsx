@@ -63,7 +63,7 @@ export function AppShell() {
         </nav>
         <nav aria-label="全局" className="nav-secondary">
           {GLOBAL_SECTIONS.filter(({ to }) => to !== "/ops" || adminAccess.data === true).map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}>
+            <NavLink key={to} to={to === "/warehouse" && kbId ? `/warehouse?kb=${kbId}` : to} className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}>
               <Icon size={16} /> {label}
             </NavLink>
           ))}
@@ -77,7 +77,7 @@ export function AppShell() {
       </aside>
       <div className="content-column">
         <header className="topbar">
-          {location.pathname === "/knowledge" ? <span>知识工作台</span> : location.pathname === "/keys" ? <span>API 密钥</span> : <KbSwitcher kbId={kbId} section={section} />}
+          {location.pathname === "/knowledge" || location.pathname.startsWith("/warehouse") ? <span>知识工作台</span> : location.pathname === "/keys" ? <span>API 密钥</span> : <KbSwitcher kbId={kbId} section={section} />}
           <a className="text-link" href="/docs" target="_blank" rel="noreferrer">
             API 文档
           </a>

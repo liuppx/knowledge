@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { messageFor } from "../../api/client";
@@ -9,6 +9,7 @@ type AuthorizationCallback = { state: string; authorization_code?: string; error
 
 export function WarehouseAuthorizationCallbackPage() {
   const navigate = useNavigate();
+  const started = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [deniedKbId, setDeniedKbId] = useState<number | null>(null);
   const [pendingCompletion, setPendingCompletion] = useState<AuthorizationCallback | null>(null);
@@ -30,6 +31,8 @@ export function WarehouseAuthorizationCallbackPage() {
   }
 
   useEffect(() => {
+    if (started.current) return;
+    started.current = true;
     const fragment = new URLSearchParams(window.location.hash.slice(1));
     const state = fragment.get("state") ?? "";
     const code = fragment.get("code");
@@ -58,7 +61,7 @@ export function WarehouseAuthorizationCallbackPage() {
       <section className="panel">
         <p className="eyebrow">Warehouse 授权</p>
         <h1>授权请求已拒绝</h1>
-        <p className="muted">未创建 Warehouse 凭证，也不会从该目录读取资料。</p>
+        <p className="muted">本次没有连接目录，已有授权保持不变。</p>
         <button type="button" className="primary-button" onClick={() => navigate(`/knowledge/${deniedKbId}/assets?tab=bindings`, { replace: true })}>返回知识库绑定</button>
       </section>
     );

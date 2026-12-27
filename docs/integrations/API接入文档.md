@@ -35,7 +35,7 @@
 - 浏览器 SDK 的 `baseUrl` 使用 `/api/v2/public/auth`
 - SDK 调用时将 `sessionPath` 设为 `identity/login/sessions`，将 `verifyPath` 设为 `identity/login/sessions:verify`
 - Passkey 使用 `POST /api/v2/public/passports/sessions` 创建会话，使用 `GET /api/v2/public/passports/sessions/{sessionid}` 只读查询状态，并在批准后调用 `POST /api/v2/public/passports/sessions/{sessionid}:complete` 获取令牌
-- 钱包 challenge/verify 仅用于需要单独证明钱包控制权的集成流程，例如 Warehouse 初始化，不作为控制台主登录流程
+- 钱包 challenge/verify 供需要单独证明钱包控制权的场景使用。Warehouse 目录访问使用独立的应用授权流程。
 - 当前控制台前端会优先选择夜莺钱包 provider；当浏览器里同时存在夜莺钱包与 MetaMask 时，默认先尝试夜莺钱包
 - 浏览器钱包接入兼容显式注入位和 EIP-6963 provider 广播
 
@@ -190,13 +190,9 @@ Knowledge 在自身 PostgreSQL 中保存记忆。项目记忆由知识库所有�
 
 ## Warehouse 相关说明
 
-- 当前控制台主流程使用手工导入的读凭证 / 写凭证访问 `warehouse`
-- 默认 app 标识为 `knowledge.yeying.pub`，主路径为 `/apps/knowledge.yeying.pub/`
-- 上传、浏览、绑定、导入都只允许发生在该 app 目录内
-- 保存写凭证时，后端会尝试在凭证作用域内完成当前 app 目录或目标根路径的最小 bootstrap
-- `/api/v2/public/warehouse/auth/*` JWT / UCAN 绑定接口已经从当前仓库删除
-- 控制面接口参考 `docs/integrations/控制面API文档.md`
-- 读写凭证使用方式参考 `docs/integrations/Warehouse凭证使用说明.md`
+- 通过 [Warehouse 应用授权 API](Warehouse应用授权API契约.md) 为当前用户和知识库申请目录读取权限。绑定与添加来源时传入 `warehouse_authorization_id`。
+- 使用授权目录导入时无需创建 WebDAV 密钥。旧版代签初始化接口已移除，调用方应迁移到目录授权。
+- 直接上传与浏览仍受应用目录限制。已有读写凭证的使用方式见 [Warehouse 目录授权与高级工具](Warehouse凭证使用说明.md)。
 
 ## 稳定性建议
 

@@ -110,7 +110,7 @@ export function ReadCredentialsPanel({ defaultRootPath }: { defaultRootPath: str
           dense
           rows={credentials.data}
           rowKey={(credential) => credential.id}
-          empty={<EmptyState title="还没有读凭证" description="使用上方「一键初始化」或手工添加 Warehouse 读凭证后，才能浏览目录并绑定来源。" />}
+          empty={<EmptyState title="还没有读凭证" description="仅在需要直接浏览应用文件时添加 S3 读凭证。" />}
           columns={[
             { key: "key", header: "Key ID", render: (credential) => <span className="mono">{credential.key_id}</span> },
             { key: "root", header: "根路径", render: (credential) => <span className="mono ellipsis">{credential.root_path}</span> },

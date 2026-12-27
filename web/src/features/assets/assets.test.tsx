@@ -78,6 +78,7 @@ describe("assets workbench", () => {
     const { router } = renderRoutes(routes, "/knowledge/7/assets?tab=tasks");
     const user = userEvent.setup();
 
+    await user.click(await screen.findByRole("button", { name: "按存储路径手动创建任务" }));
     await user.type(await screen.findByLabelText("源路径"), "/apps/x/uploads/demo.md");
     await user.selectOptions(screen.getByLabelText("凭证"), "3");
     await user.click(screen.getByRole("button", { name: "导入" }));
@@ -102,10 +103,37 @@ describe("assets workbench", () => {
     renderRoutes(routes, "/knowledge/7/assets");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "/services/demo/docs" }));
+    await user.click(screen.getByRole("button", { name: "指定子目录或文件" }));
     expect(screen.getByLabelText("要绑定的路径")).toHaveValue("/services/demo/docs");
-    await user.click(screen.getByRole("button", { name: "绑定授权路径" }));
+    await user.click(screen.getByRole("button", { name: "仅绑定" }));
     await waitFor(() => expect(calls.find((call) => call.method === "POST" && call.url.endsWith("/bindings"))?.body).toEqual({
       source_path: "/services/demo/docs", scope_type: "auto", warehouse_authorization_id: "wauth_multi",
+    }));
+  });
+
+  it("adds a Warehouse source using its directory grant and never falls back to manual credentials", async () => {
+    loginAs();
+    const calls = mockFetch([
+      ({ path }) => path.endsWith("/warehouse/authorizations") ? { items: [
+        { id: "wa_read", status: "active", scopes: ["asset:read"], path_prefixes: ["/personal/docs"] },
+        { id: "wa_old", status: "revoked", scopes: ["asset:read"], path_prefixes: ["/personal/archive"] },
+      ] } : undefined,
+      ({ path, method, body }) => path.endsWith("/sources") ? (method === "GET" ? [] : body) : undefined,
+    ]);
+    renderRoutes(routes, "/knowledge/7/assets?tab=sources");
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText("授权目录"), "/personal/docs");
+    expect(screen.queryByText("/personal/archive")).toBeNull();
+    const input = screen.getByLabelText("来源路径");
+    expect(input).toHaveValue("/personal/docs");
+    await user.type(input, "-old");
+    const submit = within(screen.getByRole("form", { name: "添加来源" })).getByRole("button", { name: "添加" });
+    expect(submit).toBeDisabled();
+    await user.clear(input);
+    await user.type(input, "/personal/docs/guides");
+    await user.click(submit);
+    await waitFor(() => expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({
+      source_path: "/personal/docs/guides", warehouse_authorization_id: "wa_read",
     }));
   });
 
@@ -124,6 +152,7 @@ describe("assets workbench", () => {
     renderRoutes(routes, "/knowledge/7/assets");
     const user = userEvent.setup();
 
+    await user.click(await screen.findByRole("button", { name: "管理 /apps/x/docs" }));
     await user.click(await screen.findByLabelText("启用 /apps/x/docs"));
     await waitFor(() => expect(calls.find((call) => call.method === "PATCH")?.body).toEqual({ enabled: false }));
 

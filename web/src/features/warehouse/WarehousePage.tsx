@@ -1,70 +1,98 @@
-import { Link, useSearchParams } from "react-router-dom";
+import { useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { ChevronDown, FolderOpen, Settings2 } from "lucide-react";
 
+import { useKbsQuery } from "../../api/queries/kbs";
 import { useWarehouseStatusQuery, useWriteCredentialQuery } from "../../api/queries/warehouse";
 import { parseKbId } from "../../app/kbRoute";
-import { Badge, ErrorState, LoadingState } from "../../ui";
-import { BootstrapWizard } from "./BootstrapWizard";
+import { ErrorState, LoadingState } from "../../ui";
+import { BindingsPanel } from "../assets/BindingsPanel";
 import { ReadCredentialsPanel, WriteCredentialPanel } from "./CredentialsPanels";
 import { ToolCredentialPanel } from "./ToolCredentialPanel";
 import { UploadsPanel } from "./UploadsPanel";
 import { WarehouseBrowser } from "./WarehouseBrowser";
 
 export function WarehousePage() {
-  const status = useWarehouseStatusQuery();
-  const write = useWriteCredentialQuery();
-  const [params] = useSearchParams();
-  const returnKbId = parseKbId(params.get("kb") ?? undefined);
-  const appRoot = status.data?.current_app_root ?? "/apps/knowledge.yeying.pub";
-  const uploadDir = status.data?.current_app_upload_dir ?? `${appRoot}/uploads`;
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const kbs = useKbsQuery();
+  const [advanced, setAdvanced] = useState(false);
+  const items = kbs.data ?? [];
+  const requested = parseKbId(params.get("kb") ?? undefined);
+  const selected = !params.has("kb") && items.length === 1 ? items[0] : items.find((kb) => kb.id === requested);
 
   return (
-    <>
+    <div className="warehouse-page">
       <header className="page-header">
-        <div>
-          <p className="eyebrow">Warehouse</p>
-          <h1>Warehouse</h1>
-          <p className="muted">凭证、上传与目录浏览。浏览/绑定用读凭证，上传用写凭证，两者语义不同，不要混用。</p>
-          {returnKbId ? <Link className="text-link" to={`/knowledge/${returnKbId}/assets?tab=sources`}>返回知识库的资料来源</Link> : null}
-        </div>
-        {status.data ? <Badge status={status.data.credentials_ready ? "ok" : "pending"}>{status.data.credentials_ready ? "凭证就绪" : "凭证未就绪"}</Badge> : null}
+        <h1>从 Warehouse 导入</h1>
+        <button type="button" className="warehouse-more" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
+          <Settings2 size={16} />高级工具<ChevronDown size={14} />
+        </button>
       </header>
+      {advanced ? <AdvancedTools /> : null}
+      {kbs.isPending ? <LoadingState label="正在读取知识库…" /> :
+        kbs.isError ? <ErrorState error={kbs.error} onRetry={() => void kbs.refetch()} /> :
+        !items.length ? (
+          <section className="panel warehouse-start">
+            <FolderOpen size={26} aria-hidden />
+            <h2>先创建一个知识库</h2>
+            <p className="muted">创建后就可以选择 Warehouse 目录，把文件导入知识库。</p>
+            <Link className="primary-button" to="/knowledge">创建知识库</Link>
+          </section>
+        ) : (
+          <>
+            <label className="warehouse-target">
+              导入到
+              <select aria-label="目标知识库" value={selected?.id ?? ""} onChange={(event) => setParams({ kb: event.target.value })}>
+                {!selected ? <option value="" disabled>选择知识库</option> : null}
+                {items.map((kb) => <option key={kb.id} value={kb.id}>{kb.name}</option>)}
+              </select>
+            </label>
+            {selected ? (
+              <BindingsPanel key={selected.id} kbId={selected.id}
+                onTaskCreated={(taskId) => navigate(`/knowledge/${selected.id}/assets?task=${taskId}`)} />
+            ) : <p className="muted">选好知识库后，就可以连接 Warehouse 目录或查看已有授权。</p>}
+          </>
+        )}
+    </div>
+  );
+}
 
-      {status.isLoading ? <LoadingState /> : null}
-      {status.isError ? <ErrorState error={status.error} fallback="加载 Warehouse 状态失败" onRetry={() => void status.refetch()} /> : null}
-      {status.data ? (
-        <div className="metric-grid">
-          <div className="metric">
-            <strong className="mono small">{status.data.current_app_id ?? "—"}</strong>
-            <span>应用</span>
-          </div>
-          <div className="metric">
-            <strong className="mono small">{status.data.current_app_root ?? "—"}</strong>
-            <span>应用根目录</span>
-          </div>
-          <div className="metric">
-            <strong>{status.data.read_credentials_count}</strong>
-            <span>读凭证</span>
-          </div>
-          <div className="metric">
-            <strong>
-              <Badge status={status.data.write_credential_status ?? "missing"} />
-            </strong>
-            <span>写凭证 · {status.data.write_root_path ?? "未配置"}</span>
-          </div>
+// Direct S3 access and agent runs have separate permissions. Fetch them only on demand.
+function AdvancedTools() {
+  const [tool, setTool] = useState("files");
+  const status = useWarehouseStatusQuery();
+  if (status.isPending) return <LoadingState />;
+  if (status.isError) return <ErrorState error={status.error} onRetry={() => void status.refetch()} />;
+  const root = status.data.current_app_root ?? "/apps/knowledge.yeying.pub";
+  return (
+    <section aria-label="高级工具" className="warehouse-tools">
+      <p className="muted">这些工具面向当前账户。导入已授权目录无需配置。</p>
+      <nav className="tabs" aria-label="工具类型">
+        {[["files", "上传与浏览"], ["storage", "存储设置"], ["agent", "分析运行"]].map(([id, label]) => (
+          <button type="button" className={tool === id ? "tab active" : "tab"} aria-pressed={tool === id} key={id} onClick={() => setTool(id)}>{label}</button>
+        ))}
+      </nav>
+      {tool === "files" ? <FileTools root={root} uploadDir={status.data.current_app_upload_dir ?? `${root}/uploads`} /> : null}
+      {tool === "storage" ? (
+        <div className="two-column">
+          <WriteCredentialPanel defaultRootPath={root} />
+          <ReadCredentialsPanel defaultRootPath={root} />
         </div>
       ) : null}
+      {tool === "agent" ? <ToolCredentialPanel baseUrl={status.data.warehouse_base_url ?? ""} /> : null}
+    </section>
+  );
+}
 
-      <BootstrapWizard hasWriteCredential={Boolean(write.data?.credential)} />
-      {status.data ? <ToolCredentialPanel baseUrl={status.data.warehouse_base_url ?? ""} /> : null}
-      {/* Keyed on the resolved root so default paths in the forms follow the real app root. */}
-      <div className="two-column" key={appRoot}>
-        <WriteCredentialPanel defaultRootPath={appRoot} />
-        <ReadCredentialsPanel defaultRootPath={appRoot} />
-      </div>
-      <UploadsPanel key={uploadDir} defaultTargetDir={uploadDir} canUpload={Boolean(write.data?.credential)} />
+function FileTools({ root, uploadDir }: { root: string; uploadDir: string }) {
+  const write = useWriteCredentialQuery();
+  return (
+    <>
+      <UploadsPanel defaultTargetDir={uploadDir} canUpload={Boolean(write.data?.credential)} />
       <section className="panel">
         <h2>浏览目录</h2>
-        <WarehouseBrowser initialPath={appRoot} />
+        <WarehouseBrowser initialPath={root} />
       </section>
     </>
   );

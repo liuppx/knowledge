@@ -18,33 +18,20 @@ export type WarehouseEntry = Schema<"WarehouseEntry">;
 export type WarehousePreview = Schema<"WarehousePreviewResponse">;
 export type UploadResponse = Schema<"UploadResponse">;
 export type UploadRecord = Schema<"UploadRecordRead">;
-export type BootstrapChallenge = Schema<"WarehouseBootstrapChallengeResponse">;
-export type BootstrapInitializeRequest = Schema<"WarehouseBootstrapInitializeRequest">;
-export type BootstrapInitializeResponse = Schema<"WarehouseBootstrapInitializeResponse">;
-export type Binding = Schema<"SourceBindingResponse"> & { warehouse_authorization_id?: string | null };
-export type BindingCreateRequest = Omit<Schema<"SourceBindingCreateRequest">, "warehouse_authorization_id"> & { warehouse_authorization_id?: string | null };
+export type Binding = Schema<"SourceBindingResponse">;
+export type BindingCreateRequest = Schema<"SourceBindingCreateRequest">;
 export type BindingUpdateRequest = Schema<"SourceBindingUpdateRequest">;
-export type WarehouseAuthorization = {
-  id: string;
-  knowledge_base_id: number;
-  status: string;
-  requested_scopes: string[];
-  scopes: string[];
-  path_prefixes: string[];
-  warehouse_authorization_id?: string | null;
-  warehouse_credential_id?: string | null;
-  request_expires_at: string;
-  expires_at?: string | null;
-  created_at: string;
-};
-export type WarehouseAuthorizationCreate = {
-  id: string;
-  status: string;
-  requested_scopes: string[];
-  authorization_url: string;
-  expires_at: string;
-  max_expires_at: string;
-};
+export type WarehouseAuthorization = Schema<"WarehouseAuthorizationRead">;
+export type WarehouseAuthorizationCreate = Schema<"WarehouseAuthorizationCreateResponse">;
+
+export function canReadDirectory(grant: WarehouseAuthorization) {
+  return grant.status === "active" && grant.scopes.includes("asset:read");
+}
+
+export function withinDirectory(path: string, root: string) {
+  return !!root && (path === root || path.startsWith(root + "/")) &&
+    !path.includes("//") && !path.includes("\\") && !path.split("/").some((part) => part === "." || part === "..");
+}
 
 /** Which credential a browse/preview call uses: a read credential id, or the write credential. */
 export type BrowseAccess = { credentialId?: number | null; useWriteCredential?: boolean };
@@ -81,9 +68,6 @@ export const warehouseApi = {
     return request<UploadResponse>("/api/v2/public/warehouse:upload", { method: "POST", body });
   },
   uploads: () => request<UploadRecord[]>("/api/v2/public/warehouse/uploads"),
-  bootstrapChallenge: () => request<BootstrapChallenge>("/api/v2/public/warehouse/bootstrap:challenge", { method: "POST" }),
-  bootstrapInitialize: (payload: BootstrapInitializeRequest) =>
-    request<BootstrapInitializeResponse>("/api/v2/public/warehouse/bootstrap:initialize", { method: "POST", json: payload }),
   bindings: {
     list: (kbId: number) => request<Binding[]>(`/api/v2/public/knowledge/${kbId}/bindings`),
     create: (kbId: number, payload: BindingCreateRequest) => request<Binding>(`/api/v2/public/knowledge/${kbId}/bindings`, { method: "POST", json: payload }),
@@ -92,7 +76,21 @@ export const warehouseApi = {
     remove: (kbId: number, bindingId: number) => request<unknown>(`/api/v2/public/knowledge/${kbId}/bindings/${bindingId}`, { method: "DELETE" }),
   },
   authorizations: {
-    list: (kbId: number) => request<{ items: WarehouseAuthorization[]; next_page_token: string | null }>(`/api/v2/public/knowledge/${kbId}/warehouse/authorizations`),
+    list: async (kbId: number, signal: AbortSignal) => {
+      const items = new Map<string, WarehouseAuthorization>();
+      const seen = new Set<string>();
+      let pageToken: string | null | undefined;
+      do {
+        const page = await request<Schema<"WarehouseAuthorizationListResponse">>(
+          `/api/v2/public/knowledge/${kbId}/warehouse/authorizations`, { query: { page_token: pageToken }, signal },
+        );
+        for (const item of page.items) items.set(item.id, item);
+        pageToken = page.next_page_token;
+        if (pageToken && seen.has(pageToken)) throw new Error("授权目录列表未能完整加载，请重试。");
+        if (pageToken) seen.add(pageToken);
+      } while (pageToken);
+      return Array.from(items.values());
+    },
     create: (kbId: number, scopes: Array<"asset:read" | "asset:write"> = ["asset:read"], idempotencyKey: string = crypto.randomUUID()) =>
       request<WarehouseAuthorizationCreate>(`/api/v2/public/knowledge/${kbId}/warehouse/authorizations`, {
         method: "POST",
