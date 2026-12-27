@@ -6,16 +6,27 @@ from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from knowledge.db.session import get_db
+from knowledge.core.origins import request_origin
 from knowledge.core.settings import get_settings
+from knowledge.db.session import get_db
 from knowledge.services.auth import AuthService
 from knowledge.services.service_principals import ServicePrincipalService
-
 
 bearer_scheme = HTTPBearer(auto_error=False)
 auth_service = AuthService()
 service_principal_service = ServicePrincipalService()
 audit_logger = logging.getLogger("uvicorn.error")
+
+
+def public_request_origin(request: Request) -> str:
+    """Use the ingress Host and the scheme resolved by Uvicorn's trusted proxy middleware."""
+    hosts = request.headers.getlist("host")
+    if len(hosts) != 1:
+        raise HTTPException(status_code=400, detail="request must have one Host header")
+    try:
+        return request_origin(request.scope["scheme"], hosts[0])
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="request origin is invalid") from exc
 
 
 def get_current_wallet(

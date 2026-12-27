@@ -1,8 +1,11 @@
 from __future__ import annotations
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
+from knowledge.api.deps import public_request_origin
+from knowledge.core.origins import PASSPORT_CALLBACK_PATH
 from knowledge.core.settings import get_settings
 from knowledge.db.session import get_db
 from knowledge.models import (
@@ -15,9 +18,9 @@ from knowledge.models import (
     KnowledgeItem,
     KnowledgeItemEvidenceLink,
     KnowledgeItemRevision,
+    PassportLoginSession,
     Source,
     SourceAsset,
-    PassportLoginSession,
     WalletUser,
 )
 from knowledge.schemas.auth import (
@@ -35,7 +38,6 @@ from knowledge.schemas.auth import (
 from knowledge.services.auth import AuthService
 from knowledge.services.passport_auth import PassportAuthService
 from knowledge.utils.time import utc_now
-
 
 router = APIRouter(prefix="/api/v2/public/auth", tags=["auth"])
 public_router = APIRouter(tags=["auth"])
@@ -356,18 +358,13 @@ def verify_signature(payload: VerifyRequest, db: Session = Depends(get_db)) -> T
 
 
 @public_router.post("/api/v2/public/passports/sessions", response_model=PassportSessionResponse)
-def create_passport_session(db: Session = Depends(get_db)) -> PassportSessionResponse:
+def create_passport_session(request: Request, db: Session = Depends(get_db)) -> PassportSessionResponse:
     try:
-        session = passport_service.create_session(db)
+        redirect_uri = public_request_origin(request) + PASSPORT_CALLBACK_PATH
+        session = passport_service.create_session(db, redirect_uri)
     except ValueError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return PassportSessionResponse(session_id=session.id, verify_url=session.verify_url, status=session.status, expires_at=session.expires_at)
-
-def _create_identity_login_session(request: Request, db: Session) -> dict:
-    scheme = (request.headers.get("x-forwarded-proto") or request.url.scheme).split(",", 1)[0].strip()
-    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc).split(",", 1)[0].strip()
-    audience = f"{scheme}://{host}"
-    return passport_service.create_identity_session(db, audience)
 
 
 def _verify_identity_login(payload: WalletIdentityLoginVerifyRequest, db: Session) -> TokenResponse:
@@ -387,7 +384,7 @@ def _verify_identity_login(payload: WalletIdentityLoginVerifyRequest, db: Sessio
 @public_router.post("/api/v2/public/auth/identity/login/sessions", response_model=WalletIdentityLoginSessionEnvelope)
 def create_identity_login_session_v1(request: Request, db: Session = Depends(get_db)) -> WalletIdentityLoginSessionEnvelope:
     try:
-        data = _create_identity_login_session(request, db)
+        data = passport_service.create_identity_session(db, public_request_origin(request))
     except ValueError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return WalletIdentityLoginSessionEnvelope(data=data)

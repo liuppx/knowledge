@@ -4,9 +4,9 @@ import os
 import shutil
 import subprocess
 import tomllib
+from pathlib import Path
 
 import pytest
-from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 UPGRADE_SCRIPT = ROOT / "scripts" / "upgrade.sh"
@@ -189,7 +189,7 @@ def test_prepare_rejects_malformed_toml_before_stopping_current_release(tmp_path
 
 PREVIOUS_CONFIG = """[application]
 identity_app_id = "app-a"
-identity_redirect_uri = "https://app.example/api/v2/public/auth/passport/callback"
+identity_redirect_uri = "http://app.example/auth/passport/callback"
 
 [warehouse]
 warehouse_base_url = "https://store.example"
@@ -219,12 +219,15 @@ def test_upgrade_migrates_only_the_target_and_is_repeatable(tmp_path: Path):
     assert migrated.stat().st_mode & 0o777 == 0o600
     assert "# keep this" in migrated.read_text()
     cfg = tomllib.loads(migrated.read_text())
-    assert cfg["application"] == dict(identity_app_id="app-a",
-                                      identity_redirect_uri="https://app.example/api/v2/public/auth/passport/callback")
-    assert cfg["warehouse"] == dict(warehouse_base_url="https://store.example",
-                                    warehouse_app_id="existing-folder", token_encryption_secret="unchanged")
+    assert cfg["application"] == {"identity_app_id": "app-a"}
+    assert cfg["warehouse"] == {
+        "warehouse_base_url": "https://store.example",
+        "warehouse_app_id": "existing-folder",
+        "token_encryption_secret": "unchanged",
+    }
     assert "s3_endpoint_url" not in migrated.read_text()
     assert "s3_region" not in migrated.read_text()
+    assert "identity_redirect_uri" not in migrated.read_text()
     next_release = _release(tmp_path / "next")
     assert _run_copy_config(target, next_release).returncode == 0
     assert (next_release / "knowledge.toml").read_bytes() == migrated.read_bytes()
@@ -234,13 +237,13 @@ def test_upgrade_migrates_only_the_target_and_is_repeatable(tmp_path: Path):
     ('warehouse_oauth_client_id = "app-a"', 'warehouse_oauth_client_id = "app-b"'),
     ('warehouse_api_base_url = ""', 'warehouse_api_base_url = "https://other.example"'),
     ('/warehouse/authorize/callback', '/wrong'),
+    ('s3_endpoint_url = ""', 's3_endpoint_url = "https://s3.example"'),
+    ('s3_region = ""', 's3_region = "us-west-2"\nobject_storage_region = "us-east-1"'),
+    ('warehouse_base_url = "https://store.example"', 'warehouse_base_url = ""'),
+    ('[warehouse]', '[warehouse]\nidentity_app_id = "app-b"'),
     (
         'warehouse_authorization_redirect_uri = "https://app.example/warehouse/authorize/callback"',
         'warehouse_authorization_redirect_uri = "http://app.example/warehouse/authorize/callback"',
-    ),
-    (
-        'identity_redirect_uri = "https://app.example/api/v2/public/auth/passport/callback"',
-        'identity_redirect_uri = "http://app.example/api/v2/public/auth/passport/callback"',
     ),
 ])
 def test_prepare_rejects_ambiguous_migration(tmp_path: Path, old: str, new: str):
@@ -248,4 +251,22 @@ def test_prepare_rejects_ambiguous_migration(tmp_path: Path, old: str, new: str)
     _install_config_validator(target)
     (current / "knowledge.toml").write_text(PREVIOUS_CONFIG.replace(old, new))
     assert _run_prepare(current, target).returncode != 0
+    assert not (target / "knowledge.toml").exists()
+
+
+def test_upgrade_handles_only_retired_callback_without_warehouse_config(tmp_path: Path):
+    current, target = _release(tmp_path / "current"), _release(tmp_path / "target")
+    source = current / "knowledge.toml"
+    source.write_text('identity_redirect_uri = "http://app.example/auth/passport/callback"\n[auth]\nidentity_app_id = "a"\n')
+    result = _run_copy_config(current, target)
+    assert result.returncode == 0, result.stderr
+    assert tomllib.loads((target / "knowledge.toml").read_text()) == {"auth": {"identity_app_id": "a"}}
+
+
+def test_migration_rejects_changes_to_unrelated_multiline_values(tmp_path: Path):
+    current, target = _release(tmp_path / "current"), _release(tmp_path / "target")
+    source = current / "knowledge.toml"
+    source.write_text(PREVIOUS_CONFIG + 'app_name = """example\ns3_region = other\n"""\n')
+    result = _run_copy_config(current, target)
+    assert result.returncode != 0
     assert not (target / "knowledge.toml").exists()

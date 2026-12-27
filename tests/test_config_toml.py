@@ -178,23 +178,11 @@ def test_production_guard_sees_config_file_values(config_dir: Path) -> None:
 @pytest.mark.parametrize("key", ["warehouse_base_url"])
 @pytest.mark.parametrize("origin", [
     "http://remote.example", "https://host/api", "https://host?x", "https://host#x",
-    "https://host:65536", "https://user@host", "https://host\\other", "https://host:bad",
+    "https://host:0", "https://host:65536", "https://user@host", "https://host\\other", "https://host:bad",
 ])
 def test_service_origins_reject_non_origins(config_dir: Path, key: str, origin: str):
     with pytest.raises(ValueError):
         Settings(**{key: origin})
-
-
-@pytest.mark.parametrize("callback", [
-    "http://knowledge.example/auth/passport/callback",
-    "https://knowledge.example/auth/passport/callback?x=1",
-    "https://user@knowledge.example/auth/passport/callback",
-    "https://knowledge.example/auth/passport/callback",
-    "https://knowledge.example",
-])
-def test_identity_callback_rejects_invalid_urls(config_dir: Path, callback: str):
-    with pytest.raises(ValueError):
-        Settings(identity_redirect_uri=callback)
 
 
 @pytest.mark.parametrize(("scheme", "host", "expected"), [
@@ -226,4 +214,10 @@ def test_old_settings_not_accepted_at_runtime(config_dir: Path):
 def test_s3_aliases_are_not_runtime_settings(config_dir: Path):
     _write(config_dir, "knowledge.toml", '[warehouse]\ns3_endpoint_url = ""\n')
     with pytest.raises(SettingsError, match="s3_endpoint_url"):
+        Settings()
+
+
+def test_derived_passport_callback_is_not_a_runtime_setting(config_dir: Path):
+    _write(config_dir, "knowledge.toml", '[application]\nidentity_redirect_uri = "https://old.example/callback"\n')
+    with pytest.raises(SettingsError, match="identity_redirect_uri"):
         Settings()

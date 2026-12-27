@@ -11,14 +11,24 @@ import pytest
 from fastapi import HTTPException
 
 from knowledge.api.routes_warehouse import create_binding
-from knowledge.schemas.warehouse import SourceBindingCreateRequest
-from knowledge.services.source_registry import SourceRegistryService
-from knowledge.services.warehouse_scope import authorized_path_root, normalize_authorized_path
 from knowledge.core.settings import Settings
 from knowledge.db.session import SessionLocal
-from knowledge.models import KnowledgeBase, SourceBinding, WalletUser, WarehouseAuthorization
+from knowledge.models import (
+    KnowledgeBase,
+    SourceBinding,
+    WalletUser,
+)
+from knowledge.schemas.warehouse import SourceBindingCreateRequest
+from knowledge.services.source_registry import SourceRegistryService
 from knowledge.services.warehouse_access import WarehouseAccessService
-from knowledge.services.warehouse_authorizations import WarehouseAuthorizationError, WarehouseAuthorizationService
+from knowledge.services.warehouse_authorizations import (
+    WarehouseAuthorizationError,
+    WarehouseAuthorizationService,
+)
+from knowledge.services.warehouse_scope import (
+    authorized_path_root,
+    normalize_authorized_path,
+)
 from knowledge.utils.time import utc_now
 
 
@@ -26,7 +36,6 @@ def _settings() -> Settings:
     return Settings(
         warehouse_base_url="https://warehouse.example/",
         identity_app_id="knowledge-test",
-        identity_redirect_uri="https://knowledge.example/api/v2/public/auth/passport/callback",
         token_encryption_secret=base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii"),
     )
 
@@ -342,3 +351,16 @@ def test_authorization_paths_require_concrete_asset_directories(path):
     with pytest.raises(ValueError):
         normalize_authorized_path(path)
     assert authorized_path_root("/apps/demo/report.md", [path]) is None
+
+
+@pytest.mark.parametrize("url", [
+    "https://other.example/authorize?requestid=abc",
+    "https://warehouse.example/authorize?requestid=different",
+    "https://warehouse.example/authorize?requestid=abc&requestid=abc",
+    "https://warehouse.example/authorize?requestid=abc#fragment",
+    "https://warehouse.example/authorize",
+])
+def test_authorization_link_is_bound_to_warehouse_and_request(url: str):
+    with httpx.Client() as client:
+        service = WarehouseAuthorizationService(settings=_settings(), client=client)
+        assert not service._is_warehouse_url(url, "abc")

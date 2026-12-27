@@ -12,7 +12,7 @@ import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from knowledge.core.origins import WAREHOUSE_CALLBACK_PATH, callback_origin, normalize_origin
+from knowledge.core.origins import WAREHOUSE_CALLBACK_PATH, normalize_origin
 
 
 def settings_fields(source_path: Path) -> set[str]:
@@ -35,62 +35,48 @@ def settings_fields(source_path: Path) -> set[str]:
     }
 
 
-def declared_keys(config: dict[str, object]) -> set[str]:
-    keys: set[str] = set()
-    for key, value in config.items():
-        if isinstance(value, dict):
-            keys.update(value)
-        else:
-            keys.add(key)
-    return keys
+RETIRED = {
+    "identity_redirect_uri",
+    "warehouse_api_base_url",
+    "warehouse_public_base_url",
+    "warehouse_oauth_client_id",
+    "warehouse_authorization_redirect_uri",
+    "s3_endpoint_url",
+    "s3_region",
+}
 
 
-def upgrade_warehouse(text: str, config: dict) -> str:
-    """Remove duplicate Warehouse settings when their values agree."""
-    warehouse = config.get("warehouse", {})
-    if not isinstance(warehouse, dict):
-        raise ValueError("expected [warehouse] to be a TOML table")
-    old = {
-        "warehouse_api_base_url",
-        "warehouse_public_base_url",
-        "warehouse_oauth_client_id",
-        "warehouse_authorization_redirect_uri",
-        "s3_endpoint_url",
-        "s3_region",
-    }
-    removed = old.intersection(warehouse)
+def flatten_settings(config: dict) -> dict:
+    """Use the same flat key space as TomlSettingsSource and reject ambiguous migrations."""
+    values = {}
+    for name, value in config.items():
+        fields = value if isinstance(value, dict) else {name: value}
+        duplicates = fields.keys() & values.keys()
+        if duplicates:
+            raise ValueError(f"duplicate settings across TOML tables: {', '.join(sorted(duplicates))}")
+        values.update(fields)
+    return values
+
+
+def upgrade_configuration(text: str, config: dict, values: dict) -> str:
+    """Remove redundant settings only when the retained values are unambiguous."""
+    removed = RETIRED.intersection(values)
     if not removed:
         return text
-
-    app = config.get("application", {})
-    if not isinstance(app, dict):
-        raise ValueError("expected [application] to be a TOML table")
     for key in removed:
-        if not isinstance(warehouse[key], str):
-            raise ValueError(f"expected a string for {key}")
-    warehouse_base_url = warehouse.get("warehouse_base_url", "")
-    if not isinstance(warehouse_base_url, str):
-        raise ValueError("expected a string for warehouse_base_url")
-    warehouse_origin = normalize_origin(warehouse_base_url)
+        if not isinstance(values[key], str):
+            raise TypeError(f"expected a string for {key}")
     for key in ("warehouse_api_base_url", "warehouse_public_base_url"):
-        if warehouse.get(key) and normalize_origin(warehouse[key]) != warehouse_origin:
+        if values.get(key) and normalize_origin(values[key]) != normalize_origin(values.get("warehouse_base_url", "")):
             raise ValueError(f"{key} conflicts with warehouse_base_url")
-    aliases = (
-        ("s3_endpoint_url", "object_storage_endpoint"),
-        ("s3_region", "object_storage_region"),
-    )
-    for alias, primary in aliases:
-        alias_value = warehouse.get(alias)
-        primary_value = warehouse.get(primary)
-        if alias_value and not primary_value:
-            raise ValueError(f"{alias} has a value but {primary} is empty; set {primary} before upgrading")
-        if alias_value and alias_value != primary_value:
-            raise ValueError(f"{alias} conflicts with {primary}")
+    for alias, primary in (("s3_endpoint_url", "object_storage_endpoint"), ("s3_region", "object_storage_region")):
+        if values.get(alias) and values[alias] != values.get(primary):
+            raise ValueError(f"{alias} conflicts with {primary}, set {primary} before upgrading")
 
-    client = warehouse.get("warehouse_oauth_client_id")
-    if client and client != app.get("identity_app_id"):
+    client = values.get("warehouse_oauth_client_id")
+    if client and client != values.get("identity_app_id"):
         raise ValueError("warehouse_oauth_client_id conflicts with identity_app_id")
-    callback = warehouse.get("warehouse_authorization_redirect_uri")
+    callback = values.get("warehouse_authorization_redirect_uri")
     if bool(client) != bool(callback):
         raise ValueError("incomplete Warehouse application ID and callback")
     if callback:
@@ -98,15 +84,18 @@ def upgrade_warehouse(text: str, config: dict) -> str:
         if callback != origin + WAREHOUSE_CALLBACK_PATH:
             raise ValueError("unexpected warehouse_authorization_redirect_uri")
 
-    for key in removed:
-        del warehouse[key]
-        lines = text.splitlines(keepends=True)
-        lines = [line for line in lines if not re.match(rf"^[ \t]*{key}[ \t]*=", line)]
-        text = "".join(lines)
-    # Refuse unusual layouts (e.g. multiline strings) instead of changing other values.
-    if tomllib.loads(text) != config:
-        raise ValueError("cannot safely migrate this TOML layout, update the Warehouse settings manually")
-    return text
+    for table in [config, *(v for v in config.values() if isinstance(v, dict))]:
+        for key in removed.intersection(table):
+            del table[key]
+    assignment = re.compile(r"^[ \t]*([A-Za-z_][A-Za-z0-9_-]*)[ \t]*=")
+    migrated = "".join(
+        line for line in text.splitlines(keepends=True)
+        if not ((match := assignment.match(line)) and match[1] in removed)
+    )
+    # Refuse unusual layouts (e.g. multiline values) instead of changing other settings.
+    if tomllib.loads(migrated) != config:
+        raise ValueError("cannot safely migrate this TOML layout, update the legacy integration settings manually")
+    return migrated
 
 
 def copy_config(target: Path, text: str, source: Path) -> None:
@@ -132,27 +121,20 @@ def main() -> int:
     try:
         text = args.config.read_bytes().decode("utf-8")
         config = tomllib.loads(text)
+        values = flatten_settings(config)
+        if "warehouse_base_url" in values:
+            base = values["warehouse_base_url"]
+            if not isinstance(base, str):
+                raise TypeError("expected a string for warehouse_base_url")
+            normalize_origin(base)
         if args.upgrade:
-            text = upgrade_warehouse(text, config)
-        unknown = sorted(declared_keys(config) - settings_fields(args.settings))
+            text = upgrade_configuration(text, config, values)
+        unknown = sorted(flatten_settings(config).keys() - settings_fields(args.settings))
         if unknown:
             raise ValueError(f"Unknown settings in {args.config}: {', '.join(unknown)}")
-        for section in [config, *(v for v in config.values() if isinstance(v, dict))]:
-            if "warehouse_base_url" in section and section["warehouse_base_url"] != "":
-                if not isinstance(section["warehouse_base_url"], str):
-                    raise ValueError("expected a string for warehouse_base_url")
-                normalize_origin(section["warehouse_base_url"])
-        application = config.get("application", {})
-        if not isinstance(application, dict):
-            raise ValueError("expected [application] to be a TOML table")
-        identity_callback = application.get("identity_redirect_uri", "")
-        if identity_callback:
-            if not isinstance(identity_callback, str):
-                raise ValueError("expected a string for identity_redirect_uri")
-            callback_origin(identity_callback)
         if args.output:
             copy_config(args.output, text, args.config)
-    except (OSError, SyntaxError, ValueError) as exc:
+    except (OSError, SyntaxError, TypeError, ValueError) as exc:
         print(f"Invalid Knowledge configuration: {exc}", file=sys.stderr)
         return 1
     print(f"Knowledge configuration is valid: {args.output or args.config}")

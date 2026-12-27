@@ -6,9 +6,9 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import httpx
-from eth_account import Account
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from eth_account import Account
 from fastapi.testclient import TestClient
 
 from knowledge.api import routes_auth
@@ -16,7 +16,6 @@ from knowledge.main import app
 from knowledge.services import wallet_identity
 from knowledge.services.identity_issuer import IdentityIssuerResolver
 from knowledge.services.wallet_identity import IDENTITY_SCOPES, _canonical
-
 
 DID = f"did:yeying:wid_{uuid4().hex}"
 WALLET = Account.create().address
@@ -116,7 +115,6 @@ def _configure_identity(monkeypatch, identity: dict) -> tuple[dict[str, str], di
     settings = routes_auth.passport_service.settings
     monkeypatch.setattr(settings, "identity_node_url", "https://node.example")
     monkeypatch.setattr(settings, "identity_app_id", "knowledge-test")
-    monkeypatch.setattr(settings, "identity_redirect_uri", "http://testserver/api/v2/public/auth/passport/callback")
     status_map = {
         f"credential-{kind}": "active"
         for kind in ("WalletAccountCredential", "UsernameCredential", "EmailCredential")
@@ -163,14 +161,14 @@ def test_wallet_identity_login_verifies_from_node_and_consumes_session(monkeypat
         raise AssertionError("wallet identity login must not use the Node authorization-code endpoints")
 
     monkeypatch.setattr(routes_auth.passport_service, "_node_request", unexpected_node_request)
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://localhost") as client:
         created_response = client.post("/api/v2/public/auth/identity/login/sessions")
         assert created_response.status_code == 200
         envelope = created_response.json()
         assert envelope["code"] == 0
         created = envelope["data"]
         assert created["scopes"] == IDENTITY_SCOPES
-        assert created["audience"] == "http://testserver"
+        assert created["audience"] == "http://localhost"
         assert "request_id" not in created
 
         result = client.post("/api/v2/public/auth/identity/login/sessions:verify", json={
@@ -235,7 +233,7 @@ def test_wallet_identity_login_verifies_from_node_and_consumes_session(monkeypat
 def test_wallet_identity_login_rejects_wrong_audience_before_authentication(monkeypatch) -> None:
     identity = _identity_bundle()
     _, issuer_calls = _configure_identity(monkeypatch, identity)
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://localhost") as client:
         created = client.post("/api/v2/public/auth/identity/login/sessions").json()["data"]
         rejected = client.post("/api/v2/public/auth/identity/login/sessions:verify", json={
             "session_id": created["session_id"],
@@ -249,7 +247,7 @@ def test_wallet_identity_login_rejects_wrong_audience_before_authentication(monk
 def test_wallet_identity_login_rejects_invalid_presentation_proof(monkeypatch) -> None:
     identity = _identity_bundle()
     _, issuer_calls = _configure_identity(monkeypatch, identity)
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://localhost") as client:
         created = client.post("/api/v2/public/auth/identity/login/sessions").json()["data"]
         presentation = identity["presentation"](created["audience"], created["nonce"])
         presentation["proof"]["proofValue"] = "invalid-proof"
@@ -267,7 +265,7 @@ def test_wallet_identity_login_rejects_revoked_issuer_credential(monkeypatch) ->
     identity = _identity_bundle()
     statuses, _ = _configure_identity(monkeypatch, identity)
     statuses["credential-EmailCredential"] = "revoked"
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://localhost") as client:
         created = client.post("/api/v2/public/auth/identity/login/sessions").json()["data"]
         rejected = client.post("/api/v2/public/auth/identity/login/sessions:verify", json={
             "session_id": created["session_id"],

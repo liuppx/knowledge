@@ -4,7 +4,7 @@ import base64
 import hashlib
 import secrets
 from datetime import timedelta
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin
 
 import httpx
 from sqlalchemy import select
@@ -13,7 +13,11 @@ from sqlalchemy.orm import Session
 from knowledge.core.settings import get_settings
 from knowledge.models import PassportLoginSession, WalletUser
 from knowledge.services.identity_issuer import get_identity_issuer_resolver
-from knowledge.services.wallet_identity import IDENTITY_SCOPES, verify_exchange_identity, verify_presentation
+from knowledge.services.wallet_identity import (
+    IDENTITY_SCOPES,
+    verify_exchange_identity,
+    verify_presentation,
+)
 from knowledge.utils.time import utc_now
 
 
@@ -28,14 +32,13 @@ class PassportAuthService:
     def __init__(self) -> None:
         self.settings = get_settings()
 
-    def create_session(self, db: Session) -> PassportLoginSession:
+    def create_session(self, db: Session, redirect_uri: str) -> PassportLoginSession:
         self._require_configured()
         session_id = secrets.token_urlsafe(32)
         verifier = _base64url(secrets.token_bytes(64))
         challenge = _base64url(hashlib.sha256(verifier.encode("ascii")).digest())
         expires_at = utc_now() + timedelta(seconds=self.settings.passport_session_ttl_seconds)
         state = secrets.token_urlsafe(32)
-        redirect_uri = self.settings.identity_redirect_uri
         data = self._node_request("POST", "/api/v1/public/identity/authorize/request", {
             "appId": self.settings.identity_app_id,
             "redirectUri": redirect_uri,
@@ -67,7 +70,7 @@ class PassportAuthService:
         session.verify_url = _normalize_verify_url(self.settings.identity_node_url, verify_url)
         return session
 
-    def create_identity_session(self, db: Session, audience: str | None = None) -> dict:
+    def create_identity_session(self, db: Session, audience: str) -> dict:
         """Create a local nonce-bound session for Wallet Identity presentation login."""
         self._require_wallet_identity_configured()
         session_id = secrets.token_urlsafe(32)
@@ -75,17 +78,14 @@ class PassportAuthService:
         nonce = secrets.token_urlsafe(32)
         scopes = list(IDENTITY_SCOPES)
         expires_at = utc_now() + timedelta(seconds=self.settings.passport_session_ttl_seconds)
-        callback = urlparse(self.settings.identity_redirect_uri or "")
         resolved_audience = (audience or "").rstrip("/")
-        if not resolved_audience:
-            resolved_audience = f"{callback.scheme}://{callback.netloc}" if callback.scheme and callback.netloc else ""
         if not resolved_audience.startswith(("http://", "https://")):
             raise ValueError("钱包身份登录来源地址无效")
         session = PassportLoginSession(
             id=session_id,
             request_id=request_id,
             code_verifier="",
-            redirect_uri=self.settings.identity_redirect_uri,
+            redirect_uri="",
             audience=resolved_audience,
             nonce=nonce,
             scopes=scopes,
@@ -213,12 +213,12 @@ class PassportAuthService:
         return user
 
     def _require_configured(self) -> None:
-        if not self.settings.identity_node_url or not self.settings.identity_app_id or not self.settings.identity_redirect_uri:
-            raise ValueError("身份服务未配置，请设置 IDENTITY_NODE_URL、IDENTITY_APP_ID 和已在 Node 登记的 IDENTITY_REDIRECT_URI")
+        if not self.settings.identity_node_url or not self.settings.identity_app_id:
+            raise ValueError("身份服务未配置，请检查 identity_node_url 和 identity_app_id")
 
     def _require_wallet_identity_configured(self) -> None:
         if not self.settings.identity_node_url:
-            raise ValueError("钱包身份登录未配置，请设置 IDENTITY_NODE_URL")
+            raise ValueError("钱包身份登录未配置，请设置 identity_node_url")
         get_identity_issuer_resolver(self.settings.identity_node_url)
 
     def _node_request(self, method: str, path: str, payload: dict) -> dict:

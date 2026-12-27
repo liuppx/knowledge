@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import re
 import tomllib
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
-import re
 
 from pydantic import field_validator
 from pydantic_settings import (
@@ -17,7 +17,7 @@ from pydantic_settings import (
     SettingsError,
 )
 
-from knowledge.core.origins import callback_origin, normalize_origin
+from knowledge.core.origins import normalize_origin
 
 DEFAULT_JWT_SECRET = "change-me-in-production"
 # Known placeholder secrets shipped in templates. None of these
@@ -100,7 +100,6 @@ class Settings(BaseSettings):
     challenge_ttl_seconds: int = 300
     identity_node_url: str = ""
     identity_app_id: str = ""
-    identity_redirect_uri: str = ""
     passport_session_ttl_seconds: int = 300
     admin_wallet_addresses: list[str] = []
     public_api_rate_limit_per_minute: int = 120
@@ -203,13 +202,6 @@ class Settings(BaseSettings):
     @classmethod
     def normalize_warehouse_origin(cls, value: str) -> str:
         return normalize_origin(value)
-
-    @field_validator("identity_redirect_uri")
-    @classmethod
-    def validate_identity_callback(cls, value: str) -> str:
-        if value:
-            callback_origin(value)
-        return value
 
     @field_validator("database_url")
     @classmethod

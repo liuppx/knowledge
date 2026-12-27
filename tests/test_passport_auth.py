@@ -14,7 +14,6 @@ def test_passkey_login_exchanges_identity_code_only_on_the_server(monkeypatch, t
     wallet = Account.create().address
     monkeypatch.setattr(routes_auth.passport_service.settings, "identity_node_url", "https://passport.example.test")
     monkeypatch.setattr(routes_auth.passport_service.settings, "identity_app_id", "knowledge-local")
-    monkeypatch.setattr(routes_auth.passport_service.settings, "identity_redirect_uri", "http://testserver/api/v2/public/auth/passport/callback")
     calls: list[tuple[str, str, dict]] = []
 
     def node_request(method: str, path: str, payload: dict) -> dict:
@@ -23,7 +22,7 @@ def test_passkey_login_exchanges_identity_code_only_on_the_server(monkeypatch, t
             return {
                 "requestId": "request-1",
                 "verifyUrl": "https://passport.example.test/identity/api/v2/public/authorize?requestId=request-1",
-                "audience": "http://testserver",
+                "audience": "https://knowledge.example",
                 "nonce": "nonce-1",
                 "scopes": ["identity.basic", "identity.wallet", "identity.username", "identity.email"],
             }
@@ -42,8 +41,11 @@ def test_passkey_login_exchanges_identity_code_only_on_the_server(monkeypatch, t
         }
 
     monkeypatch.setattr(routes_auth.passport_service, "_node_request", node_request)
-    with TestClient(app) as client:
-        created = client.post("/api/v2/public/passports/sessions")
+    with TestClient(app, base_url="https://knowledge.example") as client:
+        created = client.post(
+            "/api/v2/public/passports/sessions",
+            headers={"X-Forwarded-Host": "untrusted.example"},
+        )
         assert created.status_code == 200
         session = created.json()
         assert session["verify_url"].endswith("request-1")
@@ -83,3 +85,13 @@ def test_passkey_login_exchanges_identity_code_only_on_the_server(monkeypatch, t
     ]
     assert calls[0][2]["codeChallengeMethod"] == "S256"
     assert calls[0][2]["scopes"] == ["identity.basic", "identity.wallet", "identity.username", "identity.email"]
+    assert calls[0][2]["redirectUri"] == "https://knowledge.example/api/v2/public/auth/passport/callback"
+    assert calls[1][2]["redirectUri"] == calls[0][2]["redirectUri"]
+
+
+def test_login_rejects_nonlocal_http_without_a_trusted_proxy():
+    with TestClient(app, base_url="http://knowledge.example") as client:
+        for path in ("/api/v2/public/passports/sessions", "/api/v2/public/auth/identity/login/sessions"):
+            result = client.post(path, headers={"X-Forwarded-Proto": "https"})
+            assert result.status_code == 400
+            assert result.json()["code"] == "INVALID_ARGUMENT"

@@ -11,15 +11,16 @@ def normalize_origin(value: str) -> str:
     value = value.strip().removesuffix("/")
     try:
         parsed = urlsplit(value)
-        parsed.port
+        port = parsed.port
     except ValueError:
         raise ValueError("invalid public origin") from None
     if (
         not parsed.hostname
+        or port == 0
         or parsed.username is not None
         or parsed.path
         or parsed.netloc.endswith(":")
-        or any(c in value for c in "?#\\")
+        or any(c in value for c in ",?#\\")
         or any(c.isspace() or ord(c) < 32 for c in value)
         or not (
             parsed.scheme == "https"
@@ -30,29 +31,8 @@ def normalize_origin(value: str) -> str:
     return value
 
 
-def callback_origin(value: str) -> str:
-    """Validate an absolute HTTPS callback and return its public origin."""
-    try:
-        parsed = urlsplit(value)
-        parsed.port
-    except ValueError:
-        raise ValueError("identity_redirect_uri must be an absolute callback URL") from None
-    if (
-        not parsed.hostname
-        or parsed.username is not None
-        or parsed.path != PASSPORT_CALLBACK_PATH
-        or parsed.query
-        or parsed.fragment
-        or any(c.isspace() or ord(c) < 32 for c in value)
-    ):
-        raise ValueError(
-            f"identity_redirect_uri must use {PASSPORT_CALLBACK_PATH} without credentials, query or fragment"
-        )
-    return normalize_origin(f"{parsed.scheme}://{parsed.netloc}")
-
-
 def request_origin(scheme: str, host: str) -> str:
     """Validate the public origin supplied by the trusted HTTP ingress."""
-    if not host or host != host.strip() or "," in host or "\\" in host:
+    if not host or host != host.strip() or "/" in host:
         raise ValueError("request host is invalid")
     return normalize_origin(f"{scheme}://{host}")

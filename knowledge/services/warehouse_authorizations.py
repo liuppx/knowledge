@@ -144,7 +144,7 @@ class WarehouseAuthorizationService:
                 expected=(201,),
             )
             authorization_url = str(response.get("authorizationUrl") or "")
-            if not authorization_url or not self._is_warehouse_url(authorization_url):
+            if not self._is_warehouse_url(authorization_url, response.get("requestId")):
                 raise WarehouseAuthorizationError(502, "SERVICE_UNAVAILABLE", "Warehouse returned an invalid authorization URL")
             if not response.get("id") or not response.get("requestId") or not response.get("expiresAt") or not response.get("maxExpiresAt"):
                 raise WarehouseAuthorizationError(502, "SERVICE_UNAVAILABLE", "Warehouse returned an incomplete authorization request")
@@ -377,23 +377,18 @@ class WarehouseAuthorizationService:
             "redirectUri": origin + WAREHOUSE_CALLBACK_PATH,
         }
 
-    def _is_warehouse_url(self, value: str) -> bool:
+    def _is_warehouse_url(self, value: str, request_id: object) -> bool:
+        if not isinstance(request_id, str) or not request_id.strip():
+            return False
         try:
             actual = urlsplit(value)
+            origin = normalize_origin(f"{actual.scheme}://{actual.netloc}")
         except ValueError:
             return False
-        try:
-            expected = normalize_origin(self.settings.warehouse_base_url)
-            actual_origin = normalize_origin(f"{actual.scheme}://{actual.netloc}")
-        except ValueError:
-            return False
-        query = parse_qs(actual.query, keep_blank_values=True)
-        return bool(
-            actual_origin == expected
+        return (
+            origin == self.settings.warehouse_base_url
             and actual.path == "/authorize"
-            and query.get("requestid")
-            and len(query["requestid"]) == 1
-            and query["requestid"][0]
+            and parse_qs(actual.query, keep_blank_values=True) == {"requestid": [request_id]}
             and not actual.fragment
         )
 

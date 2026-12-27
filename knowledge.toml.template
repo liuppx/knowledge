@@ -37,10 +37,9 @@ identity_node_url = ""
 # Node applications.uid for optional Passport authorization-code login and
 # Warehouse authorization. Wallet Identity presentation login does not use it.
 identity_app_id = ""
-# Must match the registered HTTPS Passport callback at
-# /api/v2/public/auth/passport/callback. Wallet Identity presentation login does
-# not use this callback.
-identity_redirect_uri = ""
+# Passport and Warehouse callbacks are derived from the trusted public request
+# origin. Register https://<knowledge-host>/warehouse/authorize/callback in Node.
+# For Passport login also register https://<knowledge-host>/api/v2/public/auth/passport/callback.
 passport_session_ttl_seconds = 300
 
 [security]
@@ -58,7 +57,7 @@ warehouse_gateway_mode = ""          # legacy switch; production leaves this emp
 # One HTTPS origin for Warehouse Web, API and Tool requests. S3 has its own endpoint.
 warehouse_base_url = "https://warehouse.example"
 warehouse_webdav_prefix = "/dav"
-object_storage_endpoint = "http://127.0.0.1:6066"
+object_storage_endpoint = "http://127.0.0.1:6066" # production S3 endpoint, e.g. https://s3.example
 object_storage_region = "us-east-1"
 warehouse_app_id = "knowledge.yeying.pub"
 warehouse_apps_prefix = "/apps"
