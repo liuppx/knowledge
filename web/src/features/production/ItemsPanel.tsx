@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { messageFor } from "../../api/client";
 import { ITEM_TYPES, ITEM_TYPE_LABELS, LIFECYCLE_STATUSES, type KnowledgeItemRevision } from "../../api/endpoints/production";
 import { useCreateManualItemMutation, useItemQuery, useItemsQuery, useUpdateItemMutation } from "../../api/queries/production";
-import { Badge, DataTable, Drawer, EmptyState, ErrorState, LoadingState, formatDateTime, useToast } from "../../ui";
+import { Badge, DataTable, Drawer, EmptyState, ErrorState, LoadingState, formatDateTime, statusLabel, useToast } from "../../ui";
 import { excerpt } from "./EvidencePanel";
 import { ItemForm } from "./ItemForm";
 import { KdgPanel } from "./kdg/KdgPanel";
@@ -56,7 +56,7 @@ export function ItemsPanel({ kbId, selectedItemId, onSelectItem, onOpenEvidence 
           <option value="">全部生命周期</option>
           {LIFECYCLE_STATUSES.map((value) => (
             <option key={value} value={value}>
-              {value}
+              {statusLabel(value)}
             </option>
           ))}
         </select>

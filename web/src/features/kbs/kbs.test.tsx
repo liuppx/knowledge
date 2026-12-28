@@ -27,6 +27,11 @@ describe("knowledge base management", () => {
 
     await user.click(await screen.findByRole("button", { name: "编辑 Handbook" }));
     const form = screen.getByRole("form", { name: "知识库设置" });
+    expect(form).toHaveTextContent("每段文本长度");
+    expect(form).toHaveTextContent("相邻段落重复长度");
+    expect(form).toHaveTextContent("最多返回结果");
+    expect(form).toHaveTextContent("记忆参考条数");
+    expect(form).toHaveTextContent("向量模型");
     const nameInput = within(form).getByDisplayValue("Handbook");
     await user.clear(nameInput);
     await user.type(nameInput, "Handbook v2");

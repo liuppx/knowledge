@@ -56,30 +56,30 @@ export function KbSettingsForm({ kb, onSaved, onCancel }: Props) {
         <textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={3} />
       </label>
       <fieldset className="field-group">
-        <legend className="eyebrow">检索配置</legend>
+        <legend className="eyebrow">检索设置</legend>
         <div className="detail-grid">
           <label className="field">
-            <span>chunk_size</span>
+            <span>每段文本长度</span>
             <input type="number" min={100} value={config.chunk_size} onChange={(event) => setNumber("chunk_size", event.target.value)} />
           </label>
           <label className="field">
-            <span>chunk_overlap</span>
+            <span>相邻段落重复长度</span>
             <input type="number" min={0} value={config.chunk_overlap} onChange={(event) => setNumber("chunk_overlap", event.target.value)} />
           </label>
           <label className="field">
-            <span>retrieval_top_k</span>
+            <span>最多返回结果</span>
             <input type="number" min={1} value={config.retrieval_top_k} onChange={(event) => setNumber("retrieval_top_k", event.target.value)} />
           </label>
           <label className="field">
-            <span>memory_top_k</span>
+            <span>记忆参考条数</span>
             <input type="number" min={0} value={config.memory_top_k} onChange={(event) => setNumber("memory_top_k", event.target.value)} />
           </label>
           <label className="field">
-            <span>embedding_model</span>
+            <span>向量模型</span>
             <input value={config.embedding_model} onChange={(event) => setConfig((current) => ({ ...current, embedding_model: event.target.value }))} />
           </label>
         </div>
-        <p className="muted">embedding 模型或维度变更后需要全量再索引，见《向量索引运维手册》。</p>
+        <p className="muted">修改文本拆分方式或向量模型后，需要重新导入并建立索引。</p>
       </fieldset>
       <div className="modal-actions">
         {onCancel ? (

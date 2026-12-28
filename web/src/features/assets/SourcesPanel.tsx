@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { canReadDirectory, withinDirectory } from "../../api/endpoints/warehouse";
 import { useWarehouseAuthorizations } from "../../api/queries/warehouse";
 import { messageFor } from "../../api/client";
-import { SOURCE_TYPES, type Source } from "../../api/endpoints/sources";
+import { missingPolicyLabel, sourceScopeLabel, sourceTypeLabel, SOURCE_TYPES, type Source } from "../../api/endpoints/sources";
 import { useCreateSourceMutation, useScanSourceMutation, useSourceAssetsQuery, useSourcesQuery, useUpdateSourceMutation } from "../../api/queries/sources";
 import { Badge, DataTable, Drawer, EmptyState, ErrorState, LoadingState, formatDateTime, formatRelative, useToast } from "../../ui";
 
@@ -114,7 +114,7 @@ export function SourcesPanel({ kbId }: { kbId: number }) {
                 <div>
                   <span className="mono ellipsis">{source.source_path}</span>
                   <span className="muted">
-                    {source.source_type} · {source.scope_type} · 缺失策略 {source.missing_policy}
+                    {sourceTypeLabel(source.source_type)} · {sourceScopeLabel(source.scope_type)} · {missingPolicyLabel(source.missing_policy)}
                   </span>
                 </div>
               ),

@@ -37,12 +37,14 @@ describe("search lab", () => {
     const { router } = renderRoutes(routes, "/knowledge/7/search");
     const user = userEvent.setup();
 
+    expect(screen.getByRole("option", { name: "完整对比" })).toHaveValue("audit");
     await user.type(screen.getByLabelText("查询"), "读凭证");
     await user.selectOptions(screen.getByLabelText("可用性"), "healthy_only");
     await user.click(screen.getByRole("button", { name: "运行对比" }));
 
     await waitFor(() => expect(calls.find((call) => call.url === "/api/v2/public/knowledge/7/search:compare")?.body).toEqual({ query: "读凭证", top_k: 5, result_view: "audit", availability_mode: "healthy_only" }));
     expect(await screen.findByText("2026.10.01")).toBeInTheDocument();
+    expect(screen.getByLabelText("结果数量")).toHaveValue(5);
     expect(screen.getByText("共 4 条命中")).toBeInTheDocument();
     const formalFirst = screen.getByRole("heading", { name: "知识优先" }).closest("section")!;
     expect(within(formalFirst).getAllByRole("link", { name: "读凭证用途" })[0]).toHaveAttribute("href", "/knowledge/7/production?item=5");

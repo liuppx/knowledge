@@ -283,8 +283,8 @@ function GrantForm({ principals, releases, busy, onSubmit, onCancel }: { princip
         <span>默认结果视图</span>
         <select value={view} onChange={(event) => setView(event.target.value)}>
           {RESULT_VIEWS.map((item) => (
-            <option key={item} value={item}>
-              {item}
+            <option key={item.value} value={item.value}>
+              {item.label}
             </option>
           ))}
         </select>

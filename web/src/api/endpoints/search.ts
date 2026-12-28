@@ -8,7 +8,11 @@ export type SearchHit = Schema<"ServiceSearchHit">;
 export type RetrievalLog = Schema<"RetrievalLogRead">;
 export type SourceGovernance = Schema<"SourceGovernanceResponse">;
 
-export const RESULT_VIEWS = ["compact", "referenced", "audit"] as const;
+export const RESULT_VIEWS = [
+  { value: "compact", label: "简洁结果" },
+  { value: "referenced", label: "带来源" },
+  { value: "audit", label: "完整对比" },
+] as const;
 export const AVAILABILITY_MODES = [
   { value: "allow_all", label: "全部来源" },
   { value: "healthy_only", label: "仅健康来源" },

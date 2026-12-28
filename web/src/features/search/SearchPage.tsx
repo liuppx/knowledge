@@ -50,15 +50,15 @@ function KbSearch({ kbId }: { kbId: number }) {
         <form className="search-form" onSubmit={run} aria-label="检索">
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="输入问题，例如：这个项目有哪些待办事项？" aria-label="查询" />
           <label className="field">
-            <span>top_k</span>
-            <input type="number" min={1} max={50} value={topK} onChange={(event) => setTopK(Math.max(1, Number(event.target.value) || 1))} aria-label="top_k" />
+            <span>结果数量</span>
+            <input type="number" min={1} max={50} value={topK} onChange={(event) => setTopK(Math.max(1, Number(event.target.value) || 1))} aria-label="结果数量" />
           </label>
           <label className="field">
             <span>结果视图</span>
             <select value={resultView} onChange={(event) => setResultView(event.target.value)} aria-label="结果视图">
               {RESULT_VIEWS.map((view) => (
-                <option key={view} value={view}>
-                  {view}
+                <option key={view.value} value={view.value}>
+                  {view.label}
                 </option>
               ))}
             </select>
@@ -156,7 +156,7 @@ function RetrievalLogsPanel({ kbId, onOpen }: { kbId: number; onOpen: (logId: nu
   return (
     <section className="panel">
       <h2>检索日志</h2>
-      <p className="muted">每次 /api/v2/internal/search 与检索台对比都会留痕，含混合检索 / rerank 的生效与降级标记。</p>
+      <p className="muted">每次检索都会留痕，可在这里查看检索方式是否完整生效，以及是否发生降级。</p>
       {logs.isLoading ? <LoadingState /> : null}
       {logs.isError ? <ErrorState error={logs.error} fallback="加载检索日志失败" onRetry={() => void logs.refetch()} /> : null}
       {logs.data ? (

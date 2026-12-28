@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { messageFor } from "../../api/client";
-import type { Document } from "../../api/endpoints/documents";
+import { fileTypeLabel, sourceKindLabel, type Document } from "../../api/endpoints/documents";
 import { useDeleteDocumentMutation, useDocumentQuery, useDocumentsQuery } from "../../api/queries/documents";
 import { Badge, ConfirmDialog, DataTable, Drawer, EmptyState, ErrorState, LoadingState, formatDateTime, useToast } from "../../ui";
 
@@ -59,8 +59,8 @@ export function DocumentsPanel({ kbId, onGoToTasks }: { kbId: number; onGoToTask
                 </div>
               ),
             },
-            { key: "type", header: "类型", width: "90px", render: (document) => document.file_type },
-            { key: "kind", header: "来源", width: "110px", render: (document) => document.source_kind },
+            { key: "type", header: "类型", width: "110px", render: (document) => fileTypeLabel(document.file_type) },
+            { key: "kind", header: "来源", width: "110px", render: (document) => sourceKindLabel(document.source_kind) },
             { key: "status", header: "处理状态", width: "110px", render: (document) => <Badge status={document.parse_status} /> },
             { key: "chunks", header: "文本块", width: "80px", align: "right", render: (document) => document.chunk_count },
             { key: "indexed", header: "最近索引", width: "170px", render: (document) => formatDateTime(document.last_indexed_at) },
