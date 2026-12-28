@@ -43,6 +43,8 @@ class UnitEmbeddingIndexer:
         kb = db.get(KnowledgeBase, kb_id)
         if kb is None or kb.owner_wallet_address != wallet_address:
             raise LookupError("knowledge base not found")
+        if get_settings().keyword_only_index:
+            raise ValueError("当前使用关键词检索。请先配置向量模型并启用混合检索，再回填向量索引。")
         return self.backfill_kb(db, kb_id=kb_id, owner_wallet_address=kb.owner_wallet_address)
 
     def backfill_kb(self, db: Session, *, kb_id: int, owner_wallet_address: str) -> dict:
@@ -77,13 +79,23 @@ class UnitEmbeddingIndexer:
             ).all()
         }
 
-        # Only embed units whose text changed since the last backfill.
+        # Earlier installations could label mock vectors with a real model
+        # name. Do not reuse old dimensions when enabling a real provider.
+        settings = get_settings()
+        dimensions = settings.embedding_dimensions if not offline and settings.model_provider_mode == "openai_compatible" else None
+
+        def usable(vector: list[float]) -> bool:
+            return bool(vector) and (dimensions is None or len(vector) == dimensions)
+
         to_embed: list[tuple[int, str, str]] = []
         skipped = 0
         for unit_id, text in rows:
             digest = _text_hash(text)
             record = existing.get(unit_id)
-            if record is not None and record.text_hash == digest and record.index_status == "indexed":
+            if (
+                record is not None and record.text_hash == digest
+                and record.index_status == "indexed" and usable(record.vector_json)
+            ):
                 skipped += 1
                 continue
             to_embed.append((unit_id, text or "", digest))
@@ -91,7 +103,7 @@ class UnitEmbeddingIndexer:
         if not to_embed:
             return {"kind": "evidence", "kb_id": kb_id, "indexed": 0, "skipped": skipped}
 
-        supplied = dict(vectors_by_id or {})
+        supplied = {uid: vector for uid, vector in (vectors_by_id or {}).items() if usable(vector)}
         missing = [(uid, value) for uid, value, _ in to_embed if not supplied.get(uid)]
         if missing:
             if offline:
@@ -102,6 +114,8 @@ class UnitEmbeddingIndexer:
         vectors = [supplied[uid] for uid, _, _ in to_embed]
         if not all(vectors):
             raise ValueError("Missing evidence vector")
+        if not all(usable(vector) for vector in vectors):
+            raise ValueError("Embedding size does not match embedding_dimensions")
         for (unit_id, _text, digest), vector in zip(to_embed, vectors):
             record = existing.get(unit_id)
             if record is None:
@@ -175,7 +189,10 @@ class DBUnitVectorIndex:
             .where(UnitEmbeddingRecord.embedding_model == embedding_model)
             .where(UnitEmbeddingRecord.index_status == "indexed")
         ).all()
-        return {unit_id: _cosine_similarity(query_vector, vector) for unit_id, vector in rows}
+        return {
+            unit_id: _cosine_similarity(query_vector, vector)
+            for unit_id, vector in rows if vector and len(vector) == len(query_vector)
+        }
 
 
 class WeaviateUnitVectorIndex:

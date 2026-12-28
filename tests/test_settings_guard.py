@@ -17,7 +17,8 @@ def _settings(**overrides) -> Settings:
         app_env="production",
         debug=False,
         jwt_secret=SECURE_SECRET,
-        model_provider_mode="gateway",
+        model_provider_mode="openai_compatible",
+        model_gateway_base_url="https://router.example",
         token_encryption_secret=SECURE_SECRET,
     )
     base.update(overrides)
@@ -36,6 +37,26 @@ def test_development_is_exempt() -> None:
 
 def test_secure_production_passes() -> None:
     validate_runtime_settings(_settings(), token_secret_explicit=True)
+
+
+@pytest.mark.parametrize("mode", ["openai", "gateway", "", "OPENAI_COMPATIBLE"])
+def test_unknown_provider_must_not_enable_mock_in_production(mode: str) -> None:
+    with pytest.raises(ProductionConfigError, match="openai_compatible"):
+        validate_runtime_settings(_settings(model_provider_mode=mode), token_secret_explicit=True)
+
+
+def test_production_gateway_cannot_be_blank() -> None:
+    with pytest.raises(ProductionConfigError, match="model_gateway_base_url"):
+        validate_runtime_settings(_settings(model_gateway_base_url="   "), token_secret_explicit=True)
+
+
+@pytest.mark.parametrize(("url", "expected"), [
+    ("https://router.example", "https://router.example/v1"),
+    ("https://router.example/v1/", "https://router.example/v1"),
+    ("https://router.example/tenant/v1", "https://router.example/tenant/v1"),
+])
+def test_provider_api_base_is_shared(url: str, expected: str) -> None:
+    assert _settings(model_gateway_base_url=url).model_gateway_base_url == expected
 
 
 def test_default_jwt_secret_rejected() -> None:

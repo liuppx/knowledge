@@ -106,6 +106,27 @@ def test_vector_recall_widens_beyond_lexical():
     assert trace["vector_widened"] >= 1
 
 
+def test_enabling_real_gateway_skips_and_replaces_incompatible_vectors(monkeypatch):
+    from knowledge.core.settings import get_settings
+
+    settings = get_settings()
+    with SessionLocal() as db:
+        kb_id, wallet = _seed_kb(db)
+        UnitEmbeddingIndexer(MockEmbeddingProvider(32)).backfill_kb(
+            db, kb_id=kb_id, owner_wallet_address=wallet
+        )
+        provider = _FakeEmbeddingProvider(_VECTORS)
+        monkeypatch.setattr(settings, "model_provider_mode", "openai_compatible")
+        monkeypatch.setattr(settings, "embedding_dimensions", 3)
+        index = DBUnitVectorIndex()
+        query = dict(kb_id=kb_id, kind="evidence", query_vector=_VECTORS[_QUERY], embedding_model=settings.embedding_model)
+        assert index.score_map(db, **query) == {}
+        indexer = UnitEmbeddingIndexer(provider)
+        assert indexer.backfill_kb(db, kb_id=kb_id, owner_wallet_address=wallet)["indexed"] == 3
+        assert len(index.score_map(db, **query)) == 3
+        assert indexer.backfill_kb(db, kb_id=kb_id, owner_wallet_address=wallet)["skipped"] == 3
+
+
 def test_mock_provider_stays_lexical_only():
     provider = MockEmbeddingProvider(dimensions=8)
     with SessionLocal() as db:

@@ -185,8 +185,8 @@ class ProjectMemoryService:
 
         semantic_scores: dict[int, float] = {}
         strategy = "lexical"
-        provider = self._embedding()
-        if memories and not isinstance(provider, MockEmbeddingProvider):
+        provider = self._embedding() if memories and settings.retrieval_hybrid_enabled else None
+        if provider is not None and not isinstance(provider, MockEmbeddingProvider):
             try:
                 query_vector = provider.embed_query(cleaned_query)
             except Exception:  # noqa: BLE001
@@ -232,6 +232,8 @@ class ProjectMemoryService:
 
     def _upsert_embedding(self, db: Session, memory: LongTermMemory, wallet_address: str) -> None:
         settings = get_settings()
+        if not settings.retrieval_hybrid_enabled:
+            return
         provider = self._embedding()
         if isinstance(provider, MockEmbeddingProvider):
             return

@@ -36,7 +36,7 @@ def binding_source(db: Session, binding: SourceBinding) -> Source:
 
 
 def sync_document(
-    db: Session, source: Source, document: ImportedDocument, indexer: UnitEmbeddingIndexer,
+    db: Session, source: Source, document: ImportedDocument, indexer: UnitEmbeddingIndexer | None,
     *, model: str, offline: bool = False,
 ) -> int:
     """Called with a validated binding and its matching document, inside the task transaction."""
@@ -47,12 +47,17 @@ def sync_document(
         raise ValueError("Document does not match the bound file")
     rows = db.execute(
         select(ImportedChunk, EmbeddingRecord)
-        .join(EmbeddingRecord, EmbeddingRecord.chunk_id == ImportedChunk.id)
+        # Keyword-only imports have no vectors. If hybrid retrieval is later
+        # enabled the unit indexer can embed these same chunks on demand.
+        .outerjoin(EmbeddingRecord, EmbeddingRecord.chunk_id == ImportedChunk.id)
         .where(
             ImportedChunk.document_id == document.id, ImportedChunk.kb_id == kb_id,
             ImportedChunk.owner_wallet_address == document.owner_wallet_address,
-            EmbeddingRecord.kb_id == kb_id, EmbeddingRecord.owner_wallet_address == document.owner_wallet_address,
-            EmbeddingRecord.index_status == "indexed",
+            EmbeddingRecord.id.is_(None) | (
+                (EmbeddingRecord.kb_id == kb_id)
+                & (EmbeddingRecord.owner_wallet_address == document.owner_wallet_address)
+                & (EmbeddingRecord.index_status == "indexed")
+            ),
         ).order_by(ImportedChunk.chunk_index)
     ).all()
     if not rows or len(rows) != document.chunk_count:
@@ -99,11 +104,13 @@ def sync_document(
     retained = set(units)
     retire_evidence(db, kb_id, [unit for unit in previous if unit not in retained])
     db.flush()
+    if indexer is None:
+        return len(units)
     indexer.index_evidence(
         db, kb_id, document.owner_wallet_address, [(unit.id, unit.text) for unit in units], model,
         vectors_by_id={
             unit.id: vector.vector_json for unit, (_, vector) in zip(units, rows, strict=True)
-            if vector.embedding_model == model and vector.vector_json
+            if vector is not None and vector.embedding_model == model and vector.vector_json
         },
         offline=offline,
     )

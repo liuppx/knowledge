@@ -1,4 +1,7 @@
+import csv
+import io
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -7,6 +10,7 @@ from knowledge.db.session import session_scope
 from knowledge.main import app
 from knowledge.models import AgentRun, WarehouseAuthorization
 from knowledge.services.spreadsheet_analysis import SpreadsheetAnalysisService
+from knowledge.services.spreadsheet_planner_provider import SpreadsheetPlanningProvider, SpreadsheetPlanningResult
 from knowledge.utils.time import utc_now
 from tests.helpers import create_warehouse_grant
 from tests.test_analysis_runs_api import _login
@@ -68,6 +72,49 @@ def test_scoped_upload_preview_worker_and_download_use_the_selected_directory(wa
         with session_scope() as db:
             db.get(WarehouseAuthorization, grant["warehouse_authorization_id"]).status = "revoked"
         assert client.get(download, headers=headers).status_code == 403
+
+
+@pytest.mark.parametrize("operator_key", ["op", "function"])
+def test_handover_analysis_reports_only_computations_that_ran(warehouse_files, monkeypatch, operator_key):
+    def generate(self, intent, profile):
+        assert intent == "按 team 汇总 records"
+        assert [column["name"] for column in profile["columns"]] == ["team", "records"]
+        return SpreadsheetPlanningResult({
+            "group_by": ["team"],
+            "aggregations": [{"column": "records", operator_key: "sum", "alias": "total"}],
+        })
+
+    monkeypatch.setattr(SpreadsheetPlanningProvider, "generate", generate)
+    with TestClient(app) as client:
+        owner, headers = _login(client)
+        root = "/personal/验收"
+        grant = create_warehouse_grant(owner, roots=[root])
+        fixture = Path(__file__).resolve().parents[1] / "docs/validation/warehouse/交接表.csv"
+        uploaded = _upload(client, headers, grant, root, fixture.name, fixture.read_bytes())
+        created = client.post("/api/v2/public/analyses", headers=headers, json={
+            **grant, "warehouse_path": uploaded.json()["warehouse_path"],
+            "intent": "按 team 汇总 records", "constraints": {"output_formats": ["csv", "markdown"]},
+        })
+        run_id = created.json()["id"]
+        assert _process(run_id) == "completed"
+        api = f"/api/v2/public/analyses/{run_id}"
+        files = {item["file_name"]: item["id"] for item in client.get(api + "/artifacts", headers=headers).json()}
+
+        def download(name):
+            response = client.get(f"{api}/artifacts/{files[name]}:download", headers=headers)
+            response.raise_for_status()
+            return response.content.decode("utf-8-sig")
+
+        summary = download("summary.md")
+        events = client.get(api + "/events", headers=headers).json()
+        if operator_key == "op":
+            rows = csv.DictReader(io.StringIO(download("result.csv")))
+            assert {row["team"]: int(row["total"]) for row in rows} == {"资料组": 17, "审核组": 8}
+            assert "结果行数：2" in summary
+        else:
+            assert "result.csv" not in files
+            assert "仅生成表格概览" in summary
+            assert any("未执行数据计算" in event["message"] for event in events)
 
 
 def test_read_only_grant_can_browse_but_cannot_upload_or_start_analysis(warehouse_files):

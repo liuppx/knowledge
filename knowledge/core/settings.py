@@ -17,6 +17,7 @@ from pydantic_settings import (
     SettingsError,
 )
 
+from knowledge.core.model_gateway import normalize_gateway_url, validate_model_config
 from knowledge.core.origins import normalize_origin
 
 DEFAULT_JWT_SECRET = "change-me-in-production"
@@ -195,6 +196,16 @@ class Settings(BaseSettings):
     def normalize_warehouse_origin(cls, value: str) -> str:
         return normalize_origin(value)
 
+    @field_validator("model_gateway_base_url")
+    @classmethod
+    def normalize_model_gateway_url(cls, value: str) -> str:
+        return normalize_gateway_url(value)
+
+    @property
+    def keyword_only_index(self) -> bool:
+        """The DB backend can import searchable text without an embedding service."""
+        return self.vector_store_mode == "db" and not self.retrieval_hybrid_enabled
+
     @field_validator("database_url")
     @classmethod
     def validate_postgresql_database_url(cls, value: str) -> str:
@@ -269,16 +280,20 @@ def validate_runtime_settings(settings: Settings, *, token_secret_explicit: bool
     mock providers and placeholder secrets. Every other environment must supply
     real, rotatable secrets and real providers before the process starts.
     """
+    problems: list[str] = []
+    try:
+        validate_model_config(settings.app_env, settings.model_provider_mode, settings.model_gateway_base_url)
+    except ValueError as exc:
+        if settings.app_env == "development":
+            raise
+        problems.append(str(exc))
     if settings.app_env == "development":
         return
 
-    problems: list[str] = []
     if settings.jwt_secret in INSECURE_JWT_SECRETS:
         problems.append("jwt_secret must be a long random value, not a default/placeholder")
     if settings.debug:
         problems.append("debug must be false")
-    if settings.model_provider_mode == "mock":
-        problems.append("model_provider_mode must not be 'mock'; connect a real model gateway")
     if settings.kdg_mode not in ("disabled", "mock", "live"):
         problems.append("kdg_mode must be one of disabled / mock / live")
     if settings.kdg_mode == "mock":

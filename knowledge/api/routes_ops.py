@@ -118,7 +118,7 @@ def stores_health(db: Session = Depends(get_db)) -> dict:
         vector_status = vector_backend.health()
     except Exception as exc:  # noqa: BLE001
         vector_status = {"backend": settings.vector_store_mode, "status": f"error: {exc}"}
-    model_status = "configured" if settings.model_provider_mode != "mock" and settings.model_gateway_base_url else "mock-or-not-configured"
+    model_status = "configured" if settings.model_provider_mode == "openai_compatible" and settings.model_gateway_base_url else "mock-or-not-configured"
     return {
         "database": db_status,
         "vector_store_mode": settings.vector_store_mode,

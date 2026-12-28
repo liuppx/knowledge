@@ -80,6 +80,33 @@ def test_import_search_citation_isolation_and_repeat_without_reembedding(bound, 
     assert client.post(base + "/units:reindex", headers=headers).json()["skipped"] == count
 
 
+def test_keyword_import_skips_embedding_and_can_be_backfilled(bound, monkeypatch):
+    from knowledge.core.settings import get_settings
+    from knowledge.services.embedding import MockEmbeddingProvider
+
+    client, headers, kb_id, base, _, _, run = bound
+    settings = get_settings()
+    with monkeypatch.context() as scoped:
+        scoped.setattr(settings, "retrieval_hybrid_enabled", False)
+        scoped.setattr(settings, "retrieval_rerank_enabled", False)
+        scoped.setattr(MockEmbeddingProvider, "embed_texts", lambda *args: pytest.fail("unexpected embedding"))
+        assert run()["status"] == "succeeded"
+        assert run()["status"] == "succeeded"
+        hits = client.post(base + "/search:compare", headers=headers, json={"query": "handover"}).json()
+        assert len(hits["formal_first"]["hits"]) == 1
+        assert hits["formal_first"]["hits"][0]["source_refs"] == ["/personal/demo_1/nested/guide.md"]
+        assert client.get(base + "/bindings", headers=headers).json()[0]["searchable_document_count"] == 1
+        assert client.post(base + "/units:reindex", headers=headers).status_code == 400
+        with session_scope() as db:
+            assert db.query(EmbeddingRecord).filter_by(kb_id=kb_id).count() == 0
+            assert db.query(UnitEmbeddingRecord).filter_by(kb_id=kb_id).count() == 0
+
+    # Enabling hybrid retrieval later must not require a file change.
+    assert client.post(base + "/units:reindex", headers=headers).json()["indexed"] == 1
+    assert run()["status"] == "succeeded"
+    assert client.post(base + "/units:reindex", headers=headers).json()["skipped"] == 1
+
+
 def test_unpublished_search_does_not_pad_results_with_unmatched_excerpts(bound):
     client, headers, _, base, _, local, run = bound
     local.write_text("# Alpha\nHandover instructions\n\n# Beta\nBudget notes", encoding="utf-8")

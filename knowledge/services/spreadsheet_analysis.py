@@ -321,7 +321,8 @@ class SpreadsheetAnalysisService:
             self._ensure_run_active(db, run.id)
             self.progress.finish_step(db, step, metrics={"artifacts": artifact_count})
             run = self.run_service.finish_run(db, principal, run.id, "completed")
-            self.progress.event(db, run.id, "run.completed", stage="completed", progress=100, message="表格分析已完成")
+            message = "表格分析已完成" if result_rows is not None else "仅生成表格概览，未执行数据计算"
+            self.progress.event(db, run.id, "run.completed", stage="completed", progress=100, message=message)
             return self.manifests.sync(db, run)
         except SpreadsheetAnalysisCancelled:
             run = db.get(AgentRun, run_id) or run
@@ -608,12 +609,14 @@ class SpreadsheetAnalysisService:
         analysis = profile.get("analysis") or {}
         if analysis:
             lines.extend([f"- 分析模式：{analysis.get('mode')}", f"- 结果行数：{analysis.get('resultRowCount')}"])
+        else:
+            lines.extend(["", "> 仅生成表格概览，未执行数据计算。请检查分析计划或调整问题后重试。"])
         lines.extend(["", "## 字段概览", ""])
         for column in profile.get("columns", [])[:30]:
             lines.append(
                 f"- `{column['name']}`：{column['inferredType']}，非空 {column['nonNullCount']}，空值 {column['nullCount']}"
             )
-        lines.extend(["", "> M1 当前提供结构识别与数据质量概览；复杂聚合、图表和模型解释将在后续迭代扩展。", ""])
+        lines.append("")
         return "\n".join(lines)
 
     @staticmethod

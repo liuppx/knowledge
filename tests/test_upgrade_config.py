@@ -45,6 +45,7 @@ def _install_config_validator(target: Path) -> None:
     scripts_dir.mkdir(parents=True, exist_ok=True)
     settings_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / "scripts" / "validate_config.py", scripts_dir / "validate_config.py")
+    shutil.copy2(ROOT / "knowledge" / "core" / "model_gateway.py", settings_dir / "model_gateway.py")
     shutil.copy2(ROOT / "knowledge" / "core" / "origins.py", settings_dir / "origins.py")
     shutil.copy2(ROOT / "knowledge" / "core" / "settings.py", settings_dir / "settings.py")
 
@@ -171,6 +172,33 @@ def test_prepare_accepts_current_settings_before_stopping_current_release(tmp_pa
 
     assert result.returncode == 0, result.stderr
     assert "configuration is valid" in result.stdout
+
+
+@pytest.mark.parametrize(("mode", "url", "problem"), [
+    ("openai", "https://router.example", "openai_compatible"),
+    ("mock", "", "model_provider_mode"),
+    ("openai_compatible", " ", "model_gateway_base_url"),
+    ("openai_compatible", "https://router.example/v1?key=do-not-print", "model_gateway_base_url"),
+    ("openai_compatible", "https://router.example", ""),
+])
+def test_upgrade_checks_model_settings_before_copy(tmp_path: Path, mode: str, url: str, problem: str) -> None:
+    current = _release(tmp_path / "current")
+    target = _release(tmp_path / "target")
+    _install_config_validator(target)
+    original = (
+        '[application]\napp_env = "production"\n[model]\n'
+        f'model_provider_mode = "{mode}"\nmodel_gateway_base_url = "{url}"\n'
+        'model_gateway_api_key = "do-not-print"\n'
+    )
+    (current / "knowledge.toml").write_text(original)
+    for result in (_run_prepare(current, target), _run_copy_config(current, target)):
+        assert "do-not-print" not in result.stderr + result.stdout
+        if problem:
+            assert result.returncode != 0 and problem in result.stderr
+            assert not (target / "knowledge.toml").exists()
+        else:
+            assert result.returncode == 0, result.stderr
+            assert (target / "knowledge.toml").read_text() == original
 
 
 def test_prepare_rejects_malformed_toml_before_stopping_current_release(tmp_path: Path) -> None:

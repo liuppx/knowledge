@@ -69,8 +69,9 @@ weaviate_grpc_port = 50051
 weaviate_api_key = ""
 
 [model]
-model_provider_mode = "mock"         # production: "openai_compatible"
-model_gateway_base_url = ""          # Router base URL, e.g. https://router.example/v1
+# Only development supports "mock". Use "openai_compatible" in production.
+model_provider_mode = "mock"
+model_gateway_base_url = ""          # https://router.example or https://router.example/v1
 model_gateway_api_key = ""          # credential for the model gateway
 analysis_planner_model = "gpt-4o-mini"
 analysis_planner_timeout_seconds = 30
@@ -102,6 +103,9 @@ github_connector_api_base_url = "https://api.github.com"
 chunk_size = 800
 chunk_overlap = 120
 retrieval_top_k = 6
+# For a chat-only gateway with vector_store_mode = "db", set BOTH retrieval
+# switches below to false. Imports and project memories then use keywords
+# without requesting embeddings. Spreadsheet planning still uses chat.
 retrieval_hybrid_enabled = true
 retrieval_rrf_k = 60
 retrieval_vector_top_k = 20

@@ -12,6 +12,7 @@ import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from knowledge.core.model_gateway import validate_model_config
 from knowledge.core.origins import WAREHOUSE_CALLBACK_PATH, normalize_origin
 
 
@@ -130,6 +131,11 @@ def main() -> int:
             if not isinstance(base, str):
                 raise TypeError("expected a string for warehouse_base_url")
             normalize_origin(base)
+        validate_model_config(
+            values.get("app_env", "development"),
+            values.get("model_provider_mode", "mock"),
+            values.get("model_gateway_base_url", ""),
+        )
         if args.upgrade:
             text = upgrade_configuration(text, config, values)
         unknown = sorted(flatten_settings(config).keys() - settings_fields(args.settings))

@@ -62,6 +62,9 @@ def test_router_planner_requests_strict_json_without_sample_values():
     assert captured["url"] == "https://router.example/v1/chat/completions"
     assert captured["authorization"] == "Bearer router-secret"
     assert captured["body"]["response_format"] == {"type": "json_object"}
+    instructions = captured["body"]["messages"][0]["content"]
+    assert '"column":"amount","op":"sum"' in instructions
+    assert result.generated_by["promptVersion"] == "knowledge.spreadsheet-planner.v2"
     user_payload = captured["body"]["messages"][1]["content"]
     assert "secret-east" not in user_payload
     assert '"name":"region"' in user_payload

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import pytest
 from eth_account import Account
 from eth_account.messages import encode_defunct
 from fastapi.testclient import TestClient
 
 from knowledge.api import routes_memory
+from knowledge.core.settings import get_settings
 from knowledge.main import app
 from knowledge.services.embedding import MockEmbeddingProvider
 from knowledge.services.project_memory import ProjectMemoryService
@@ -41,7 +43,11 @@ def _create_project_access(client: TestClient, owner_headers: dict[str, str]):
     return kb_id, principal["api_key"], grant_response.json()["id"]
 
 
-def test_project_memory_write_search_idempotency_and_forget(monkeypatch):
+@pytest.mark.parametrize("hybrid_enabled", [True, False])
+def test_project_memory_write_search_idempotency_and_forget(monkeypatch, hybrid_enabled):
+    monkeypatch.setattr(get_settings(), "retrieval_hybrid_enabled", hybrid_enabled)
+    if not hybrid_enabled:
+        monkeypatch.setattr(ProjectMemoryService, "_embedding", lambda self: pytest.fail("unexpected embedding"))
     account = Account.create()
     with TestClient(app) as client:
         owner_headers = _login(client, account)

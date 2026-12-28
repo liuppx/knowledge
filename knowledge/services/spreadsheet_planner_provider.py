@@ -19,9 +19,18 @@ class SpreadsheetPlanningResult:
 class SpreadsheetPlanningProvider:
     SYSTEM_PROMPT = """You create safe spreadsheet analysis plans.
 Return exactly one JSON object and no markdown. Use only columns from the supplied schema.
-Allowed fields: select, filters, group_by, aggregations, sort, limit.
-Allowed filter operators: eq, ne, gt, gte, lt, lte, contains, in, is_null, not_null.
-Allowed aggregations: count, sum, avg, min, max. Maximum result limit is 10000.
+Use only these optional fields. Omit fields you do not need.
+- select and group_by are arrays of input column names.
+- filters is an array of {"column":"amount","operator":"gte","value":10}.
+  Operators are eq, ne, gt, gte, lt, lte, contains, in, is_null, not_null.
+- aggregations is an array of {"column":"amount","op":"sum","alias":"total"}.
+  Use the exact key "op". Allowed values are count, sum, avg, min, max.
+  Only count can use "*" as the column. Each alias must be unique and different from all input columns.
+- sort is an array of {"column":"total","direction":"desc"} using an output column and asc or desc.
+- limit is an integer from 1 to 10000.
+For example, to sum amount per region return
+{"group_by":["region"],"aggregations":[{"column":"amount","op":"sum","alias":"total"}]}.
+Replace example columns with the supplied names. For grouped sums, always include the sum aggregation.
 Do not emit Python, SQL, formulas, file paths, URLs, explanations, or additional keys.
 If the intent cannot be represented safely, return an empty object."""
 
@@ -85,7 +94,7 @@ If the intent cannot be represented safely, return an empty object."""
                     "model": self.settings.analysis_planner_model,
                     "responseId": str(body.get("id") or ""),
                     "usage": usage if isinstance(usage, dict) else {},
-                    "promptVersion": "knowledge.spreadsheet-planner.v1",
+                    "promptVersion": "knowledge.spreadsheet-planner.v2",
                 },
             )
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError, json.JSONDecodeError) as exc:
@@ -94,7 +103,7 @@ If the intent cannot be represented safely, return an empty object."""
                 {
                     "provider": "openai_compatible",
                     "model": self.settings.analysis_planner_model,
-                    "promptVersion": "knowledge.spreadsheet-planner.v1",
+                    "promptVersion": "knowledge.spreadsheet-planner.v2",
                     "mode": "profile_only",
                 },
                 self._error(exc),
@@ -104,8 +113,7 @@ If the intent cannot be represented safely, return an empty object."""
                 client.close()
 
     def _endpoint(self) -> str:
-        base = self.settings.model_gateway_base_url.rstrip("/")
-        return f"{base}/chat/completions" if base.endswith("/v1") else f"{base}/v1/chat/completions"
+        return f"{self.settings.model_gateway_base_url}/chat/completions"
 
     @staticmethod
     def _error(exc: Exception) -> str:

@@ -249,7 +249,7 @@ class IngestionService:
         if owner != task.owner_wallet_address:
             raise ValueError("knowledge base not found")
         sources = {}
-        indexer = UnitEmbeddingIndexer(self.embedding_provider)
+        indexer = None if self.settings.keyword_only_index else UnitEmbeddingIndexer(self.embedding_provider)
         count = 0
         # Reuse the completed listing, including an empty one. A partial path
         # import must never mark files in sibling directories as missing.
@@ -411,7 +411,7 @@ class IngestionService:
             document.source_etag_or_mtime = current_version
             document.parse_status = "parsed"
 
-        use_db_vectors = self.settings.vector_store_mode != "weaviate"
+        use_db_vectors = self.settings.vector_store_mode != "weaviate" and not self.settings.keyword_only_index
         embeddings = self.embedding_provider.embed_texts([chunk.text for chunk in chunks]) if use_db_vectors else []
         self._raise_if_cancel_requested(db, task, rollback_plan)
         vector_payloads: list[dict] = []
@@ -434,6 +434,9 @@ class IngestionService:
             )
             db.add(chunk)
             db.flush()
+            created += 1
+            if self.settings.keyword_only_index:
+                continue
             vector_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"knowledge:{kb.id}:{file_entry.reference.object_id}:{index}"))
             embedding = EmbeddingRecord(
                 chunk_id=chunk.id,
@@ -463,7 +466,6 @@ class IngestionService:
                     },
                 }
             )
-            created += 1
 
         if self.settings.vector_store_mode == "weaviate":
             self._raise_if_cancel_requested(db, task, rollback_plan, rollback_current_transaction=True)
