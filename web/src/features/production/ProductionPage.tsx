@@ -23,7 +23,7 @@ export function ProductionPage() {
   const itemId = positiveInt(params.get("item"));
   const evidenceId = positiveInt(params.get("evidence"));
   const sourceId = positiveInt(params.get("source"));
-  const initialScope = sourceId ? { kind: "source" as const, id: sourceId } : null;
+  const assetId = positiveInt(params.get("asset"));
   // Deep links win over the tab param so a shared URL opens the right drawer.
   const tab: Tab = itemId ? "items" : evidenceId ? "evidence" : ((TABS.find((item) => item.key === params.get("tab"))?.key ?? "evidence") as Tab);
 
@@ -39,6 +39,13 @@ export function ProductionPage() {
       draft.set("tab", next);
       draft.delete("item");
       draft.delete("evidence");
+    });
+  const selectScope = (source: number | null, asset: number | null) =>
+    update((draft) => {
+      if (source) draft.set("source", String(source));
+      else draft.delete("source");
+      if (asset) draft.set("asset", String(asset));
+      else draft.delete("asset");
     });
   const selectItem = (id: number | null) =>
     update((draft) => {
@@ -71,7 +78,7 @@ export function ProductionPage() {
           </button>
         ))}
       </nav>
-      {tab === "evidence" ? <EvidencePanel kbId={kbId} initialScope={initialScope} selectedEvidenceId={evidenceId} onSelectEvidence={selectEvidence} onCandidatesGenerated={() => setTab("candidates")} /> : null}
+      {tab === "evidence" ? <EvidencePanel key={kbId} kbId={kbId} sourceId={sourceId} assetId={assetId} onScopeChange={selectScope} selectedEvidenceId={evidenceId} onSelectEvidence={selectEvidence} onCandidatesGenerated={() => setTab("candidates")} /> : null}
       {tab === "candidates" ? <CandidatesPanel kbId={kbId} onAccepted={selectItem} /> : null}
       {tab === "items" ? <ItemsPanel kbId={kbId} selectedItemId={itemId} onSelectItem={selectItem} onOpenEvidence={selectEvidence} /> : null}
     </>

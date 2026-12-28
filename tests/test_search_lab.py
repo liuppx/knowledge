@@ -212,7 +212,7 @@ def test_search_lab_compare_returns_formal_evidence_and_formal_first_views():
             kb_id,
             source_dir="library/compare-search",
             file_name="guide.md",
-            content=b"# Guide\n\nPublished release is stable. Evidence fallback should work.",
+            content=b"# Guide\n\nPublished release is stable. Evidence fallback should work.\n\n# Other\n\nBudget notes.",
         )
         _create_manual_item(
             client,
@@ -252,6 +252,20 @@ def test_search_lab_compare_returns_formal_evidence_and_formal_first_views():
         for mode in ("evidence", "formal_first_evidence"):
             assert trace[mode]["vector_signal"] == "mock_skipped", mode
             assert trace[mode]["hybrid_enabled"] is True
+
+        # A published match consumes its own citation. A remaining slot does
+        # not justify returning the unrelated budget section.
+        assert len(evidence) == 2
+        for query, kinds in (("published", ["formal"]), ("published budget", ["formal", "evidence"])):
+            response = client.post(
+                f"/api/v2/public/knowledge/{kb_id}/search:compare",
+                headers=headers, json={"query": query, "top_k": 3},
+            )
+            response.raise_for_status()
+            hits = response.json()["formal_first"]["hits"]
+            assert [hit["result_kind"] for hit in hits] == kinds
+            if len(hits) > 1:
+                assert hits[1]["evidence_id"] == evidence[1]["id"]
 
 
 def test_formal_search_uses_linked_evidence_when_candidate_summary_is_sparse():

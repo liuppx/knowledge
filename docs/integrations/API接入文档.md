@@ -112,7 +112,8 @@
 
 说明：
 
-- `search/compare` 用于对比 `formal_only / evidence_only / formal_first`
+- `search:compare` 一次返回 `formal_only`、`evidence_only` 和 `formal_first`，每组最多 `top_k` 条。默认列表使用 `formal_first.hits`，各组有重叠，应独立计数。
+- `formal_first` 优先返回已发布知识，再补充未被这些知识引用的相关资料片段。未发布时可以直接检索片段。仅使用关键词检索时，无匹配的片段不会用于补足条数。启用向量检索后还可召回语义匹配的片段。
 - `retrieval/logs` 用于审计服务消费行为
 - `governance/sources` 用于查看 `source_missing / stale` 对结果的影响范围
 

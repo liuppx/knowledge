@@ -177,7 +177,6 @@ class ServiceSearchService:
         result_view: str,
         availability_mode: str,
         top_k: int,
-        include_zero_scores: bool = False,
         used_evidence_ids: set[int] | None = None,
         trace: dict | None = None,
     ) -> list[ServiceSearchHit]:
@@ -212,7 +211,7 @@ class ServiceSearchService:
                 default=0.0,
             )
             score = max(summary_score, evidence_score) if summary_score > 0 else 0.0
-            if score <= 0 and not include_zero_scores:
+            if score <= 0:
                 continue
             if used_evidence_ids is not None:
                 used_evidence_ids.update(evidence.id for evidence in evidence_units)
@@ -246,7 +245,6 @@ class ServiceSearchService:
         availability_mode: str,
         top_k: int,
         exclude_evidence_ids: set[int],
-        include_zero_scores: bool = False,
         trace: dict | None = None,
     ) -> list[ServiceSearchHit]:
         rows = db.execute(
@@ -268,7 +266,7 @@ class ServiceSearchService:
                 continue
             pool[evidence.id] = (evidence, asset, health)
             score = self._evidence_score(query, evidence.text)
-            if score <= 0 and not include_zero_scores:
+            if score <= 0:
                 continue
             entries.append(self._evidence_entry(evidence.id, evidence, asset, result_view, health, score))
             present_ids.add(evidence.id)

@@ -23,7 +23,7 @@ export const LIFECYCLE_STATUSES = ["candidate", "confirmed", "rejected", "archiv
 export type EvidenceFilters = { source_id?: number | null; asset_id?: number | null; evidence_type?: string | null; vector_status?: string | null };
 export type Scope = { kind: "source" | "asset"; id: number };
 
-const EVIDENCE_TYPE_LABELS: Record<string, string> = {
+export const EVIDENCE_TYPE_LABELS: Record<string, string> = {
   markdown_section: "文档段落",
   pdf_passage: "PDF 段落",
   json_record: "JSON 记录",

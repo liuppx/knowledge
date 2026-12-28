@@ -19,9 +19,9 @@ export const AVAILABILITY_MODES = [
   { value: "exclude_source_missing", label: "排除来源缺失" },
 ] as const;
 export const SEARCH_MODES = [
-  { key: "formal_first", label: "知识优先", description: "先查找已发布知识，没有足够结果时再补充资料片段。消费方默认使用此模式。" },
+  { key: "formal_first", label: "知识优先", description: "优先显示已发布知识，再补充相关的资料片段。" },
   { key: "formal_only", label: "已发布知识", description: "只查看已经审核并发布的知识项。" },
-  { key: "evidence_only", label: "资料片段", description: "直接查找导入资料中的文本片段，适合核对原文或探索尚未整理成正式知识的内容。" },
+  { key: "evidence_only", label: "资料片段", description: "直接查找导入时的原文，无需发布。" },
 ] as const;
 
 export const searchApi = {

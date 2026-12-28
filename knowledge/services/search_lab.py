@@ -46,7 +46,6 @@ class SearchLabService:
                 result_view=result_view,
                 availability_mode=availability_mode,
                 top_k=top_k,
-                include_zero_scores=False,
                 used_evidence_ids=used_evidence_ids,
                 trace=formal_trace,
             )
@@ -61,20 +60,26 @@ class SearchLabService:
             availability_mode=availability_mode,
             top_k=top_k,
             exclude_evidence_ids=set(),
-            include_zero_scores=False,
             trace=evidence_trace,
         )
-        fallback_evidence_hits = self.service_search_service._search_evidence(  # noqa: SLF001
-            db,
-            kb_id=kb.id,
-            query=query,
-            result_view=result_view,
-            availability_mode=availability_mode,
-            top_k=max(0, top_k - len(formal_hits)),
-            exclude_evidence_ids=used_evidence_ids,
-            include_zero_scores=True,
-            trace=fallback_trace,
-        )
+        # Match service search. Only repeat retrieval when formal citations
+        # change the candidate pool, which can affect ranking and recall.
+        remaining = max(0, top_k - len(formal_hits))
+        fallback_evidence_hits = []
+        if remaining and not used_evidence_ids:
+            fallback_evidence_hits = evidence_hits[:remaining]
+            fallback_trace = evidence_trace.copy()
+        elif remaining:
+            fallback_evidence_hits = self.service_search_service._search_evidence(  # noqa: SLF001
+                db,
+                kb_id=kb.id,
+                query=query,
+                result_view=result_view,
+                availability_mode=availability_mode,
+                top_k=remaining,
+                exclude_evidence_ids=used_evidence_ids,
+                trace=fallback_trace,
+            )
         formal_only = ServiceSearchResponse(
             kb_id=kb.id,
             mode="formal_only",
@@ -100,7 +105,7 @@ class SearchLabService:
             availability_mode=availability_mode,
             release=release,
             grant=None,
-            hits=[*formal_hits[:top_k], *fallback_evidence_hits[: max(0, top_k - len(formal_hits))]],
+            hits=[*formal_hits, *fallback_evidence_hits],
         )
         log = self.service_search_service.record_retrieval_log(
             db,

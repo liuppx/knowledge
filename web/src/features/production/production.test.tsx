@@ -35,7 +35,7 @@ describe("production workbench", () => {
     const user = userEvent.setup();
 
     await screen.findByText("读凭证用于浏览 warehouse 目录。");
-    expect(screen.getByText("段落")).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "段落" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "待索引" })).toHaveValue("pending");
     expect(screen.getByRole("option", { name: "已索引" })).toHaveValue("indexed");
     expect(screen.getByRole("option", { name: "索引失败" })).toHaveValue("failed");
@@ -53,6 +53,36 @@ describe("production workbench", () => {
 
     await waitFor(() => expect(screen.getByRole("combobox", { name: "来源" })).toHaveValue("3"));
     expect(screen.getByRole("button", { name: "生成候选" })).toBeEnabled();
+  });
+
+  it("opens the matching file without writing and only generates candidates for that file on request", async () => {
+    loginAs();
+    const calls = mockFetch([
+      ({ path }) => path === "/api/v2/public/knowledge/7/sources" ? [{ ...SOURCE, binding_id: 9 }] : undefined,
+      ...base,
+      ({ path, method }) => path === "/api/v2/public/knowledge/7/assets/4:generatecandidates" && method === "POST"
+        ? { created_count: 1, reused_count: 0 } : undefined,
+    ]);
+    const { router } = renderRoutes(routes, "/knowledge/7/production?tab=evidence&asset=4");
+    const user = userEvent.setup();
+    await screen.findByText("/apps/x/docs/a.md", { selector: "strong" });
+    expect(screen.getByRole("combobox", { name: "来源文件" })).toHaveValue("4");
+    expect(screen.getByRole("link", { name: "去绑定页更新导入" })).toHaveAttribute("href", "/knowledge/7/assets?tab=bindings");
+    expect(screen.queryByRole("button", { name: "生成资料片段" })).toBeNull();
+    expect(calls.some((call) => call.url.endsWith("/evidence?asset_id=4"))).toBe(true);
+    expect(calls.filter((call) => call.method === "POST")).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "生成候选" }));
+    await waitFor(() => expect(router.state.location.search).toContain("tab=candidates"));
+    expect(calls.filter((call) => call.method === "POST").map((call) => call.url)).toEqual(["/api/v2/public/knowledge/7/assets/4:generatecandidates"]);
+  });
+
+  it("prevents an unavailable file from falling back to operations on a whole source", async () => {
+    loginAs();
+    mockFetch(base);
+    renderRoutes(routes, "/knowledge/7/production?source=3&asset=99");
+    expect(await screen.findByText(/找不到所选范围/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "生成候选" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "生成资料片段" })).toBeDisabled();
   });
 
   it("accepts a candidate with edited title and jumps to the new item", async () => {

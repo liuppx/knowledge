@@ -80,6 +80,21 @@ def test_import_search_citation_isolation_and_repeat_without_reembedding(bound, 
     assert client.post(base + "/units:reindex", headers=headers).json()["skipped"] == count
 
 
+def test_unpublished_search_does_not_pad_results_with_unmatched_excerpts(bound):
+    client, headers, _, base, _, local, run = bound
+    local.write_text("# Alpha\nHandover instructions\n\n# Beta\nBudget notes", encoding="utf-8")
+    assert run()["status"] == "succeeded"
+    assert len(client.get(base + "/evidence", headers=headers).json()) == 2
+    for query, expected in (("Handover", 1), ("absentkeyword", 0)):
+        response = client.post(base + "/search:compare", headers=headers, json={"query": query, "top_k": 5})
+        response.raise_for_status()
+        result = response.json()
+        assert len(result["evidence_only"]["hits"]) == expected
+        assert result["formal_first"]["hits"] == result["evidence_only"]["hits"]
+        log = client.get(base + f"/retrieval/logs/{result['retrieval_log_id']}", headers=headers).json()
+        assert log["result_summary_json"]["formal_first_count"] == expected
+
+
 def test_change_and_delete_retire_search_results_but_preserve_citations(bound):
     client, headers, kb_id, base, _, local, run = bound
     assert run()["status"] == "succeeded"
@@ -93,6 +108,7 @@ def test_change_and_delete_retire_search_results_but_preserve_citations(bound):
     assert old["text"] == previous["text"] and old["vector_status"] == "superseded"
     result = client.post(base + "/search:compare", headers=headers, json={"query": "handover"}).json()
     assert not result["evidence_only"]["hits"]
+    assert not result["formal_first"]["hits"]
     assert "UpdatedCode" in client.get(base + "/evidence", headers=headers).json()[0]["text"]
     assert run("delete")["status"] == "succeeded"
     assert client.get(base + "/evidence", headers=headers).json() == []

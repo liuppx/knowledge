@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { messageFor } from "../../api/client";
 import { CANDIDATE_REVIEW_STATUSES, ITEM_TYPES, ITEM_TYPE_LABELS, type Candidate } from "../../api/endpoints/production";
 import { useAcceptCandidateMutation, useCandidatesQuery, useRejectCandidateMutation } from "../../api/queries/production";
-import { Badge, ConfirmDialog, DataTable, Drawer, EmptyState, ErrorState, LoadingState, formatDateTime, useToast } from "../../ui";
+import { Badge, ConfirmDialog, DataTable, Drawer, EmptyState, ErrorState, LoadingState, formatDateTime, statusLabel, useToast } from "../../ui";
 import { excerpt } from "./EvidencePanel";
 
 function evidenceIdsFrom(candidate: Candidate): number[] {
@@ -43,7 +43,7 @@ export function CandidatesPanel({ kbId, onAccepted }: Props) {
           <option value="">全部状态</option>
           {CANDIDATE_REVIEW_STATUSES.map((value) => (
             <option key={value} value={value}>
-              {value}
+              {statusLabel(value)}
             </option>
           ))}
         </select>
