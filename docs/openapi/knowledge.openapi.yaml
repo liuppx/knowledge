@@ -21918,6 +21918,23 @@ components:
       - skipped_long_term
       - event
       title: MemoryIngestionResponse
+    ModelEndpointRead:
+      properties:
+        provider:
+          type: string
+          title: Provider
+        model:
+          type: string
+          title: Model
+        endpoint:
+          type: string
+          title: Endpoint
+      type: object
+      required:
+      - provider
+      - model
+      - endpoint
+      title: ModelEndpointRead
     OkResponse:
       properties:
         ok:
@@ -24576,6 +24593,11 @@ components:
         model_provider_status:
           type: string
           title: Model Provider Status
+        model_endpoints:
+          additionalProperties:
+            $ref: '#/components/schemas/ModelEndpointRead'
+          type: object
+          title: Model Endpoints
         warehouse_base_url:
           type: string
           title: Warehouse Base Url

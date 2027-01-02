@@ -1,10 +1,17 @@
 from __future__ import annotations
 
+import pytest
+
 from knowledge.core.settings import get_settings
 from knowledge.schemas.service_search import ServiceSearchHit
 from knowledge.services.embedding import EmbeddingProvider
 from knowledge.services.rerank import MockRerankProvider, RerankProvider
 from knowledge.services.service_search import ServiceSearchService
+
+
+@pytest.fixture(autouse=True)
+def enable_rerank(monkeypatch):
+    monkeypatch.setattr(get_settings(), "retrieval_rerank_enabled", True)
 
 
 class _MockEmbedding(EmbeddingProvider):

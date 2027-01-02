@@ -69,12 +69,15 @@ weaviate_grpc_port = 50051
 weaviate_api_key = ""
 
 [model]
-# Only development supports "mock". Use "openai_compatible" in production.
+# Use the supplier ID in Router /v1/models (owned_by). Chat uses /v1/chat/completions.
+# Supported chat providers: openai, deepseek. Only development can use mock.
 model_provider_mode = "mock"
 model_gateway_base_url = ""          # https://router.example or https://router.example/v1
 model_gateway_api_key = ""          # credential for the model gateway
 analysis_planner_model = "gpt-4o-mini"
 analysis_planner_timeout_seconds = 30
+# Empty inherits the chat provider. For /v1/embeddings use openai.
+embedding_provider = ""
 embedding_model = "text-embedding-3-small"
 embedding_dimensions = 32            # must match the real embedding model (e.g. 1536)
 embedding_timeout_seconds = 30
@@ -109,7 +112,9 @@ retrieval_top_k = 6
 retrieval_hybrid_enabled = true
 retrieval_rrf_k = 60
 retrieval_vector_top_k = 20
-retrieval_rerank_enabled = true
+# Enable only if the gateway exposes /v1/rerank for the chosen Cohere model.
+retrieval_rerank_enabled = false
+rerank_provider = ""                 # set to "cohere" when enabled
 rerank_model = "rerank-english-v3.0"
 rerank_top_m = 20
 rerank_timeout_seconds = 10

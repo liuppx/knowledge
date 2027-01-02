@@ -82,7 +82,7 @@ class UnitEmbeddingIndexer:
         # Earlier installations could label mock vectors with a real model
         # name. Do not reuse old dimensions when enabling a real provider.
         settings = get_settings()
-        dimensions = settings.embedding_dimensions if not offline and settings.model_provider_mode == "openai_compatible" else None
+        dimensions = settings.embedding_dimensions if not offline and settings.model_provider_mode != "mock" else None
 
         def usable(vector: list[float]) -> bool:
             return bool(vector) and (dimensions is None or len(vector) == dimensions)

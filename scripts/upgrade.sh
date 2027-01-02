@@ -73,7 +73,7 @@ validate_configuration() {
     }
     config_python="$(resolve_config_python)" || return 1
     shift
-    "$config_python" "$validator" "$config_file" "$settings_source" --upgrade "$@"
+    "$config_python" "$validator" "$config_file" "$settings_source" --upgrade --upgrade-dir "$target_dir" "$@"
 }
 
 case "$phase" in

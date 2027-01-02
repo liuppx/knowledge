@@ -6,6 +6,7 @@ import math
 from langchain_core.embeddings import Embeddings
 from langchain_openai import OpenAIEmbeddings
 
+from knowledge.core.model_gateway import normalize_gateway_url, provider_endpoint
 from knowledge.core.settings import get_settings
 
 
@@ -25,10 +26,8 @@ class EmbeddingProvider:
 class MockEmbeddingProvider(EmbeddingProvider):
     provider_name = "mock"
 
-    def __init__(self, dimensions: int, configured_mode: str = "mock", fallback_reason: str = "") -> None:
+    def __init__(self, dimensions: int) -> None:
         self.dimensions = dimensions
-        self.configured_mode = configured_mode
-        self.fallback_reason = fallback_reason
 
     def embed_texts(self, texts: list[str]) -> list[list[float]]:
         vectors: list[list[float]] = []
@@ -45,14 +44,12 @@ class MockEmbeddingProvider(EmbeddingProvider):
     def diagnostics(self) -> dict:
         return {
             "provider_name": self.provider_name,
-            "configured_mode": self.configured_mode,
             "dimensions": self.dimensions,
-            "fallback_reason": self.fallback_reason,
         }
 
 
-class OpenAICompatibleEmbeddingProvider(EmbeddingProvider):
-    provider_name = "openai_compatible"
+class OpenAIEmbeddingProvider(EmbeddingProvider):
+    provider_name = "openai"
 
     def __init__(
         self,
@@ -62,7 +59,9 @@ class OpenAICompatibleEmbeddingProvider(EmbeddingProvider):
         timeout_seconds: float | None = None,
         max_retries: int | None = None,
     ) -> None:
-        self.base_url = base_url
+        self.base_url = normalize_gateway_url(base_url)
+        if not self.base_url:
+            raise ValueError("model_gateway_base_url is required for embeddings")
         self.model = model
         self.timeout_seconds = timeout_seconds
         self.max_retries = max_retries
@@ -71,7 +70,7 @@ class OpenAICompatibleEmbeddingProvider(EmbeddingProvider):
             client_kwargs["request_timeout"] = timeout_seconds
         if max_retries is not None:
             client_kwargs["max_retries"] = max_retries
-        self.client = OpenAIEmbeddings(base_url=base_url, api_key=api_key or "dummy", model=model, **client_kwargs)
+        self.client = OpenAIEmbeddings(base_url=self.base_url, api_key=api_key or "dummy", model=model, **client_kwargs)
 
     def embed_texts(self, texts: list[str]) -> list[list[float]]:
         return self.client.embed_documents(texts)
@@ -82,12 +81,11 @@ class OpenAICompatibleEmbeddingProvider(EmbeddingProvider):
     def diagnostics(self) -> dict:
         return {
             "provider_name": self.provider_name,
-            "configured_mode": self.provider_name,
+            "endpoint": provider_endpoint(self.provider_name, "embedding"),
             "base_url": self.base_url,
             "model": self.model,
             "timeout_seconds": self.timeout_seconds,
             "max_retries": self.max_retries,
-            "fallback_reason": "",
         }
 
 
@@ -104,21 +102,16 @@ class LangChainEmbeddingAdapter(Embeddings):
 
 def build_embedding_provider() -> EmbeddingProvider:
     settings = get_settings()
-    if settings.model_provider_mode == "openai_compatible" and settings.model_gateway_base_url:
-        return OpenAICompatibleEmbeddingProvider(
-            base_url=settings.model_gateway_base_url,
-            api_key=settings.model_gateway_api_key,
-            model=settings.embedding_model,
-            timeout_seconds=settings.embedding_timeout_seconds,
-            max_retries=settings.embedding_max_retries,
-        )
-    fallback_reason = ""
-    if settings.model_provider_mode == "openai_compatible" and not settings.model_gateway_base_url:
-        fallback_reason = "model_gateway_base_url missing; using mock embedding provider"
-    return MockEmbeddingProvider(
-        dimensions=settings.embedding_dimensions,
-        configured_mode=settings.model_provider_mode,
-        fallback_reason=fallback_reason,
+    if settings.model_provider_mode == "mock" and settings.app_env == "development":
+        return MockEmbeddingProvider(dimensions=settings.embedding_dimensions)
+    provider = settings.embedding_provider or settings.model_provider_mode
+    provider_endpoint(provider, "embedding")
+    return OpenAIEmbeddingProvider(
+        base_url=settings.model_gateway_base_url,
+        api_key=settings.model_gateway_api_key,
+        model=settings.embedding_model,
+        timeout_seconds=settings.embedding_timeout_seconds,
+        max_retries=settings.embedding_max_retries,
     )
 
 

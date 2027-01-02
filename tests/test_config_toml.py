@@ -153,7 +153,7 @@ def test_production_guard_sees_config_file_values(config_dir: Path) -> None:
         "knowledge.toml",
         '[application]\napp_env = "production"\ndebug = false\n'
         'jwt_secret = "change-me-in-production"\ntoken_encryption_secret = "real-secret"\n'
-        '[model]\nmodel_provider_mode = "openai_compatible"\n'
+        '[model]\nmodel_provider_mode = "openai"\n'
         'model_gateway_base_url = "http://router.test/v1"\n',
     )
     with pytest.raises(ProductionConfigError, match="jwt_secret"):
@@ -165,13 +165,13 @@ def test_production_guard_sees_config_file_values(config_dir: Path) -> None:
         "knowledge.toml",
         '[application]\napp_env = "production"\ndebug = false\n'
         'jwt_secret = "a-real-long-random-secret"\ntoken_encryption_secret = "real-secret"\n'
-        '[model]\nmodel_provider_mode = "openai_compatible"\n'
+        '[model]\nmodel_provider_mode = "openai"\n'
         'model_gateway_base_url = "http://router.test/v1"\n',
     )
     settings = get_settings()
     assert settings.app_env == "production"
     assert settings.debug is False
-    assert settings.model_provider_mode == "openai_compatible"
+    assert settings.model_provider_mode == "openai"
 
 
 @pytest.mark.parametrize("key", ["warehouse_base_url"])

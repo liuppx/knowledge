@@ -9,7 +9,7 @@ tiers (lexical / hybrid / hybrid+rerank) actually diverge and the harness,
 metrics and degradation paths are exercised end to end.
 
 Set ``KNOWLEDGE_EVAL_PROVIDER=live`` to run the same harness against the real
-Router providers (requires ``model_provider_mode = "openai_compatible"`` and a
+Router providers (requires explicit embedding and rerank providers and a
 gateway URL in ``knowledge.toml``) — that is the run whose numbers count for
 v1.0 acceptance.
 """
@@ -105,10 +105,10 @@ def resolve_providers() -> tuple[EmbeddingProvider, RerankProvider, str]:
         rerank = build_rerank_provider()
         if embedding.provider_name == "mock" or rerank.provider_name == "mock":
             raise RuntimeError(
-                "KNOWLEDGE_EVAL_PROVIDER=live needs model_provider_mode='openai_compatible' "
-                "and model_gateway_base_url in knowledge.toml; the factory fell back to the mock provider"
+                "KNOWLEDGE_EVAL_PROVIDER=live requires real embedding and rerank providers in knowledge.toml"
             )
-        label = f"live:{embedding.provider_name} embedding={settings.embedding_model} rerank={settings.rerank_model}"
+        label = (f"live:embedding={embedding.provider_name}/{settings.embedding_model} "
+                 f"rerank={rerank.provider_name}/{settings.rerank_model}")
         return embedding, rerank, label
     if mode != "offline":
         raise RuntimeError(f"unknown KNOWLEDGE_EVAL_PROVIDER={mode!r}; expected offline or live")

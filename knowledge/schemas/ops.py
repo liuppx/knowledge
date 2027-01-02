@@ -29,6 +29,12 @@ class OpsOverviewResponse(BaseModel):
     uploads: int = 0
 
 
+class ModelEndpointRead(BaseModel):
+    provider: str
+    model: str
+    endpoint: str
+
+
 class StoresHealthResponse(BaseModel):
     # Field names mirror settings (model_provider_*); opt out of pydantic's "model_" namespace.
     model_config = {"protected_namespaces": ()}
@@ -38,6 +44,7 @@ class StoresHealthResponse(BaseModel):
     vector_store_status: dict = Field(default_factory=dict)
     model_provider_mode: str
     model_provider_status: str
+    model_endpoints: dict[str, ModelEndpointRead] = Field(default_factory=dict)
     # Deprecated fields retained for old console clients.
     warehouse_base_url: str = ""
 

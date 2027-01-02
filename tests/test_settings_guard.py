@@ -17,7 +17,7 @@ def _settings(**overrides) -> Settings:
         app_env="production",
         debug=False,
         jwt_secret=SECURE_SECRET,
-        model_provider_mode="openai_compatible",
+        model_provider_mode="openai",
         model_gateway_base_url="https://router.example",
         token_encryption_secret=SECURE_SECRET,
     )
@@ -39,9 +39,9 @@ def test_secure_production_passes() -> None:
     validate_runtime_settings(_settings(), token_secret_explicit=True)
 
 
-@pytest.mark.parametrize("mode", ["openai", "gateway", "", "OPENAI_COMPATIBLE"])
+@pytest.mark.parametrize("mode", ["openai_compatible", "gateway", "", "OPENAI"])
 def test_unknown_provider_must_not_enable_mock_in_production(mode: str) -> None:
-    with pytest.raises(ProductionConfigError, match="openai_compatible"):
+    with pytest.raises(ProductionConfigError, match="model_provider_mode"):
         validate_runtime_settings(_settings(model_provider_mode=mode), token_secret_explicit=True)
 
 
@@ -97,3 +97,22 @@ def test_all_problems_reported_together() -> None:
     message = str(excinfo.value)
     for token in ("jwt_secret", "debug", "model_provider_mode", "token_encryption_secret"):
         assert token in message
+
+
+def test_provider_must_support_every_enabled_endpoint():
+    with pytest.raises(ProductionConfigError, match="embedding_provider"):
+        validate_runtime_settings(_settings(model_provider_mode="deepseek"), token_secret_explicit=True)
+    with pytest.raises(ProductionConfigError, match="rerank_provider"):
+        validate_runtime_settings(_settings(retrieval_rerank_enabled=True), token_secret_explicit=True)
+    validate_runtime_settings(_settings(
+        model_provider_mode="deepseek", analysis_planner_model="deepseek-flash",
+        embedding_provider="openai", retrieval_rerank_enabled=True, rerank_provider="cohere",
+    ), token_secret_explicit=True)
+
+
+def test_chat_only_skips_embeddings_unless_the_vector_store_requires_them():
+    chat = _settings(model_provider_mode="deepseek", retrieval_hybrid_enabled=False)
+    validate_runtime_settings(chat, token_secret_explicit=True)
+    chat.vector_store_mode = "weaviate"
+    with pytest.raises(ProductionConfigError, match="embedding_provider"):
+        validate_runtime_settings(chat, token_secret_explicit=True)

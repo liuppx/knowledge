@@ -97,7 +97,7 @@ def test_weaviate_filter_builder_uses_shared_plan(monkeypatch):
     assert ("document_id", 9) in flattened
 
 
-def test_openai_compatible_embedding_provider_uses_openai_client(monkeypatch):
+def test_openai_embedding_provider_uses_openai_client(monkeypatch):
     calls: dict = {}
 
     class FakeOpenAIEmbeddings:
@@ -113,14 +113,14 @@ def test_openai_compatible_embedding_provider_uses_openai_client(monkeypatch):
             return [0.3, 0.4]
 
     monkeypatch.setattr(embedding_module, "OpenAIEmbeddings", FakeOpenAIEmbeddings)
-    provider = embedding_module.OpenAICompatibleEmbeddingProvider(
+    provider = embedding_module.OpenAIEmbeddingProvider(
         base_url="https://gateway.example.com",
         api_key="",
         model="text-embedding-3-small",
     )
     assert provider.embed_texts(["a", "b"]) == [[0.1, 0.2], [0.1, 0.2]]
     assert provider.embed_query("hello") == [0.3, 0.4]
-    assert calls["init"]["base_url"] == "https://gateway.example.com"
+    assert calls["init"]["base_url"] == "https://gateway.example.com/v1"
     assert calls["init"]["api_key"] == "dummy"
     assert calls["documents"] == ["a", "b"]
     assert calls["query"] == "hello"
@@ -142,7 +142,8 @@ def test_build_embedding_provider_selects_provider_mode(monkeypatch):
         embedding_module,
         "get_settings",
         lambda: SimpleNamespace(
-            model_provider_mode="openai_compatible",
+            model_provider_mode="openai",
+            embedding_provider="",
             model_gateway_base_url="https://gateway.example.com",
             model_gateway_api_key="secret",
             embedding_model="text-embedding-3-small",
@@ -152,13 +153,14 @@ def test_build_embedding_provider_selects_provider_mode(monkeypatch):
         ),
     )
     provider = embedding_module.build_embedding_provider()
-    assert isinstance(provider, embedding_module.OpenAICompatibleEmbeddingProvider)
+    assert isinstance(provider, embedding_module.OpenAIEmbeddingProvider)
 
     monkeypatch.setattr(
         embedding_module,
         "get_settings",
         lambda: SimpleNamespace(
             model_provider_mode="mock",
+            app_env="development",
             model_gateway_base_url="",
             model_gateway_api_key="",
             embedding_model="text-embedding-3-small",

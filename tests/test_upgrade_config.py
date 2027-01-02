@@ -175,11 +175,11 @@ def test_prepare_accepts_current_settings_before_stopping_current_release(tmp_pa
 
 
 @pytest.mark.parametrize(("mode", "url", "problem"), [
-    ("openai", "https://router.example", "openai_compatible"),
+    ("unknown", "https://router.example", "model_provider_mode"),
     ("mock", "", "model_provider_mode"),
-    ("openai_compatible", " ", "model_gateway_base_url"),
-    ("openai_compatible", "https://router.example/v1?key=do-not-print", "model_gateway_base_url"),
-    ("openai_compatible", "https://router.example", ""),
+    ("openai", " ", "model_gateway_base_url"),
+    ("openai", "https://router.example/v1?key=do-not-print", "model_gateway_base_url"),
+    ("openai", "https://router.example", ""),
 ])
 def test_upgrade_checks_model_settings_before_copy(tmp_path: Path, mode: str, url: str, problem: str) -> None:
     current = _release(tmp_path / "current")
@@ -301,3 +301,103 @@ def test_migration_rejects_changes_to_unrelated_multiline_values(tmp_path: Path)
     result = _run_copy_config(current, target)
     assert result.returncode != 0
     assert not (target / "knowledge.toml").exists()
+
+
+def test_upgrade_recovers_supplier_once_before_stop_and_checks_source(monkeypatch, tmp_path, capsys):
+    from scripts import validate_config
+
+    current, target = _release(tmp_path / "current"), _release(tmp_path / "target")
+    source = current / "knowledge.toml"
+    old = (
+        '[application]\napp_env = "production"\n[model]\n'
+        'model_provider_mode = "openai_compatible" # retain comment\n'
+        'analysis_planner_model = "alias"\nmodel_gateway_base_url = "https://router.example"\n'
+        'model_gateway_api_key = "private-test-credential"\n[retrieval]\nretrieval_hybrid_enabled = false\n'
+    )
+    source.write_text(old)
+    source.chmod(0o600)
+    check = target / ".upgrade-model-provider"
+    catalog = [{"owned_by": "deepseek", "id": "alias", "supported_endpoints": ["/v1/chat/completions"]}]
+    monkeypatch.setattr(validate_config, "fetch_model_catalog", lambda _: catalog)
+    monkeypatch.setattr("sys.argv", [
+        "validate_config", str(source), str(ROOT / "knowledge/core/settings.py"),
+        "--upgrade", "--upgrade-dir", str(target),
+    ])
+    assert validate_config.main() == 0
+    assert "private-test-credential" not in capsys.readouterr().out + check.read_text()
+    assert not (target / "knowledge.toml").exists()
+    source.write_text(old + "# changed\n")
+    assert _run_copy_config(current, target).returncode != 0
+    assert not (target / "knowledge.toml").exists()
+    source.write_text(old)
+    result = _run_copy_config(current, target)
+    assert result.returncode == 0, result.stderr
+    assert not check.exists()
+    assert source.read_text() == old
+    assert (target / "knowledge.toml").read_text() == old.replace("openai_compatible", "deepseek")
+    next_release = _release(tmp_path / "next")
+    _install_config_validator(next_release)
+    assert _run_prepare(target, next_release).returncode == 0
+
+
+@pytest.mark.parametrize("catalog", [
+    [],
+    [{"id": "m", "owned_by": "openai", "supported_endpoints": ["/v1/responses"]}],
+    [{"id": "m", "owned_by": "unknown", "supported_endpoints": ["/v1/chat/completions"]}],
+    [{"id": "m", "owned_by": "openai", "supported_endpoints": ["/v1/chat/completions"]}] * 2,
+])
+def test_unconfirmed_chat_provider_blocks_automatic_migration(catalog):
+    from scripts.validate_config import catalog_provider
+
+    with pytest.raises(ValueError):
+        catalog_provider(catalog, "m", "chat")
+
+
+def test_explicit_provider_checked_against_router_ownership(tmp_path, monkeypatch, capsys):
+    from scripts import validate_config
+
+    source = tmp_path / "knowledge.toml"
+    source.write_text(
+        '[model]\nmodel_provider_mode = "openai"\nmodel_gateway_base_url = "https://router.example"\n'
+        'analysis_planner_model = "m"\nretrieval_hybrid_enabled = false\n'
+    )
+    monkeypatch.setattr("sys.argv", [
+        "validate_config", str(source), str(ROOT / "knowledge/core/settings.py"), "--check-models",
+    ])
+    row = {"id": "m", "owned_by": "deepseek", "supported_endpoints": ["/v1/chat/completions"]}
+    monkeypatch.setattr(validate_config, "fetch_model_catalog", lambda _: [row])
+    assert validate_config.main() == 1
+    assert "owned_by" in capsys.readouterr().err
+    row["owned_by"] = "openai"
+    assert validate_config.main() == 0
+    assert "openai /v1/chat/completions" in capsys.readouterr().out
+
+
+def test_catalog_request_uses_only_configured_origin_and_rejects_redirects(monkeypatch):
+    from scripts import validate_config
+
+    calls = []
+
+    class Connection:
+        def __init__(self, host, port, timeout):
+            assert (host, port) == ("router.example", 8443)
+
+        def request(self, method, path, headers):
+            assert headers == {"Authorization": "Bearer fake-catalog-token"}
+            calls.append((method, path))
+
+        def getresponse(self):
+            return type("Redirect", (), {"status": 302})()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(validate_config, "HTTPSConnection", Connection)
+    values = {"model_gateway_base_url": "https://router.example:8443/org/v1", "model_gateway_api_key": "fake-catalog-token"}
+    with pytest.raises(ValueError, match="Cannot read Router") as error:
+        validate_config.fetch_model_catalog(values)
+    assert "fake-catalog-token" not in str(error.value)
+    values["model_gateway_base_url"] = "http://router.example"
+    with pytest.raises(ValueError, match="HTTPS"):
+        validate_config.fetch_model_catalog(values)
+    assert calls == [("GET", "/org/v1/models")]

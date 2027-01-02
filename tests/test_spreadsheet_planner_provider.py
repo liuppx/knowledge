@@ -3,12 +3,14 @@ from __future__ import annotations
 import json
 
 import httpx
+import pytest
 
 from knowledge.core.settings import Settings
 from knowledge.services.spreadsheet_planner_provider import SpreadsheetPlanningProvider
 
 
-def test_router_planner_requests_strict_json_without_sample_values():
+@pytest.mark.parametrize("provider", ["openai", "deepseek"])
+def test_router_planner_requests_strict_json_without_sample_values(provider):
     captured = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -36,7 +38,8 @@ def test_router_planner_requests_strict_json_without_sample_values():
         )
 
     settings = Settings(
-        model_provider_mode="openai_compatible",
+        model_provider_mode=provider,
+        retrieval_hybrid_enabled=False,
         model_gateway_base_url="https://router.example/v1",
         model_gateway_api_key="router-secret",
         analysis_planner_model="planner-model",
@@ -58,6 +61,8 @@ def test_router_planner_requests_strict_json_without_sample_values():
         client.close()
 
     assert result.plan["group_by"] == ["region"]
+    assert result.generated_by["provider"] == provider
+    assert result.generated_by["endpoint"] == "/v1/chat/completions"
     assert result.generated_by["model"] == "planner-model"
     assert captured["url"] == "https://router.example/v1/chat/completions"
     assert captured["authorization"] == "Bearer router-secret"
@@ -75,7 +80,7 @@ def test_router_planner_falls_back_when_response_is_not_json():
         return httpx.Response(200, json={"choices": [{"message": {"content": "not-json"}}]})
 
     settings = Settings(
-        model_provider_mode="openai_compatible",
+        model_provider_mode="openai",
         model_gateway_base_url="https://router.example",
         analysis_planner_model="planner-model",
     )

@@ -66,12 +66,29 @@ export function OpsPage() {
                   <Badge status={String(stores.data.vector_store_status?.status ?? "unknown").startsWith("error") ? "error" : String(stores.data.vector_store_status?.status ?? "unknown")} />
                 </dd>
               </div>
-              <div>
-                <dt>模型网关（{stores.data.model_provider_mode}）</dt>
-                <dd>
-                  <Badge status={stores.data.model_provider_status} />
-                </dd>
-              </div>
+              {stores.data.model_endpoints && stores.data.model_provider_status === "configured" ? (
+                Object.entries({ chat: "表格分析", embedding: "向量模型", rerank: "重排模型" }).map(([key, label]) => {
+                  const route = stores.data?.model_endpoints?.[key];
+                  return (
+                    <div key={key}>
+                      <dt>{label}</dt>
+                      <dd>
+                        {route ? (
+                          <>
+                            {route.provider} · {route.model}
+                            <div className="mono muted">{route.endpoint}</div>
+                          </>
+                        ) : <Badge status="disabled" />}
+                      </dd>
+                    </div>
+                  );
+                })
+              ) : (
+                <div>
+                  <dt>模型网关（{stores.data.model_provider_mode}）</dt>
+                  <dd><Badge status={stores.data.model_provider_status} /></dd>
+                </div>
+              )}
               <div>
                 <dt>Warehouse</dt>
                 <dd className="mono">

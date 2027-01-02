@@ -129,6 +129,7 @@ class Settings(BaseSettings):
     model_gateway_api_key: str = ""
     analysis_planner_model: str = "gpt-4o-mini"
     analysis_planner_timeout_seconds: int = 30
+    embedding_provider: str = ""
     embedding_model: str = "text-embedding-3-small"
     embedding_dimensions: int = 32
     # Cost/stability policy for real embedding calls: bounded latency and a small
@@ -167,10 +168,11 @@ class Settings(BaseSettings):
     # lexical recall set with semantically-relevant units it missed.
     retrieval_vector_top_k: int = 20
     # Rerank: after RRF, re-score the top candidates with a cross-encoder rerank
-    # service for precision. Default on; effective only with a real provider, and
-    # any failure/timeout degrades to the RRF order. rerank_top_m bounds how many
+    # service for precision. Requires a separate rerank provider.
+    # Any failure/timeout degrades to the RRF order. rerank_top_m bounds how many
     # fused candidates are sent to the reranker.
-    retrieval_rerank_enabled: bool = True
+    retrieval_rerank_enabled: bool = False
+    rerank_provider: str = ""
     rerank_model: str = "rerank-english-v3.0"
     rerank_top_m: int = 20
     rerank_timeout_seconds: int = 10
@@ -282,7 +284,7 @@ def validate_runtime_settings(settings: Settings, *, token_secret_explicit: bool
     """
     problems: list[str] = []
     try:
-        validate_model_config(settings.app_env, settings.model_provider_mode, settings.model_gateway_base_url)
+        validate_model_config(settings.model_dump())
     except ValueError as exc:
         if settings.app_env == "development":
             raise

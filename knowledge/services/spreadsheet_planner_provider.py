@@ -6,6 +6,7 @@ from typing import Any
 
 import httpx
 
+from knowledge.core.model_gateway import endpoint_url, provider_endpoint
 from knowledge.core.settings import Settings, get_settings
 
 
@@ -42,12 +43,15 @@ If the intent cannot be represented safely, return an empty object."""
         normalized_intent = str(intent or "").strip()
         if not normalized_intent:
             return SpreadsheetPlanningResult(None, {"provider": "none", "mode": "profile_only"}, "intent is empty")
-        if self.settings.model_provider_mode != "openai_compatible" or not self.settings.model_gateway_base_url:
+        provider = self.settings.model_provider_mode
+        if provider == "mock" and self.settings.app_env == "development":
             return SpreadsheetPlanningResult(
                 None,
                 {"provider": "none", "configuredMode": self.settings.model_provider_mode, "mode": "profile_only"},
                 "analysis planner is not configured",
             )
+        endpoint = provider_endpoint(provider, "chat")
+        url = endpoint_url(self.settings.model_gateway_base_url, endpoint)
         schema = {
             "format": profile.get("format"),
             "rowCount": profile.get("rowCount"),
@@ -79,7 +83,7 @@ If the intent cannot be represented safely, return an empty object."""
         client = self.client or httpx.Client(timeout=max(1, self.settings.analysis_planner_timeout_seconds))
         owns_client = self.client is None
         try:
-            response = client.post(self._endpoint(), headers=headers, json=payload)
+            response = client.post(url, headers=headers, json=payload)
             response.raise_for_status()
             body = response.json()
             content = body["choices"][0]["message"]["content"]
@@ -90,7 +94,8 @@ If the intent cannot be represented safely, return an empty object."""
             return SpreadsheetPlanningResult(
                 plan,
                 {
-                    "provider": "openai_compatible",
+                    "provider": provider,
+                    "endpoint": endpoint,
                     "model": self.settings.analysis_planner_model,
                     "responseId": str(body.get("id") or ""),
                     "usage": usage if isinstance(usage, dict) else {},
@@ -101,7 +106,8 @@ If the intent cannot be represented safely, return an empty object."""
             return SpreadsheetPlanningResult(
                 None,
                 {
-                    "provider": "openai_compatible",
+                    "provider": provider,
+                    "endpoint": endpoint,
                     "model": self.settings.analysis_planner_model,
                     "promptVersion": "knowledge.spreadsheet-planner.v2",
                     "mode": "profile_only",
@@ -111,9 +117,6 @@ If the intent cannot be represented safely, return an empty object."""
         finally:
             if owns_client:
                 client.close()
-
-    def _endpoint(self) -> str:
-        return f"{self.settings.model_gateway_base_url}/chat/completions"
 
     @staticmethod
     def _error(exc: Exception) -> str:

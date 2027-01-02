@@ -3801,6 +3801,15 @@ export interface components {
             skipped_long_term: string[];
             event: components["schemas"]["MemoryIngestionEventResponse"];
         };
+        /** ModelEndpointRead */
+        ModelEndpointRead: {
+            /** Provider */
+            provider: string;
+            /** Model */
+            model: string;
+            /** Endpoint */
+            endpoint: string;
+        };
         /** OkResponse */
         OkResponse: {
             /**
@@ -5347,6 +5356,10 @@ export interface components {
             model_provider_mode: string;
             /** Model Provider Status */
             model_provider_status: string;
+            /** Model Endpoints */
+            model_endpoints?: {
+                [key: string]: components["schemas"]["ModelEndpointRead"];
+            };
             /**
              * Warehouse Base Url
              * @default

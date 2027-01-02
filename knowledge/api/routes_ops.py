@@ -22,6 +22,7 @@ from knowledge.models import (
     UploadRecord,
     WorkerStatus,
 )
+from knowledge.core.model_gateway import model_routes
 from knowledge.core.settings import get_settings
 from knowledge.schemas.ops import OpsOverviewResponse, StoresHealthResponse, TaskFailureRead, WorkerStatusRead
 from knowledge.services.vector_store import build_vector_store
@@ -118,13 +119,14 @@ def stores_health(db: Session = Depends(get_db)) -> dict:
         vector_status = vector_backend.health()
     except Exception as exc:  # noqa: BLE001
         vector_status = {"backend": settings.vector_store_mode, "status": f"error: {exc}"}
-    model_status = "configured" if settings.model_provider_mode == "openai_compatible" and settings.model_gateway_base_url else "mock-or-not-configured"
+    routes = model_routes(settings.model_dump())
     return {
         "database": db_status,
         "vector_store_mode": settings.vector_store_mode,
         "vector_store_status": vector_status,
         "model_provider_mode": settings.model_provider_mode,
-        "model_provider_status": model_status,
+        "model_provider_status": "configured" if routes else "mock-or-not-configured",
+        "model_endpoints": routes,
         # Deprecated response fields retained for old console clients.
         "warehouse_base_url": settings.warehouse_base_url,
     }

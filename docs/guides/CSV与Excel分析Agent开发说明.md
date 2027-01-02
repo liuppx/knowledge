@@ -80,11 +80,11 @@ POST /api/v2/internal/agents/runs/{run_id}/cancel
 
 ## 2. 自然语言计划生成
 
-当调用方没有提供 `constraints.analysis_plan` 且配置了 Router 时，Knowledge 使用 OpenAI 兼容接口把 `intent` 转换为相同的白名单计划：
+当调用方没有提供 `constraints.analysis_plan` 且配置了 Router 时，Knowledge 通过所选供应商的 `POST /v1/chat/completions` 端点把 `intent` 转换为相同的白名单计划。以下示例使用 OpenAI 的模型。
 
 ```toml
 [model]
-model_provider_mode = "openai_compatible"
+model_provider_mode = "openai"
 model_gateway_base_url = "https://router.example/v1"
 model_gateway_api_key = "..."
 analysis_planner_model = "gpt-4o-mini"
@@ -99,7 +99,7 @@ Knowledge 只向 Router 发送：
 
 不会发送 profile 中的样本值、完整行或 Warehouse 凭证。请求使用 `response_format=json_object`、`temperature=0`，返回计划仍需通过本地白名单和真实列名校验。
 
-`analysis-plan.json.generatedBy` 记录 provider、模型、response ID、token usage 和 prompt version。Router 未配置、请求失败、JSON 非法或计划引用未知字段时，自动降级为 `profile_only`，并记录 `fallbackReason`；不会尝试执行模型文本。
+`analysis-plan.json.generatedBy` 记录供应商、端点、模型、response ID、token usage 和 prompt version。Router 未配置、请求失败、JSON 非法或计划引用未知字段时，自动降级为 `profile_only`，并记录 `fallbackReason`；不会尝试执行模型文本。
 
 ## 3. M1 限制
 

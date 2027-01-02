@@ -116,7 +116,7 @@ def test_enabling_real_gateway_skips_and_replaces_incompatible_vectors(monkeypat
             db, kb_id=kb_id, owner_wallet_address=wallet
         )
         provider = _FakeEmbeddingProvider(_VECTORS)
-        monkeypatch.setattr(settings, "model_provider_mode", "openai_compatible")
+        monkeypatch.setattr(settings, "model_provider_mode", "openai")
         monkeypatch.setattr(settings, "embedding_dimensions", 3)
         index = DBUnitVectorIndex()
         query = dict(kb_id=kb_id, kind="evidence", query_vector=_VECTORS[_QUERY], embedding_model=settings.embedding_model)

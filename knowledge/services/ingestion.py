@@ -44,7 +44,9 @@ class IngestionService:
         embedding_provider: EmbeddingProvider | None = None,
     ) -> None:
         self.settings = get_settings()
-        self.embedding_provider = embedding_provider or build_embedding_provider()
+        self.embedding_provider = embedding_provider
+        if self.embedding_provider is None and not self.settings.keyword_only_index:
+            self.embedding_provider = build_embedding_provider()
         self.parser = build_document_parser()
         self.chunker = build_document_chunker()
         self.vector_store = build_vector_store()

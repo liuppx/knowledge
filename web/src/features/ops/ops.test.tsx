@@ -8,6 +8,23 @@ import { OpsPage } from "./OpsPage";
 describe("ops page", () => {
   afterEach(() => vi.restoreAllMocks());
 
+  it("shows the configured supplier and endpoint separately from disabled capabilities", async () => {
+    loginAs();
+    mockFetch([
+      ({ path }) => path === "/api/v2/admin/ops/stores/health" ? {
+        database: "ok", vector_store_mode: "db", vector_store_status: { status: "ok" },
+        model_provider_mode: "deepseek", model_provider_status: "configured",
+        model_endpoints: { chat: { provider: "deepseek", model: "planner", endpoint: "/v1/chat/completions" } },
+        warehouse_base_url: "https://warehouse.example",
+      } : undefined,
+      ({ path }) => path === "/api/v2/admin/ops/overview" ? {} : [],
+    ]);
+    renderRoutes([{ path: "/ops", element: <OpsPage /> }], "/ops");
+    expect(await screen.findByText("deepseek · planner")).toBeInTheDocument();
+    expect(screen.getByText("/v1/chat/completions")).toBeInTheDocument();
+    expect(screen.getAllByText("已禁用")).toHaveLength(2);
+  });
+
   it("renders queue metrics, store health, workers and failures with task links", async () => {
     loginAs();
     mockFetch([

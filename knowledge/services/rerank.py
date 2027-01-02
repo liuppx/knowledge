@@ -4,6 +4,7 @@ import hashlib
 
 import httpx
 
+from knowledge.core.model_gateway import endpoint_url, provider_endpoint
 from knowledge.core.settings import get_settings
 
 
@@ -27,10 +28,6 @@ class MockRerankProvider(RerankProvider):
 
     provider_name = "mock"
 
-    def __init__(self, configured_mode: str = "mock", fallback_reason: str = "") -> None:
-        self.configured_mode = configured_mode
-        self.fallback_reason = fallback_reason
-
     def rerank(self, query: str, documents: list[str]) -> list[float]:
         scores: list[float] = []
         for document in documents:
@@ -38,27 +35,21 @@ class MockRerankProvider(RerankProvider):
             scores.append(int.from_bytes(digest[:4], "big") / 0xFFFFFFFF)
         return scores
 
-    def diagnostics(self) -> dict:
-        return {
-            "provider_name": self.provider_name,
-            "configured_mode": self.configured_mode,
-            "fallback_reason": self.fallback_reason,
-        }
 
-
-class OpenAICompatibleRerankProvider(RerankProvider):
-    """Cohere/Jina-style ``POST {base_url}/rerank`` reranker (the shape Router exposes).
+class CohereRerankProvider(RerankProvider):
+    """Cohere v1 rerank contract. Only use gateways that expose this endpoint.
 
     Request:  {"model", "query", "documents": [...], "top_n"}
     Response: {"results": [{"index", "relevance_score"}, ...]}  (order not guaranteed)
     """
 
-    provider_name = "openai_compatible"
+    provider_name = "cohere"
 
     def __init__(
         self, base_url: str, api_key: str, model: str, timeout_seconds: float, max_retries: int = 0
     ) -> None:
         self.base_url = base_url.rstrip("/")
+        self.url = endpoint_url(self.base_url, provider_endpoint(self.provider_name, "rerank"))
         self.api_key = api_key
         self.model = model
         self.timeout_seconds = timeout_seconds
@@ -81,7 +72,7 @@ class OpenAICompatibleRerankProvider(RerankProvider):
         attempt = 0
         while True:
             try:
-                response = httpx.post(f"{self.base_url}/rerank", headers=headers, json=body, timeout=self.timeout_seconds)
+                response = httpx.post(self.url, headers=headers, json=body, timeout=self.timeout_seconds)
                 response.raise_for_status()
                 break
             except httpx.HTTPStatusError as exc:
@@ -103,26 +94,24 @@ class OpenAICompatibleRerankProvider(RerankProvider):
     def diagnostics(self) -> dict:
         return {
             "provider_name": self.provider_name,
-            "configured_mode": self.provider_name,
+            "endpoint": provider_endpoint(self.provider_name, "rerank"),
             "base_url": self.base_url,
             "model": self.model,
             "timeout_seconds": self.timeout_seconds,
             "max_retries": self.max_retries,
-            "fallback_reason": "",
         }
 
 
 def build_rerank_provider() -> RerankProvider:
     settings = get_settings()
-    if settings.model_provider_mode == "openai_compatible" and settings.model_gateway_base_url:
-        return OpenAICompatibleRerankProvider(
-            base_url=settings.model_gateway_base_url,
-            api_key=settings.model_gateway_api_key,
-            model=settings.rerank_model,
-            timeout_seconds=settings.rerank_timeout_seconds,
-            max_retries=settings.rerank_max_retries,
-        )
-    fallback_reason = ""
-    if settings.model_provider_mode == "openai_compatible" and not settings.model_gateway_base_url:
-        fallback_reason = "model_gateway_base_url missing; using mock rerank provider"
-    return MockRerankProvider(configured_mode=settings.model_provider_mode, fallback_reason=fallback_reason)
+    if settings.model_provider_mode == "mock" and settings.app_env == "development":
+        return MockRerankProvider()
+    provider = settings.rerank_provider or settings.model_provider_mode
+    provider_endpoint(provider, "rerank")
+    return CohereRerankProvider(
+        base_url=settings.model_gateway_base_url,
+        api_key=settings.model_gateway_api_key,
+        model=settings.rerank_model,
+        timeout_seconds=settings.rerank_timeout_seconds,
+        max_retries=settings.rerank_max_retries,
+    )
